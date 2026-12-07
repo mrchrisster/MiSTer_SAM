@@ -804,7 +804,6 @@ function menu_advanced() {
   sam_menu_group "Advanced and maintenance" "Options for customized setups" \
     menu_advancedsettings "Startup, core weighting, input and debug" \
     menu_inieditor "Edit MiSTer_SAM.ini" \
-    startmonitor "Start SAM with SSH Monitor" \
     menu_diagnostics "Diagnostics and logs" \
     update "Update SAM" \
     menu_reset "Rebuild lists, reset or uninstall"

@@ -49,6 +49,24 @@ To update an installed modular release:
 
 Offline: download this branch's ZIP, extract it, copy the extracted folder to MiSTer, and run `python3 MiSTer_SAM_install.py` from that folder. The installer uses the bundled files. Copying only `MiSTer_SAM_on.sh` still bootstraps the full release when its modules are missing; Internet access is required for that path.
 
+## Watching SAM over SSH
+
+Over SSH, use the full path until you set up the short `m` command:
+
+```sh
+/media/fat/Scripts/MiSTer_SAM_on.sh monitor        # watch a running SAM
+/media/fat/Scripts/MiSTer_SAM_on.sh startmonitor   # start SAM and watch it
+/media/fat/Scripts/MiSTer_SAM_on.sh sshconfig      # add the m shortcut
+```
+
+`sshconfig` adds `m` to `~/.bash_profile`. Open a new SSH session (or run
+`source ~/.bash_profile`) and `m monitor`, `m start` and `m menu` work. SAM's own
+messages show the full path until the shortcut is set up.
+
+The menu's **Watch SAM output** entry does the same from `m menu` or the Scripts
+menu: it attaches to the running session, or starts SAM first when it is idle.
+Press Q to detach; SAM keeps running.
+
 ## Configuration and lists
 
 Edit `/media/fat/Scripts/MiSTer_SAM.ini` or use the existing configuration menu. There is no user-facing module-list setting. Artwork and Monitor are optional and disabled in the distribution defaults.
@@ -80,6 +98,8 @@ Normal mode starts with a small eligible arcade batch on a cold installation whe
 
 ## Commands and integrations
 
+Commands live in `/media/fat/Scripts/`; after `sshconfig`, `m` replaces `MiSTer_SAM_on.sh`.
+
 ```sh
 MiSTer_SAM_on.sh start             # configured cores/mode
 MiSTer_SAM_on.sh start snes        # one system
@@ -89,6 +109,7 @@ MiSTer_SAM_on.sh stop
 MiSTer_SAM_on.sh exit_to_game
 MiSTer_SAM_on.sh status
 MiSTer_SAM_on.sh monitor           # SAM output and game controls
+MiSTer_SAM_on.sh startmonitor      # start SAM, then monitor it
 MiSTer_SAM_on.sh mcp_monitor       # physical input diagnostics and toggles
 MiSTer_SAM_on.sh diagnostics       # retained exits, failures and recent decisions
 MiSTer_SAM_on.sh control pause

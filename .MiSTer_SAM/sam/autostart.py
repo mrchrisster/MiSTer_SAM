@@ -234,7 +234,7 @@ def main(argv=None):
         recorded = record_empty(Path(args.session), args.mode, args.target, Path(args.ini),
                                 Path(args.lists), Path(args.root), Path(args.runtime), args.owner, args.revision)
         if recorded:
-            print('SAM: No eligible games; automatic starts suspended until settings or catalogues change. Use m start to retry.', file=sys.stderr)
+            print('SAM: No eligible games; automatic starts suspended until settings or catalogues change. Use /media/fat/Scripts/MiSTer_SAM_on.sh start (or m start) to retry.', file=sys.stderr)
         return 0
     except (OSError, ValueError, UnicodeError) as error:
         print('SAM: Could not remember empty selection: '+str(error), file=sys.stderr)

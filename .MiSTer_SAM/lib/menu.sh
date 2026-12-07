@@ -194,6 +194,7 @@ function sam_menu_body() {
            --backtitle "Super Attract Mode" --title "[ Main Menu ]" \
            --menu "Use arrow keys or d-pad to navigate" 0 0 0 \
               start "Start SAM now" \
+              monitor "Watch SAM output (starts SAM if idle)" \
               stop "Stop and return to MiSTer menu" \
               next "Next game" \
               play "Keep playing current game" \
@@ -208,9 +209,16 @@ function sam_menu_body() {
     (( rc != 0 )) && break
 
     case "$choice" in
-      start|stop|next|play|ignore|menu_presets|menu_games|menu_settings) ;;
+      start|monitor|stop|next|play|ignore|menu_presets|menu_games|menu_settings) ;;
       *) continue ;;
     esac
+    if [[ "$choice" == monitor ]]; then
+      # Attaching replaces this shell, so release the menu lock and any paused
+      # countdown first; the EXIT trap does not run after exec.
+      sam_menu_release_for_exec || return
+      sam_menu_monitor
+      return
+    fi
     case "$choice" in
       start|stop|next|play|ignore) sam_menu_detach_for_action || return ;;
     esac
@@ -279,6 +287,15 @@ function creategl() {
 	parse_cmd stop
 }
 
+# Menu entry: watch the running session, or start one first when SAM is idle.
+# Unlike startmonitor, this never replaces a game that is already running.
+function sam_menu_monitor() {
+	if ! tmux has-session -t '=SAM' 2>/dev/null; then
+		python3 "$mrsampath/samctl.py" start || return
+	fi
+	sam_monitor
+}
+
 function sam_sshconfig() {
 	# Alias to be added
 	alias_m='alias m="/media/fat/Scripts/MiSTer_SAM_on.sh"'
@@ -291,17 +308,19 @@ function sam_sshconfig() {
 	if [ ! -f "$bash_profile" ]; then
 		touch "$bash_profile"
 	fi
-	   # Check if the alias already exists in the file
-    if grep -Fxq "$alias_m" "$bash_profile"; then
-        echo "Alias already exists in $bash_profile"
-    else
-        # Add the alias to .bash_profile
-        echo "$alias_m" >> "$bash_profile"
+	# Check if the alias already exists in the file
+	if grep -Fxq "$alias_m" "$bash_profile"; then
+		echo "The m shortcut is already set up in $bash_profile."
+	else
+		# Add the alias to .bash_profile
+		echo "$alias_m" >> "$bash_profile"
 		echo "$alias_ms" >> "$bash_profile"
 		echo "$alias_u" >> "$bash_profile"
-        echo "Alias added to $bash_profile. Please relaunch terminal. Type 'm' to start MiSTer_SAM_on.sh"
-    fi
-	source ~/.bash_profile
+		echo "Added the m shortcut to $bash_profile."
+	fi
+	# A script cannot define aliases in the shell that launched it.
+	echo "Open a new SSH session, or run: source ~/.bash_profile"
+	echo "Then use: m monitor, m start, m stop, m menu"
 }
 
 function sam_help() { # sam_help
@@ -311,6 +330,8 @@ function sam_help() { # sam_help
 	echo ""
 	echo " update - self-update"
 	echo " monitor - monitor SAM output"
+	echo " startmonitor - start SAM and monitor it"
+	echo " sshconfig - add the short m command for SSH"
 	echo ""
 	echo " enable - enable autoplay"
 	echo " disable - disable autoplay"
