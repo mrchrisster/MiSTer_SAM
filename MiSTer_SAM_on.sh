@@ -2777,11 +2777,15 @@ function load_core() { # load_core core [/path/to/rom] [name_of_rom]
             tty_corename="${TTY2OLED_PIC_NAME[${core}]}"
             mute_target="${CORE_LAUNCH[${core}]}"
 
+            # MiSTer Main rejects an index that is not the core's file slot; SuperGrafx has its own slot.
+            local mgl_index="${MGL_INDEX[${core}]}"
+            if [ "${core}" == "tgfx16" ] && [[ "${rompath,,}" == *.sgx ]]; then mgl_index=1; fi
+
             if [ -s /tmp/SAM_Game.mgl ]; then mv /tmp/SAM_Game.mgl /tmp/SAM_game.previous.mgl; fi
             {
                 echo "<mistergamedescription>"
                 echo "<rbf>${CORE_PATH_RBF[${core}]}/${MGL_CORE[${core}]}</rbf>"
-                echo "<file delay=\"${MGL_DELAY[${core}]}\" type=\"${MGL_TYPE[${core}]}\" index=\"${MGL_INDEX[${core}]}\" path=\"../../../../..${rompath}\"/>"
+                echo "<file delay=\"${MGL_DELAY[${core}]}\" type=\"${MGL_TYPE[${core}]}\" index=\"${mgl_index}\" path=\"../../../../..${rompath}\"/>"
                 [ -n "${MGL_SETNAME[${core}]}" ] && echo "<setname>${MGL_SETNAME[${core}]}</setname>"
             } >/tmp/SAM_Game.mgl
             
