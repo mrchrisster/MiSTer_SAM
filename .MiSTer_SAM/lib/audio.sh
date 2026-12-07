@@ -187,7 +187,7 @@ function global_mute() {
 
 function global_unmute() {
     sam_audio_restore_in_budget || return 1
-    local real="${configpath%/}/Volume.dat" original= phase= action
+    local real="${configpath%/}/Volume.dat" original= phase= action hex
     if [[ -e "$mrsamtmp/volume-restore" ]]; then
         sam_volume_record_read || return 1
         real=$sam_volume_path original=$sam_volume_saved phase=$sam_volume_phase
@@ -197,33 +197,32 @@ function global_unmute() {
         if [[ -n "$original" ]]; then
             action=unmute
             (( (0x$original & 0x10) == 0 )) || action=mute
-            sam_volume_read_byte "$real" || return 1
-            if (( (0x$sam_volume_byte & 0x10) != (0x$original & 0x10) )); then
-                sam_audio_set_live "$action" || return 1
-                local attempt acknowledged=0
-                # Main saves live volume after its command delay. Keep the SD
-                # original hidden until that save acknowledges the desired bit.
-                for ((attempt=0; attempt<20; attempt++)); do
-                    sam_audio_restore_in_budget || return 1
-                    sam_volume_owned_mount "$real" || return 1
-                    if [[ "${sam_menu_delivery_active:-0}" == 1 ]]; then
-                        sam_menu_delivery_still_current || return 1
-                    fi
-                    sam_volume_read_byte "$real" || return 1
-                    if (( (0x$sam_volume_byte & 0x10) == (0x$original & 0x10) )); then
-                        acknowledged=1; break
-                    fi
-                    sleep 0.1
-                done
-                [[ "$acknowledged" == 1 ]] || return 1
-            fi
+            # Do not wait for Main to save the new bit into the bound copy.
+            # Since Oct 2026 Main saves Volume.dat as a temp file renamed over
+            # the target, and rename cannot replace a bind mount (EBUSY), so
+            # that save never arrives and the bind used to stay forever.
+            # The live command sets the state; any later Main save writes that
+            # same live state to the real file once the bind is gone.
+            sam_audio_set_live "$action" || return 1
             sam_volume_owned_mount "$real" || return 1
+            # Record the live state in the bound copy ourselves, so that if the
+            # unmount below fails, global_mute sees the bit cleared and mutes
+            # again before the next attract session.
+            sam_volume_read_byte "$real" || return 1
+            printf -v hex '%02x' "$(( (0x$sam_volume_byte & ~0x10 & 0xff) | (0x$original & 0x10) ))"
+            printf '%b' "\\x$hex" > "$mrsamtmp/Volume.dat" || return 1
             if [[ "${sam_menu_delivery_active:-0}" == 1 ]]; then
                 sam_menu_delivery_still_current || return 1
             fi
             sam_audio_restore_in_budget || return 1
             timeout 1s umount -l "$real" >/dev/null 2>&1 || return 1
             sam_volume_is_mounted "$real" && return 1
+            # The SD byte was hidden by the bind; make sure its mute bit is
+            # the user's original one before forgetting the record.
+            sam_volume_read_byte "$real" || return 1
+            if (( (0x$sam_volume_byte & 0x10) != (0x$original & 0x10) )); then
+                printf '%b' "\\x$original" > "$real" || return 1
+            fi
             rm -f "$mrsamtmp/volume-restore"
             return
         fi

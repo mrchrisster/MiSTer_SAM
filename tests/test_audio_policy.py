@@ -17,7 +17,10 @@ export SAM_MOUNTS_FILE="$mrsamtmp/mounts"
 sam_audio_set_live(){
     printf '%s\n' "$1" >> "$mrsamtmp/commands"
     [[ "${fail_delivery:-0}" != 1 ]] || return 1
-    if [[ "${no_ack:-0}" != 1 ]] && sam_volume_owned_mount "$configpath/Volume.dat"; then
+    # Current Main saves via temp file + rename, which cannot replace a bind
+    # mount, so the bound copy never changes. old_main=1 models the earlier
+    # in-place save that wrote through the bind.
+    if [[ "${old_main:-0}" == 1 ]] && sam_volume_owned_mount "$configpath/Volume.dat"; then
         local byte=$(xxd -p -l 1 "$mrsamtmp/Volume.dat") value
         value=$((0x$byte))
         if [[ "$1" == mute ]]; then value=$((value | 16)); else value=$((value & ~16)); fi
@@ -59,7 +62,9 @@ sam_restore_audio
 printf '\x15' > "$configpath/Volume.dat"
 global_mute
 sam_restore_audio
-[[ $(xxd -p "$configpath/Volume.dat") == 15 && $(<"$mrsamtmp/commands") == mute ]]
+# Main's rename-based save cannot update the bound copy, so SAM cannot tell
+# whether the user unmuted mid-session; it re-asserts the saved mute.
+[[ $(xxd -p "$configpath/Volume.dat") == 15 && $(<"$mrsamtmp/commands") == $'mute\nmute' ]]
 ''')
 
     def test_premuted_user_manual_unmute_requires_restore_ack(self):
@@ -128,23 +133,23 @@ sam_restore_audio
 [[ $(<"$mrsamtmp/commands") == $'mute\nunmute\nunmute' && $(xxd -p "$configpath/Volume.dat") == 05 ]]
 ''')
 
-    def test_no_ack_retains_bind_original_and_record(self):
+    def test_restore_does_not_wait_for_main_save_into_bind(self):
+        # Regression: Main's rename-based save never reaches the bound copy.
         self.check(r'''
 printf '\x05' > "$configpath/Volume.dat"; global_mute
-no_ack=1
-sleep(){ :; }
-! sam_restore_audio
-[[ -s "$SAM_MOUNTS_FILE" && -e "$mrsamtmp/volume-restore" ]]
-[[ $(xxd -p "$mrsamtmp/original") == 05 ]]
+sleep(){ echo "unexpected sleep" >&2; return 1; }
+sam_restore_audio
+[[ ! -s "$SAM_MOUNTS_FILE" && ! -e "$mrsamtmp/volume-restore" ]]
+[[ $(xxd -p "$configpath/Volume.dat") == 05 && $(<"$mrsamtmp/commands") == $'mute\nunmute' ]]
 ''')
 
-    def test_late_ack_is_received_before_unmount(self):
+    def test_restore_with_old_in_place_main_save(self):
         self.check(r'''
+old_main=1
 printf '\x05' > "$configpath/Volume.dat"; global_mute
-no_ack=1; ticks=0
-sleep(){ ticks=$((ticks+1)); [[ "$ticks" != 3 ]] || printf '\x05' > "$mrsamtmp/Volume.dat"; return 0; }
+[[ $(xxd -p "$mrsamtmp/Volume.dat") == 15 ]]
 sam_restore_audio
-[[ "$ticks" == 3 && ! -s "$SAM_MOUNTS_FILE" && $(xxd -p "$configpath/Volume.dat") == 05 ]]
+[[ ! -s "$SAM_MOUNTS_FILE" && $(xxd -p "$configpath/Volume.dat") == 05 ]]
 ''')
 
     def test_failed_unmount_retains_protection_and_record(self):
@@ -194,7 +199,7 @@ umount(){ return 0; }
     def test_main_replacement_during_ack_retains_bind(self):
         self.check(r'''
 printf '\x05' > "$configpath/Volume.dat"; global_mute
-sam_menu_delivery_active=1; no_ack=1
+sam_menu_delivery_active=1
 sam_menu_delivery_still_current(){ return 1; }
 ! sam_restore_audio
 [[ -s "$SAM_MOUNTS_FILE" && -e "$mrsamtmp/volume-restore" ]]
@@ -203,9 +208,8 @@ sam_menu_delivery_still_current(){ return 1; }
     def test_menu_deadline_expiry_during_ack_retains_bind(self):
         self.check(r'''
 printf '\x05' > "$configpath/Volume.dat"; global_mute
-sam_menu_delivery_active=1; sam_menu_deadline=$((SECONDS+10)); no_ack=1
-sam_menu_delivery_still_current(){ return 0; }
-sleep(){ sam_menu_deadline=$SECONDS; }
+sam_menu_delivery_active=1; sam_menu_deadline=$((SECONDS+10))
+sam_menu_delivery_still_current(){ sam_menu_deadline=$SECONDS; return 0; }
 ! sam_restore_audio
 [[ -s "$SAM_MOUNTS_FILE" && -e "$mrsamtmp/volume-restore" ]]
 ''')
