@@ -6,7 +6,7 @@ network lookup is needed to scan or launch games. Existing SAM short core IDs,
 INI names, gamelist filenames and user filters remain the public interface.
 
 The catalog is the unchanged `mister/catalog/catalog.json` from
-[Zaparoo c50f62a](https://github.com/ZaparooProject/zaparoo-core/blob/c50f62a4d34a0cc71cb218cfa9cb7b8938221869/mister/catalog/catalog.json).
+[Zaparoo ad7317b](https://github.com/ZaparooProject/zaparoo-core/blob/ad7317b9b9a185d608e8a545567989251eaafe96/mister/catalog/catalog.json).
 `zaparoo_catalog_source.json` records the full revision, GPL-3.0-or-later license,
 SHA-256 and the lookup/MGL source files reviewed. The reader verifies its checksum
 and schema. `sam_compat.json` contains SAM aliases, ROM extension restrictions,

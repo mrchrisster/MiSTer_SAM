@@ -1,9 +1,9 @@
 {
   "format": 1,
   "repository": "https://github.com/ZaparooProject/zaparoo-core",
-  "revision": "c50f62a4d34a0cc71cb218cfa9cb7b8938221869",
+  "revision": "ad7317b9b9a185d608e8a545567989251eaafe96",
   "path": "mister/catalog/catalog.json",
-  "sha256": "ca54219c20e04b859118848fbfac4f90637a707d87474b067ecfa282fd69956b",
+  "sha256": "69324348ffafadd0fbfca03f167f8992e2f2296f4a357155139a36eb26b38d03",
   "license": "GPL-3.0-or-later",
   "validated_against": [
     "mister/catalog/catalog.go",

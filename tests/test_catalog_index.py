@@ -40,8 +40,11 @@ class CatalogTests(unittest.TestCase):
     def test_defaults_zero_reset_setname_and_xml_escaping(self):
         import xml.etree.ElementTree as ET
         snes = ET.fromstring(generate(self.catalog, 'snes', '/games/A & B <one> "x".sfc', sd='/absent'))
-        self.assertEqual(snes.find('file').attrib['index'], '0')
+        # MiSTer Main 20261203 rejects a file index that is not the core's file slot.
+        self.assertEqual(snes.find('file').attrib['index'], '1')
         self.assertEqual(snes.find('file').attrib['path'], '../../../../../games/A & B <one> "x".sfc')
+        s32x = ET.fromstring(generate(self.catalog, 's32x', '/games/A.32x', sd='/absent'))
+        self.assertEqual(s32x.find('file').attrib['index'], '0')
         jag = ET.fromstring(generate(self.catalog, 'jaguar', '/games/A.jag', sd='/absent'))
         self.assertEqual(jag.find('reset').attrib, {'delay':'1', 'hold':'1'})
         gbc = ET.fromstring(generate(self.catalog, 'gbc', '/games/A.gbc', sd='/absent'))
