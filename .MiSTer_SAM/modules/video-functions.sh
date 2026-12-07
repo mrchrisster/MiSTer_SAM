@@ -416,10 +416,13 @@ function sv_ar_cdi_mode() {
              mgl_rbf="_Console/${cdi_basename}"
         fi
 
+        local mgl_path="../../../../..${tmpvideo}"
+        mgl_path=$(printf '%s' "$mgl_path" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' -e 's/"/\&quot;/g')
         echo "<mistergamedescription>"
-        echo "<rbf>${mgl_rbf}</rbf>"
-        echo "<setname same_dir=\"1\">cdi_sam</setname>"
-        echo "<file delay=\"1\" type=\"s\" index=\"0\" path=\"../../../../..${tmpvideo}\"/>"
+        echo "    <rbf>${mgl_rbf}</rbf>"
+        echo "    <setname same_dir=\"1\">cdi_sam</setname>"
+        echo "    <file delay=\"1\" type=\"s\" index=\"0\" path=\"${mgl_path}\"/>"
+        echo "</mistergamedescription>"
     } >/tmp/SAM_Game.mgl
 
     echo "load_core /tmp/SAM_Game.mgl" > /dev/MiSTer_cmd
