@@ -2782,11 +2782,15 @@ function load_core() { # load_core core [/path/to/rom] [name_of_rom]
             if [ "${core}" == "tgfx16" ] && [[ "${rompath,,}" == *.sgx ]]; then mgl_index=1; fi
 
             if [ -s /tmp/SAM_Game.mgl ]; then mv /tmp/SAM_Game.mgl /tmp/SAM_game.previous.mgl; fi
+            # Standard MGL: closed root element, XML-escaped path attribute.
+            local mgl_path
+            mgl_path=$(printf '%s' "../../../../..${rompath}" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' -e 's/"/\&quot;/g')
             {
                 echo "<mistergamedescription>"
-                echo "<rbf>${CORE_PATH_RBF[${core}]}/${MGL_CORE[${core}]}</rbf>"
-                echo "<file delay=\"${MGL_DELAY[${core}]}\" type=\"${MGL_TYPE[${core}]}\" index=\"${mgl_index}\" path=\"../../../../..${rompath}\"/>"
-                [ -n "${MGL_SETNAME[${core}]}" ] && echo "<setname>${MGL_SETNAME[${core}]}</setname>"
+                echo "    <rbf>${CORE_PATH_RBF[${core}]}/${MGL_CORE[${core}]}</rbf>"
+                [ -n "${MGL_SETNAME[${core}]}" ] && echo "    <setname>${MGL_SETNAME[${core}]}</setname>"
+                echo "    <file delay=\"${MGL_DELAY[${core}]}\" type=\"${MGL_TYPE[${core}]}\" index=\"${mgl_index}\" path=\"${mgl_path}\"/>"
+                echo "</mistergamedescription>"
             } >/tmp/SAM_Game.mgl
             
             launch_cmd="load_core /tmp/SAM_Game.mgl"
