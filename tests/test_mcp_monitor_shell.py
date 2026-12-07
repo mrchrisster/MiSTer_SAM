@@ -1,6 +1,7 @@
 """Reopening the MCP monitor preserves its input row on tmux 3.1c."""
 import os
 import subprocess
+import tempfile
 import unittest
 from paths import PACKAGE
 
@@ -90,6 +91,7 @@ printf '\nRESULT:%s|%s|%s\n' "$current" "$sets" "$(wc -l < "$mrsamtmp/queries")"
         script = r'''
 source "$1/lib/monitor.sh"
 sam_monitor_help(){ return 1; }
+tmux(){ [[ "$*" == 'has-session -t =SAM' ]]; }
 exec(){ [[ "$*" == 'tmux attach-session -t =SAM' ]] || return 97; echo ATTACH_ATTEMPTED; }
 sam_monitor
 '''
@@ -98,6 +100,26 @@ sam_monitor
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('ATTACH_ATTEMPTED', result.stdout)
         self.assertIn('Attaching with standard tmux controls', result.stderr)
+
+    def test_sam_monitor_without_session_names_a_working_command(self):
+        script = r'''
+source "$1/lib/monitor.sh"
+tmux(){ return 1; }
+exec(){ echo ATTACH_ATTEMPTED; }
+HOME=$2
+sam_monitor && exit 90
+[[ -n "$3" ]] || exit 0
+echo 'alias m="/media/fat/Scripts/MiSTer_SAM_on.sh"' > "$HOME/.bash_profile"
+sam_monitor
+'''
+        with tempfile.TemporaryDirectory() as home:
+            for with_alias, command in ((False, '/media/fat/Scripts/MiSTer_SAM_on.sh startmonitor'),
+                                        (True, ': m startmonitor')):
+                result = subprocess.run(['bash', '-c', script, 'fixture', str(PACKAGE / '.MiSTer_SAM'),
+                                         home, '1' if with_alias else ''],
+                                        text=True, capture_output=True, timeout=5)
+                self.assertNotIn('ATTACH_ATTEMPTED', result.stdout)
+                self.assertIn(command, result.stderr.splitlines()[-1])
 
 
 if __name__ == '__main__':

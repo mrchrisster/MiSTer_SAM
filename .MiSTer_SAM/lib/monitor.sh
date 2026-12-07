@@ -110,7 +110,22 @@ function mcp_monitor() {
     return "$rc"
 }
 
+# The short m command exists only after sshconfig adds the alias. Until then,
+# messages name the full path so the printed command works in any SSH shell.
+sam_cli_command() {
+    local profile="${HOME:-/root}/.bash_profile"
+    if grep -Fxq 'alias m="/media/fat/Scripts/MiSTer_SAM_on.sh"' "$profile" 2>/dev/null; then
+        echo m
+    else
+        echo /media/fat/Scripts/MiSTer_SAM_on.sh
+    fi
+}
+
 function sam_monitor() {
+    if ! tmux has-session -t '=SAM' 2>/dev/null; then
+        printf 'SAM is not running. Start and watch it with: %s startmonitor\n' "$(sam_cli_command)" >&2
+        return 1
+    fi
     sam_monitor_help SAM || echo 'Monitor controls could not be configured. Attaching with standard tmux controls; Ctrl-b then d detaches.' >&2
     exec tmux attach-session -t '=SAM'
 }

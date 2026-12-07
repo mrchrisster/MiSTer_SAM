@@ -1,5 +1,15 @@
 # Recent changes
 
+## 2026-12-07 — Easier SSH monitoring on test
+
+- Add **Watch SAM output** to the main menu. It attaches to the running
+  session, or starts SAM first when idle. Remove the Advanced menu's Start SAM
+  with SSH Monitor entry, which the open menu's own lock refused.
+- Startup messages name the full `MiSTer_SAM_on.sh` path until `sshconfig` has
+  added the `m` alias. `monitor` without a session says how to start one.
+- `sshconfig` explains that a new SSH session (or `source ~/.bash_profile`)
+  is needed. README documents SSH monitoring.
+
 ## 2026-10-11 — Resident session owner on test
 
 - Make the Python session coordinator the default owner for normal, roulette,

@@ -44,7 +44,7 @@ function sam_start() {
     if [[ -n "$core" ]]; then
         sam_pid_start "$pane_pid" && pane_start=$sam_proc_start
         sam_wait_single_start "$core" "$pane_pid" "$pane_start"
-    else echo 'SAM session started. Use m monitor to view it.'; fi
+    else printf 'SAM session started. Use %s monitor to view it.\n' "$(sam_cli_command)"; fi
 }
 
 sam_start_admitted() { # caller holds session-start.lock; outputs caller-local pane_pid/core
@@ -137,7 +137,7 @@ sam_wait_single_start() { # report the existing engine's result; no extra scanne
             fi
             if [[ "$phase" == playing || "$phase" == video ]]; then
                 if sam_pid_start "$pid" && [[ "$sam_proc_start" == "$ticks" ]]; then
-                    printf 'SAM running: %s. Use m monitor to view it.\n' "${CORE_PRETTY[$target]}"; return 0
+                    printf 'SAM running: %s. Use %s monitor to view it.\n' "${CORE_PRETTY[$target]}" "$(sam_cli_command)"; return 0
                 fi
             fi
         fi
@@ -154,7 +154,7 @@ sam_wait_single_start() { # report the existing engine's result; no extra scanne
         fi
         elapsed=$((SECONDS-started))
         if ((elapsed >= timeout)); then
-            printf 'SAM is still preparing %s. Use m monitor for progress and errors.\n' "${CORE_PRETTY[$target]}"; return 0
+            printf 'SAM is still preparing %s. Use %s monitor for progress and errors.\n' "${CORE_PRETTY[$target]}" "$(sam_cli_command)"; return 0
         fi
         if ((elapsed-last_notice >= 10)); then
             printf 'Still preparing %s...\n' "${CORE_PRETTY[$target]}"; last_notice=$elapsed

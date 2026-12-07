@@ -59,7 +59,7 @@ def empty_selection_blocked():
             SAM_BASE_PATH, SAM_RUNTIME_ROOT)
     blocked = _empty_selection_guard.poll()
     if blocked and _empty_selection_announced != _empty_selection_guard.marker:
-        print('MCP: No eligible games. Autostart suspended until settings/catalogues change or m start is used.')
+        print('MCP: No eligible games. Autostart suspended until settings/catalogues change or MiSTer_SAM_on.sh start is used.')
         _empty_selection_announced = _empty_selection_guard.marker
     elif not blocked:
         _empty_selection_announced = None
