@@ -54,9 +54,10 @@ func TestControllerSearchAndLaunch(t *testing.T) {
 	for _, k := range []string{"z", "e", "l", "x", "\x7f"} {
 		c.key(k)
 	}
-	if len(c.results) != 0 {
-		t.Fatal("searched on a key press instead of when typing paused")
+	if len(c.results) != 0 || c.pending {
+		t.Fatal("searched on a key press instead of on Enter")
 	}
+	c.key("\r")
 	c.settle()
 	if c.query != "zel" || len(c.results) != 2 {
 		t.Fatalf("query %q results %v", c.query, c.results)

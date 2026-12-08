@@ -38,7 +38,9 @@ type ctrl struct {
 	results   []search.Result
 	sel       int
 	quit      bool
-	pending   bool   // the query changed; search once typing pauses
+	pending   bool   // Enter asked for a search: run it after drawing "searching"
+	searched  string // the query the results are for
+	findErr   string // why the last search failed
 	warm      func() // has samd load the game lists ahead of a search
 	debug     bool   // the full samd log (samdebug=yes, or the d key)
 	color     bool   // ANSI colours (a terminal, NO_COLOR unset)
@@ -65,7 +67,7 @@ func (c *ctrl) do(cmd string) {
 	}
 }
 
-// settle runs the search the typing asked for, if it hasn't run yet.
+// settle runs the search Enter asked for, if it hasn't run yet.
 func (c *ctrl) settle() {
 	if c.pending {
 		c.pending = false
@@ -74,12 +76,18 @@ func (c *ctrl) settle() {
 }
 
 func (c *ctrl) find() {
-	c.results, c.sel = nil, 0
+	c.results, c.sel, c.findErr = nil, 0, ""
+	c.searched = c.query
 	if strings.TrimSpace(c.query) == "" {
 		return
 	}
 	rep, err := c.call(control.Request{Cmd: "find", Text: c.query})
-	if err == nil && rep.OK {
+	switch {
+	case err != nil:
+		c.findErr = err.Error()
+	case !rep.OK:
+		c.findErr = rep.Error
+	default:
 		json.Unmarshal(rep.Data, &c.results)
 	}
 }
@@ -91,7 +99,11 @@ func (c *ctrl) key(k string) {
 		case "\x1b": // Esc
 			c.searching, c.query, c.results = false, "", nil
 		case "\r", "\n":
-			c.settle()
+			// Enter searches what was typed; Enter on the results plays one.
+			if c.query != c.searched {
+				c.pending = true
+				return
+			}
 			if c.sel < len(c.results) {
 				r := c.results[c.sel]
 				rep, err := c.call(control.Request{Cmd: "launch", Core: r.Core, Path: r.Path})
@@ -106,24 +118,20 @@ func (c *ctrl) key(k string) {
 				c.searching, c.query, c.results = false, "", nil
 			}
 		case "\x1b[A":
-			c.settle()
 			if c.sel > 0 {
 				c.sel--
 			}
 		case "\x1b[B":
-			c.settle()
 			if c.sel+1 < len(c.results) {
 				c.sel++
 			}
 		case "\x7f", "\b":
 			if r := []rune(c.query); len(r) > 0 {
 				c.query = string(r[:len(r)-1])
-				c.pending = true
 			}
 		default:
 			if len(k) == 1 && k[0] >= 0x20 || len(k) > 1 && k[0] != 0x1b {
 				c.query += k
-				c.pending = true
 			}
 		}
 		return
@@ -142,7 +150,7 @@ func (c *ctrl) key(k string) {
 	case " ":
 		c.do("pause")
 	case "/":
-		c.searching, c.query, c.results, c.sel = true, "", nil, 0
+		c.searching, c.query, c.results, c.sel, c.searched, c.findErr = true, "", nil, 0, "", ""
 		if c.warm != nil {
 			c.warm() // samd reads the game lists now, while the first word is typed
 		}
@@ -351,8 +359,11 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 	rule()
 	var mid, bottom []string
 	if c.searching {
-		line(" search: " + c.query + "_")
-		used++
+		line("   " + col("1;95", "Search for games in SAM's game lists (every core)"))
+		line("")
+		line("   " + col("36", "Find: ") + col("1;97", c.query+"_"))
+		line("")
+		used += 4
 		for i, r := range c.results {
 			if used >= rows-3 {
 				break
@@ -364,8 +375,18 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 			line(fmt.Sprintf(" %s%-8s %s", mark, r.Core, r.Name))
 			used++
 		}
-		if c.query != "" && len(c.results) == 0 {
+		switch {
+		case c.pending:
+			line("   searching...")
+			used++
+		case c.findErr != "":
+			line("   search failed: " + c.findErr)
+			used++
+		case c.searched != "" && c.searched == c.query && len(c.results) == 0:
 			line("   no game matches")
+			used++
+		case c.query != c.searched:
+			line("   press Enter to search")
 			used++
 		}
 	} else if !c.debug {
@@ -487,7 +508,7 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 		return h.String()
 	}
 	if c.searching {
-		line(keys("type", "to search", "up/down", "choose", "Enter", "play now", "Esc", "back"))
+		line(keys("type", "a title", "Enter", "search, then play", "up/down", "choose", "Esc", "back"))
 	} else {
 		help := keys("n", "next", "p", "play", "space", "pause", "i", "ignore", "/", "search", "x", "stop", "s", "start", "d", "log", "q", "quit")
 		if c.note != "" {
@@ -571,9 +592,14 @@ func cmdController() error {
 		}
 	}()
 	c := &ctrl{color: isTerminal() && os.Getenv("NO_COLOR") == "", call: func(r control.Request) (control.Reply, error) {
-		return control.Call(daemon.Socket, r, 2*time.Second)
+		wait := 2 * time.Second
+		if r.Cmd == "find" {
+			wait = time.Minute
+		}
+		return control.Call(daemon.Socket, r, wait)
 	}}
 	c.warm = func() { go c.call(control.Request{Cmd: "find", Text: ""}) }
+	// A first search reads every game list from the card: give it time.
 	// samdebug=yes in MiSTer_SAM.ini opens the full log; d switches.
 	if v, err := ini.Load(iniPath); err == nil && v.Bool("samdebug", false) {
 		c.debug = true
@@ -592,7 +618,7 @@ func cmdController() error {
 		// when no key came for a moment, not on every key.
 		var settle <-chan time.Time
 		if c.pending {
-			settle = time.After(150 * time.Millisecond)
+			settle = time.After(0) // drawn "searching" first
 		}
 		select {
 		case k, ok := <-keys:
