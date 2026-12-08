@@ -1,0 +1,276 @@
+package picker
+
+import (
+	"bufio"
+
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/ini"
+	"math/rand/v2"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"testing"
+
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/index"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/lists"
+)
+
+func games(core string, n int, ext string) []string {
+	var out []string
+	for i := 0; i < n; i++ {
+		out = append(out, "/g/"+core+"/game"+string(rune('a'+i))+ext)
+	}
+	return out
+}
+
+func testPicker(cfg Config) *Picker {
+	if cfg.Store == nil {
+		cfg.Store = MemStore{}
+	}
+	if cfg.Exists == nil {
+		cfg.Exists = func(string) bool { return true }
+	}
+	cfg.Rand = rand.New(rand.NewPCG(1, 2))
+	return New(cfg)
+}
+
+func TestEveryCorePlaysBeforeOneRepeats(t *testing.T) {
+	store := MemStore{"nes": games("nes", 20, ".nes"), "snes": games("snes", 20, ".sfc"), "gb": games("gb", 20, ".gb")}
+	p := testPicker(Config{Corelist: []string{"nes", "snes", "gb"}, Store: store})
+	for round := 0; round < 5; round++ {
+		seen := map[string]bool{}
+		for i := 0; i < 3; i++ {
+			pk, err := p.Next()
+			if err != nil {
+				t.Fatal(err)
+			}
+			seen[pk.Core] = true
+		}
+		// A round can straddle the refill, so allow the previous round's
+		// last core once; over 3 picks at least 2 different cores appear.
+		if len(seen) < 2 {
+			t.Errorf("round %d: %v", round, seen)
+		}
+	}
+	p2 := testPicker(Config{Corelist: []string{"nes", "snes"}, Store: store})
+	prev := ""
+	for i := 0; i < 20; i++ {
+		pk, _ := p2.Next()
+		if pk.Core == prev {
+			t.Fatalf("pick %d repeated %s with two cores", i, prev)
+		}
+		prev = pk.Core
+	}
+}
+
+func TestNorepeat(t *testing.T) {
+	store := MemStore{"nes": games("nes", 5, ".nes")}
+	p := testPicker(Config{Corelist: []string{"nes"}, Store: store, Norepeat: true})
+	seen := map[string]bool{}
+	for i := 0; i < 5; i++ {
+		pk, err := p.Next()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if seen[pk.Path] {
+			t.Fatalf("%s repeated before the list ran out", pk.Path)
+		}
+		seen[pk.Path] = true
+	}
+	if _, err := p.Next(); err != nil {
+		t.Fatalf("list should refill: %v", err)
+	}
+}
+
+func TestFiltersApplied(t *testing.T) {
+	store := MemStore{"nes": {"/g/USA/a.nes", "/g/EU/b.nes"}}
+	p := testPicker(Config{Corelist: []string{"nes"}, Store: store,
+		Filters: func(string) lists.Filters { return lists.Filters{PathFilter: "/USA/"} }})
+	for i := 0; i < 10; i++ {
+		pk, _ := p.Next()
+		if pk.Path != "/g/USA/a.nes" {
+			t.Fatalf("filter ignored: %s", pk.Path)
+		}
+	}
+}
+
+func TestSourcesReplaceFullList(t *testing.T) {
+	store := MemStore{"nes": games("nes", 10, ".nes")}
+	p := testPicker(Config{Corelist: []string{"nes"}, Store: store, Norepeat: true,
+		Sources: map[string][]string{"nes": {"/g/nes/category pick.nes"}}})
+	for i := 0; i < 3; i++ {
+		pk, _ := p.Next()
+		if pk.Path != "/g/nes/category pick.nes" {
+			t.Fatalf("category source ignored: %s", pk.Path)
+		}
+	}
+}
+
+func TestMissingFilesRebuildThenDrop(t *testing.T) {
+	store := MemStore{"nes": {"/gone/a.nes", "/gone/b.nes"}, "snes": {"/ok/a.sfc"}}
+	builds := 0
+	p := testPicker(Config{Corelist: []string{"nes", "snes"}, Store: store,
+		Exists: func(p string) bool { return strings.HasPrefix(p, "/ok/") },
+		Build:  func(core string) ([]string, error) { builds++; return nil, nil }})
+	for i := 0; i < 6; i++ {
+		pk, err := p.Next()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if pk.Core != "snes" {
+			t.Fatalf("picked %v", pk)
+		}
+	}
+	if strings.Join(p.Active(), ",") != "snes" {
+		t.Errorf("nes should be dropped: %v", p.Active())
+	}
+	if builds == 0 {
+		t.Error("stale list was not rebuilt")
+	}
+	if _, ok := store["nes"]; ok {
+		t.Error("an empty rebuild should remove the old list")
+	}
+}
+
+func TestBuildsMissingList(t *testing.T) {
+	store := MemStore{}
+	p := testPicker(Config{Corelist: []string{"gb"}, Store: store,
+		Build: func(core string) ([]string, error) { return games(core, 3, ".gb"), nil }})
+	if _, err := p.Next(); err != nil {
+		t.Fatal(err)
+	}
+	if len(store["gb"]) != 3 {
+		t.Error("built list not saved")
+	}
+}
+
+func TestChecks(t *testing.T) {
+	p := testPicker(Config{Corelist: []string{"psx", "nes", "ao486"}, Store: MemStore{
+		"psx":   {"/g/psx/Pack.zip/Game.chd"},
+		"nes":   {"/g/nes/readme.txt", "/g/nes/Pack.zip/Mario.nes"},
+		"ao486": {"/g/dos/Doom.vhd"},
+	}})
+	for i := 0; i < 10; i++ {
+		pk, err := p.Next()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if pk.Path != "/g/nes/Pack.zip/Mario.nes" {
+			t.Fatalf("bad pick %v", pk)
+		}
+	}
+}
+
+func TestNoGames(t *testing.T) {
+	p := testPicker(Config{Corelist: []string{"nes", "bogus"}, Store: MemStore{}})
+	if _, err := p.Next(); err != ErrNoGames {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestWeighted(t *testing.T) {
+	store := MemStore{"nes": games("nes", 9, ".nes"), "gb": games("gb", 1, ".gb")}
+	p := testPicker(Config{Corelist: []string{"nes", "gb"}, Store: store, CoreWeight: true})
+	n := map[string]int{}
+	for i := 0; i < 2000; i++ {
+		pk, _ := p.Next()
+		n[pk.Core]++
+	}
+	if n["nes"] < 1600 || n["gb"] < 100 {
+		t.Errorf("weights off: %v", n)
+	}
+}
+
+func TestFileStoreAndBuilder(t *testing.T) {
+	root := t.TempDir()
+	mk := func(rel string) {
+		p := filepath.Join(root, rel)
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		os.WriteFile(p, []byte("x"), 0o644)
+	}
+	mk("media/fat/_Arcade/Pac-Man.mra")
+	mk("media/fat/_Arcade/_ST-V/Astra.mra")
+	mk("media/fat/_Arcade/.hidden/Old.mra")
+	mk("media/fat/_Arcade/cores/x.rbf")
+	mk("media/fat/_DOS Games/Doom.MGL")
+	mk("media/fat/games/Amiga/listings/games.txt")
+	os.WriteFile(filepath.Join(root, "media/fat/games/Amiga/listings/games.txt"), []byte("Turrican\nLemmings\n"), 0o644)
+	os.WriteFile(filepath.Join(root, "media/fat/games/Amiga/listings/demos.txt"), []byte("State of the Art\n"), 0o644)
+	mk("media/fat/games/PSX/b.chd")
+	mk("media/fat/games/PSX/a.cue")
+	b := Builder{Root: root, Scanner: index.Scanner{Root: root, Roots: []string{"/media/fat/games"}}}
+	check := func(core, want string) {
+		t.Helper()
+		got, err := b.Build(core)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sort.Strings(got)
+		if strings.Join(got, "|") != want {
+			t.Errorf("%s: %v", core, got)
+		}
+	}
+	check("arcade", "/media/fat/_Arcade/Pac-Man.mra|/media/fat/_Arcade/_ST-V/Astra.mra")
+	check("stv", "/media/fat/_Arcade/_ST-V/Astra.mra")
+	check("ao486", "/media/fat/_DOS Games/Doom.MGL")
+	check("amiga", "Demo: State of the Art|Lemmings|Turrican")
+	check("psx", "/media/fat/games/PSX/a.cue|/media/fat/games/PSX/b.chd")
+	b.AmigaSelect = "games"
+	check("amiga", "Lemmings|Turrican")
+
+	fs := FileStore{Dir: filepath.Join(root, "lists")}
+	fs.Save("nes", []string{"/a.nes"})
+	if l, ok := fs.Load("nes"); !ok || len(l) != 1 {
+		t.Error("store round trip")
+	}
+	fs.Save("nes", nil)
+	if _, ok := fs.Load("nes"); ok {
+		t.Error("nil save should remove")
+	}
+}
+
+func TestIniConfig(t *testing.T) {
+	dir := t.TempDir()
+	gl, rated, sess := filepath.Join(dir, "gl"), filepath.Join(dir, "rated"), filepath.Join(dir, "sess")
+	for _, d := range []string{gl, rated, sess} {
+		os.MkdirAll(d, 0o755)
+	}
+	w := func(p, s string) { os.WriteFile(p, []byte(s), 0o644) }
+	w(filepath.Join(rated, "nes_rated.txt"), "Mario\n")
+	w(filepath.Join(rated, "snes_rated.txt"), "Zelda\n")
+	w(filepath.Join(gl, "nes_blacklist.txt"), "Bad Game\n")
+	w(filepath.Join(gl, "nes_excludelist.txt"), "Ignored.nes\n")
+	v := iniOf("corelist=\"nes,gb\"\nkids_safe=\"yes\"\nnespathfilter=\"/USA/\"\nexclude=( bios )\narcadeorient=\"Vertical\"\n")
+
+	if got := strings.Join(SessionCorelist(v, sess, rated), ","); got != "nes" {
+		t.Errorf("kids corelist %q", got)
+	}
+	v2 := iniOf("corelist=\"gb\"\nrating=\"kids\"\n")
+	if got := strings.Join(SessionCorelist(v2, sess, rated), ","); got != "nes,snes" {
+		t.Errorf("no rated core enabled: %q", got)
+	}
+	w(filepath.Join(sess, "corelist"), "snes\nnes\n")
+	if got := strings.Join(SessionCorelist(iniOf("corelist=\"gb\"\n"), sess, rated), ","); got != "snes,nes" {
+		t.Errorf("menu corelist file: %q", got)
+	}
+	w(filepath.Join(sess, "corelist.single"), "psx\n")
+	if got := strings.Join(SessionCorelist(iniOf(""), sess, rated), ","); got != "psx" {
+		t.Errorf("single core: %q", got)
+	}
+
+	f := FiltersFromIni(v, gl, rated)("nes")
+	if f.PathFilter != "/USA" || f.Rating != "kids" || len(f.Rated) != 1 || len(f.Blacklist) != 1 || len(f.UserExclude) != 1 || strings.Join(f.Exclude, ",") != "bios" || f.ArcadeOrient != "vertical" || f.Arcade {
+		t.Errorf("nes filters %+v", f)
+	}
+	if g := FiltersFromIni(v, gl, rated)("gb"); g.Rating != "no" {
+		t.Error("a core without a rated list must not lose all its games")
+	}
+	w(filepath.Join(sess, "nes_gamelist.txt"), "/a.nes\n\n")
+	if s := SessionSources(sess, []string{"nes", "gb"}); len(s) != 1 || len(s["nes"]) != 1 {
+		t.Errorf("sources %v", s)
+	}
+}
+
+func iniOf(s string) ini.Values {
+	return ini.Parse(bufio.NewScanner(strings.NewReader(s)))
+}
