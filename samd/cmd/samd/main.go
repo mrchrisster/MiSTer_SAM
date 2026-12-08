@@ -3,6 +3,7 @@
 //	samd watch [-dry-run] [-v]   button and idle watcher (replaces MiSTer_SAM_MCP)
 //	samd joy id /dev/input/jsN    print the pad's vendor_product id
 //	samd joy button /dev/input/jsN wait for a button press and print its number
+//	samd index [samindex flags]   build game lists (also runs as "samindex")
 //	samd version
 package main
 
@@ -14,9 +15,11 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/index"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/ini"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/input"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/watch"
@@ -33,6 +36,11 @@ const (
 )
 
 func main() {
+	// Called as samindex (bash: exec -a samindex samd), behave exactly like
+	// the samindex binary SAM's scripts already call.
+	if filepath.Base(os.Args[0]) == "samindex" {
+		os.Exit(index.Main(os.Args[1:], os.Stdout, os.Stderr, index.Scanner{}, version))
+	}
 	if len(os.Args) < 2 {
 		usage()
 	}
@@ -42,6 +50,8 @@ func main() {
 		err = cmdWatch(os.Args[2:])
 	case "joy":
 		err = cmdJoy(os.Args[2:])
+	case "index":
+		os.Exit(index.Main(os.Args[2:], os.Stdout, os.Stderr, index.Scanner{}, version))
 	case "version":
 		fmt.Println(version)
 	default:
@@ -54,7 +64,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: samd watch [-dry-run] [-v] | joy id|button /dev/input/jsN | version")
+	fmt.Fprintln(os.Stderr, "usage: samd watch [-dry-run] [-v] | index [samindex flags] | joy id|button /dev/input/jsN | version")
 	os.Exit(2)
 }
 
