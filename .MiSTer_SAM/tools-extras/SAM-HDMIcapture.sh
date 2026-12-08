@@ -1031,11 +1031,15 @@ function load_core() { # load_core core /path/to/rom name_of_rom (countdown)
 
 	#mute "${CORE_LAUNCH[${nextcore}]}"
 
+	# Standard MGL: escape XML special characters in the path (e.g. "Batman & Robin").
+	local mgl_path mgl_index="${MGL_INDEX[${nextcore}]}"
+	mgl_path=$(printf '%s' "../../../../..${rompath}" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' -e 's/"/\&quot;/g')
+	if [ "${nextcore}" == "tgfx16" ] && [[ "${rompath,,}" == *.sgx ]]; then mgl_index=1; fi
 	{
 	  echo "<mistergamedescription>"
-	  echo "<rbf>${CORE_PATH_RBF[${nextcore}]}/${MGL_CORE[${nextcore}]}</rbf>"
-	  echo "<file delay=\"${MGL_DELAY[${nextcore}]}\" type=\"${MGL_TYPE[${nextcore}]}\" index=\"${MGL_INDEX[${nextcore}]}\" path=\"../../../../..${rompath}\"/>"
-		echo "</mistergamedescription>"
+	  echo "    <rbf>${CORE_PATH_RBF[${nextcore}]}/${MGL_CORE[${nextcore}]}</rbf>"
+	  echo "    <file delay=\"${MGL_DELAY[${nextcore}]}\" type=\"${MGL_TYPE[${nextcore}]}\" index=\"${mgl_index}\" path=\"${mgl_path}\"/>"
+	  echo "</mistergamedescription>"
 	} >/tmp/SAM_game.mgl
 
 	echo "load_core /tmp/SAM_game.mgl" >/dev/MiSTer_cmd
