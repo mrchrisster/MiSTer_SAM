@@ -1173,7 +1173,7 @@ function menu_resetini() {
 
 sam_menu_resetini_apply() {
   local staged source_file key
-  python3 "$mrsampath/samctl.py" stop || return 1
+  python3 -S "$mrsampath/samctl.py" stop || return 1
   # Preserve the runtime root: it contains ownership locks and the UI lease.
   # Only stopped-session lists and temporary mode/filter choices need clearing.
   rm -rf -- "$gamelistpathtmp" || return 1

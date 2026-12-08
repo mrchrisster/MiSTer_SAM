@@ -41,13 +41,13 @@ sam_dispatch() {
     shift
     sam_command_family "$first"
     if [[ "$sam_command_kind" == gateway && "${sam_gateway_backend:-0}" != 1 ]]; then
-        python3 "$mrsampath/samctl.py" "$first" "$@"
+        python3 -S "$mrsampath/samctl.py" "$first" "$@"
         return $?
     fi
     if [[ "$sam_command_kind" == unknown ]]; then
         if [[ "$first" =~ ^[a-z0-9_]+$ && -n "${CORE_PRETTY[$first]-}" ]]; then
             if [[ "${sam_gateway_backend:-0}" == 1 ]]; then sam_start "$first" "$@"
-            else python3 "$mrsampath/samctl.py" start "$first" "$@"; fi
+            else python3 -S "$mrsampath/samctl.py" start "$first" "$@"; fi
             return $?
         fi
         printf 'Unknown SAM command: %s\n' "$first" >&2
@@ -69,7 +69,7 @@ sam_dispatch_ui() {
     case "$first" in
         monitor) sam_monitor ;;
         mcp_monitor) mcp_monitor ;;
-        startmonitor|sm) python3 "$mrsampath/samctl.py" start "$@" && sam_monitor ;;
+        startmonitor|sm) python3 -S "$mrsampath/samctl.py" start "$@" && sam_monitor ;;
         update) sam_update "$@" ;;
         menu|back|help|sshconfig|menu_*)
             source "$mrsampath/lib/menu.sh" || return 1
@@ -96,10 +96,10 @@ sam_dispatch_runtime() {
     case "$first" in
         start|restart) sam_start "$@" ;;
         validate_start) sam_core_session_begin "${1:-}" || { printf 'SAM: %s\n' "$sam_core_reason" >&2; return 1; } ;;
-        control) python3 "$mrsampath/control/samctl.py" "$@" ;;
-        pause|resume|play) python3 "$mrsampath/control/samctl.py" "$first" "$@" ;;
-        status) python3 "$mrsampath/control/samctl.py" status ;;
-        next|skip|previous|mute|m82_play) python3 "$mrsampath/samctl.py" "$first" "$@" ;;
+        control) python3 -S "$mrsampath/control/samctl.py" "$@" ;;
+        pause|resume|play) python3 -S "$mrsampath/control/samctl.py" "$first" "$@" ;;
+        status) python3 -S "$mrsampath/control/samctl.py" status ;;
+        next|skip|previous|mute|m82_play) python3 -S "$mrsampath/samctl.py" "$first" "$@" ;;
         ignore) ignoregame "$@" ;;
         stop_owner) there_can_be_only_one "$@" ;;
         stop|kill) sam_exit_menu=1; there_can_be_only_one "$@" || return; exit_sam menu ;;

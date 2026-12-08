@@ -82,7 +82,7 @@ sam_caller_dispatch() {
             if [[ "${1,,}" =~ ^[a-z0-9_]+$ && -n "${CORE_PRETTY[${1,,}]-}" ]]; then
                 local core=${1,,}
                 shift
-                exec python3 "$sam_root/samctl.py" start "$core" "$@"
+                exec python3 -S "$sam_root/samctl.py" start "$core" "$@"
             fi
             printf 'Unknown SAM command: %s\n' "$1" >&2
             return 1 ;;

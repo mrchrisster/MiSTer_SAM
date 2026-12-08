@@ -91,6 +91,8 @@ sam_prepare_worker() {
                     prepared=$((prepared+1))
                     sam_record_write "$record" "$c" "$rompath" "${rompath##*/}" "" "$sam_revision" || return 1
                     printf '%s\n' "$rompath" >> "$sam_job/reserved-$c"
+                    # Render this core's MGL template off the launch path.
+                    sam_mgl_render_template "$c" "$rompath" || true
                     delete_from_corelist "$c" tmp
                     (( ${#corelisttmp[@]} )) || corelisttmp=("${sam_allowed_cores[@]}")
                     break
@@ -116,6 +118,10 @@ sam_prepare_worker() {
     # Extend discovery only after filling the small ready queue. This job exits
     # after one catalog; the next event schedules more work, never another daemon.
     rc=0
+    # The foreground may cancel this catalog-only remainder when it has nothing
+    # to launch, but only if this job proved candidates are available. A job
+    # that found none keeps scanning, since discovery may be what it needs.
+    (( prepared == 0 && existing == 0 )) || : > "$sam_job/catalog"
     sam_catalog_background_step || rc=$?
     if ((rc > 1)); then
         sam_preparation_error "Background catalog discovery failed (status $rc)"; return 0
@@ -136,8 +142,25 @@ sam_prepare_worker() {
 sam_schedule_preparation() {
     if [[ -n "$sam_worker_pid" ]]; then
         if [[ ! -f "$sam_session/jobs/$sam_job_serial/done" ]]; then
-            if sam_pid_start "$sam_worker_pid" && [[ "$sam_proc_start" == "$sam_worker_start" ]]; then return 0; fi
-            sam_preparation_error 'Preparation worker exited unexpectedly'
+            if sam_pid_start "$sam_worker_pid" && [[ "$sam_proc_start" == "$sam_worker_start" ]]; then
+                sam_queue_files
+                (( ${#sam_queue[@]} == 0 )) || return 0
+                # Nothing is ready to launch. A background catalog rescan holds
+                # no candidate: restart preparation, which fills the queue first
+                # (published lists are atomic, so cancelling a scan is safe).
+                # A job still choosing candidates is on the critical path, so
+                # it loses its background priority.
+                if [[ ! -f "$sam_session/jobs/$sam_job_serial/catalog" ]]; then
+                    if [[ "${sam_worker_boosted:-}" != "$sam_job_serial" && -n "${sam_worker_group:-}" ]]; then
+                        renice 0 -g "$sam_worker_group" >/dev/null 2>&1 || true
+                        ionice -c 2 -n 4 -p "$sam_worker_pid" >/dev/null 2>&1 || true
+                        sam_worker_boosted=$sam_job_serial
+                    fi
+                    return 0
+                fi
+            else
+                sam_preparation_error 'Preparation worker exited unexpectedly'
+            fi
         fi
         sam_cancel_preparation || { sam_preparation_error "${sam_job_error:-Preparation cleanup failed}"; return 1; }
         rm -rf -- "$sam_session/jobs/$sam_job_serial"
