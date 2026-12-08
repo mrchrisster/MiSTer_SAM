@@ -286,3 +286,21 @@ func TestM82Kiosk(t *testing.T) {
 	r.call(t, "stop", "")
 	r.waitFor(t, "stop", func() bool { return !r.status(t).Active })
 }
+
+func TestGOATMode(t *testing.T) {
+	r := newRig(t, baseIni+"sam_goat_list=\"Yes\"\n")
+	defer r.shutdown(t)
+	put(t, r.root, Gamelists+"/sam_goat_list.txt", "[SNES]\nmario world\n[GB]\ntetris\n")
+	r.call(t, "start", "")
+	for i := 0; i < 3; i++ {
+		r.waitFor(t, "the GOAT game", func() bool { return strings.HasSuffix(r.status(t).Path, "Mario World.sfc") })
+		r.call(t, "next", "")
+		time.Sleep(30 * time.Millisecond)
+	}
+	ini, _ := os.ReadFile(r.root + IniPath)
+	if strings.Contains(string(ini), "corelist=\"snes\"") {
+		t.Fatal("GOAT rewrote the ini")
+	}
+	r.call(t, "stop", "")
+	r.waitFor(t, "stop", func() bool { return !r.status(t).Active })
+}

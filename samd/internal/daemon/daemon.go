@@ -21,7 +21,6 @@ import (
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/index"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/ini"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/launch"
-	"github.com/mrchrisster/MiSTer_SAM/samd/internal/lists"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/mister"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/modes"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/mounts"
@@ -255,7 +254,17 @@ func (d *Daemon) build() (*session.Session, error) {
 	root := d.o.Root
 	sc := index.Scanner{Root: root}
 	b := picker.Builder{Root: root, Scanner: sc, MGLDirs: v.List("mgls_dirs"), AmigaSelect: v.Lower("amigaselect", "all")}
+	store := picker.FileStore{Dir: d.o.Gamelists, Sources: b.Sources}
 	corelist := picker.SessionCorelist(v, d.j(SessionDir), d.j(Rated))
+	sources := picker.SessionSources(d.j(SessionDir), corelist)
+	if v.Bool("sam_goat_list", false) {
+		text, err := d.readList("sam_goat_list.txt")
+		if err != nil {
+			return nil, fmt.Errorf("GOAT mode: %w", err)
+		}
+		corelist, sources = modes.GOAT(text, func(core string) []string { return d.master(store, b, core) })
+		mode = "goat"
+	}
 	if len(corelist) == 0 {
 		return nil, errors.New("the corelist is empty")
 	}
@@ -263,10 +272,10 @@ func (d *Daemon) build() (*session.Session, error) {
 		Corelist:   corelist,
 		Norepeat:   v.Bool("norepeat", true),
 		CoreWeight: v.Bool("coreweight", false),
-		Sources:    picker.SessionSources(d.j(SessionDir), corelist),
+		Sources:    sources,
 		Filters:    picker.FiltersFromIni(v, d.o.Gamelists, d.j(Rated)),
 		Build:      b.Build,
-		Store:      picker.FileStore{Dir: d.o.Gamelists, Sources: b.Sources},
+		Store:      store,
 		Exists:     func(p string) bool { _, err := os.Stat(root + p); return err == nil },
 		Log:        d.o.Log,
 	})
@@ -292,7 +301,7 @@ func (d *Daemon) build() (*session.Session, error) {
 	var extend func(session.Event, launch.Game) (time.Duration, bool)
 	listenJoy := v.Bool("listenjoy", true)
 	if v.Bool("m82", false) {
-		m, err := d.m82(v, b, pk)
+		m, err := d.m82(v, b, store)
 		if err != nil {
 			return nil, err
 		}
@@ -342,24 +351,37 @@ func (d *Daemon) build() (*session.Session, error) {
 	}), nil
 }
 
+// master returns a core's full list, building and storing it if needed.
+func (d *Daemon) master(store picker.FileStore, b picker.Builder, core string) []string {
+	if l, ok := store.Load(core); ok {
+		return l
+	}
+	l, err := b.Build(core)
+	if err == nil && len(l) > 0 {
+		if err := store.Save(core, l); err != nil {
+			d.o.Log("%s: saving the game list: %v", core, err)
+		}
+	}
+	return l
+}
+
+// readList reads one of SAM's shipped lists from the game list folder (the
+// trial folder first, then SAM_Gamelists).
+func (d *Daemon) readList(name string) (string, error) {
+	b, err := os.ReadFile(filepath.Join(d.o.Gamelists, name))
+	if err != nil {
+		b, err = os.ReadFile(d.j(Gamelists + "/" + name))
+	}
+	return string(b), err
+}
+
 // m82 builds the kiosk sequence from the full NES list and m82_list.txt.
-func (d *Daemon) m82(v ini.Values, b picker.Builder, pk *picker.Picker) (*modes.M82, error) {
-	store := picker.FileStore{Dir: d.o.Gamelists, Sources: b.Sources}
-	nes, ok := store.Load("nes")
-	if !ok {
-		var err error
-		if nes, err = b.Build("nes"); err != nil && len(nes) == 0 {
-			return nil, err
-		}
-		if err == nil && len(nes) > 0 {
-			store.Save("nes", nes)
-		}
+func (d *Daemon) m82(v ini.Values, b picker.Builder, store picker.FileStore) (*modes.M82, error) {
+	text, err := d.readList("m82_list.txt")
+	if err != nil {
+		return nil, fmt.Errorf("M82 mode: %w", err)
 	}
-	titles := lists.ReadLines(filepath.Join(d.o.Gamelists, "m82_list.txt"))
-	if titles == nil {
-		titles = lists.ReadLines(d.j(Gamelists + "/m82_list.txt"))
-	}
-	m, err := modes.BuildM82(nes, titles)
+	m, err := modes.BuildM82(d.master(store, b, "nes"), strings.Split(text, "\n"))
 	if err != nil {
 		return nil, err
 	}
