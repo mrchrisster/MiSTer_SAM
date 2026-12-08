@@ -294,3 +294,16 @@ func TestWaitButton(t *testing.T) {
 		t.Fatal(n, err)
 	}
 }
+
+func TestOnlyTheTestPadPassesAsReal(t *testing.T) {
+	pad := Device{Name: TestPadName, Sysfs: "/devices/virtual/input/input9"}
+	other := Device{Name: "uinput kbd", Sysfs: "/devices/virtual/input/input8"}
+	if !pad.Virtual() || !other.Virtual() {
+		t.Fatal("software devices seen as real without SAMD_TEST_PAD")
+	}
+	TestVirtualPads = true
+	defer func() { TestVirtualPads = false }()
+	if pad.Virtual() || !other.Virtual() {
+		t.Fatal("SAMD_TEST_PAD lets the wrong devices through")
+	}
+}

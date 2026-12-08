@@ -45,8 +45,19 @@ func (d Device) Handler(prefix string) string {
 // that SAM or other tools use to press keys. Bluetooth pads also live under
 // /devices/virtual (through uhid) but are physical, so they are kept.
 func (d Device) Virtual() bool {
+	if TestVirtualPads && d.Name == TestPadName {
+		return false
+	}
 	return strings.HasPrefix(d.Sysfs, "/devices/virtual/") && !strings.Contains(d.Sysfs, "/uhid/")
 }
+
+// TestVirtualPads lets one software pad, named TestPadName, count as a
+// real controller: for testing SAM's input on a MiSTer with no pad at hand
+// (samd daemon with SAMD_TEST_PAD=1). Never set in normal use.
+var TestVirtualPads = os.Getenv("SAMD_TEST_PAD") == "1"
+
+// TestPadName is the software pad TestVirtualPads accepts.
+const TestPadName = "SAM Test Pad"
 
 // MotionSensor is true for the accelerometer half of Sony pads, which
 // reports constant small changes and would keep SAM from ever starting.
