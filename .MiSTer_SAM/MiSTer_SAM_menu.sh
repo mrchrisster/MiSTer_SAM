@@ -1087,6 +1087,7 @@ function menu_settings() {
            --ok-label "Select" --cancel-label "Back" \
            --backtitle "Super Attract Mode" --title "[ Settings ]" \
            --menu "Configure SAM behavior" 0 0 0 \
+             menu_allsettings           "All settings (every switch on one page)" \
              menu_sam_timer             "Select Timers: delay & duration" \
              menu_mute              	"Mute cores while SAM is on" \
              menu_autoplay              "Autoplay configuration" \
@@ -1135,6 +1136,130 @@ function menu_rating() {
   rating="${choice}" kids_safe="no"
   dialog --clear --ascii-lines --no-cancel --backtitle "Super Attract Mode" --title "[ Rating filter ]" \
          --msgbox "Rating filter: ${choice}. It applies the next time SAM starts." 0 0
+}
+
+#-------------------------------------------------------------------------------
+# ALL SETTINGS: one line per ini key, every menu feature as a switch or value
+#-------------------------------------------------------------------------------
+# key|kind|choices|label   kind: bool, num, choice (choices space separated)
+SAM_SETTINGS=(
+  "samtimeout|num||Idle seconds before SAM starts"
+  "gametimer|num||Seconds per game"
+  "menuonly|bool||Start SAM only from the menu"
+  "playcurrentgame|bool||Any button keeps the game (else menu)"
+  "mute|choice|yes no global core|Mute games"
+  "listenjoy|bool||Controller stops SAM"
+  "listenkeyboard|bool||Keyboard stops SAM"
+  "listenmouse|bool||Mouse stops SAM"
+  "ignore_when_skip|bool||Skipping a game also ignores it"
+  "rating|choice|no kids mature|Rating filter"
+  "disable_blacklist|bool||Allow static-screen blacklisted games"
+  "arcadeorient|choice|all horizontal vertical|Arcade orientation"
+  "coreweight|bool||Weight cores by number of games"
+  "norepeat|bool||No repeats until the list is played"
+  "skipmessage|bool||Skip BIOS/start messages"
+  "disablebootrom|bool||Hide NES/FDS boot ROMs"
+  "sam_goat_list|bool||Mode: GOAT attract modes only"
+  "m82|bool||Mode: NES M82 kiosk"
+  "m82_game_timer|num||M82: seconds per playable game"
+  "m82_muted|bool||M82: muted until a button"
+  "bgm|bool||Background music (BGM)"
+  "bgmstop|bool||Stop the music player when SAM stops"
+  "ttyenable|bool||tty2oled display"
+  "samvideo|bool||SAM video (H264 core)"
+  "samvideo_tvc|bool||Video: commercials, then their game"
+  "samvideo_freq|choice|alternate core only|Video: how often"
+  "samvideo_source|choice|archive local|Video: where from"
+  "keep_local_copy|bool||Video: keep downloads on the SD card"
+  "static_skip|bool||Skip games stuck on one screen"
+  "static_timeout|num||Static screen: seconds before a skip"
+  "static_blacklist|bool||Static screen: blacklist the game"
+  "samd|bool||Use the samd engine (No: bash engine)"
+)
+
+function ini_get() { # ini_get key
+  sed -n "s/^$1=\"\{0,1\}\([^\"]*\)\"\{0,1\}.*/\1/p" "${samini_file}" | head -1
+}
+
+# setting_note says when a mode or another setting overrides this one, so
+# the page never shows a value that isn't what SAM will do.
+function setting_note() { # setting_note key
+  local m82v goat bgmv samdv
+  m82v=$(ini_get m82); goat=$(ini_get sam_goat_list); bgmv=$(ini_get bgm); samdv=$(ini_get samd)
+  case "$1" in
+    gametimer) [[ "${m82v,,}" == yes ]] && echo " (M82 uses its own timers)" ;;
+    mute) [[ "${bgmv,,}" == yes ]] && echo " (BGM on: games always muted)"
+          [[ "${m82v,,}" == yes ]] && echo " (M82 uses m82_muted)" ;;
+    rating|arcadeorient|coreweight) [[ "${m82v,,}" == yes ]] && echo " (not used in M82)" ;;
+    samvideo*|keep_local_copy) [[ "${m82v,,}" == yes ]] && echo " (not used in M82)" ;;
+    static_*) [[ "${samdv,,}" == no ]] && echo " (samd only)"
+              [[ "${m82v,,}" == yes ]] && echo " (off in M82)" ;;
+    sam_goat_list) [[ "${goat,,}" == yes && "${m82v,,}" == yes ]] && echo " (M82 wins)" ;;
+  esac
+}
+
+function menu_allsettings() {
+  local e k kind ch label val items rc choice
+  while true; do
+    items=()
+    for e in "${SAM_SETTINGS[@]}"; do
+      IFS='|' read -r k kind ch label <<< "$e"
+      val=$(ini_get "$k")
+      [[ "$k" == arcadeorient && -z "$val" ]] && val=all
+      items+=("$k" "$(printf '%-40s %s%s' "$label" "${val:-(default)}" "$(setting_note "$k" | head -1)")")
+    done
+    dialog --clear --ascii-lines --no-tags --backtitle "Super Attract Mode" --title "[ All settings ]" \
+           --ok-label "Change" --cancel-label "Back" \
+           --menu "Every SAM setting. Changes apply the next time SAM starts." 0 0 0 "${items[@]}" \
+      2> "${sam_menu_file}"
+    rc=$? choice=$(<"${sam_menu_file}")
+    clear
+    (( rc != 0 )) && return
+    edit_setting "$choice"
+  done
+}
+
+function edit_setting() { # edit_setting key
+  local e k kind ch label val new opts c
+  for e in "${SAM_SETTINGS[@]}"; do
+    IFS='|' read -r k kind ch label <<< "$e"
+    [[ "$k" == "$1" ]] && break
+  done
+  [[ "$k" == "$1" ]] || return
+  val=$(ini_get "$k")
+  case "$kind" in
+    bool)
+      if [[ "${val,,}" == yes ]]; then new=No; else new=Yes; fi
+      # Some switches need more than the key.
+      case "$k$new" in
+        samvideoYes) enable_samvideo; return ;;
+        bgmYes) dialog --yesno "Turn on BGM? This installs the music player if needed and starts SAM." 0 0 && enablebgm; return ;;
+        bgmNo) bgm_stop force ;;
+      esac
+      samini_mod "$k" "$new"
+      ;;
+    choice)
+      opts=()
+      for c in $ch; do opts+=("$c" "$c"); done
+      dialog --clear --ascii-lines --no-tags --title "[ $label ]" --default-item "${val:-${ch%% *}}" \
+             --menu "Now: ${val:-default}" 0 0 0 "${opts[@]}" 2> "${sam_menu_file}" || return
+      new=$(<"${sam_menu_file}")
+      [[ "$k" == arcadeorient && "$new" == all ]] && new=""
+      samini_mod "$k" "$new"
+      [[ "$k" == rating ]] && samini_mod kids_safe No
+      ;;
+    num)
+      dialog --clear --ascii-lines --title "[ $label ]" --inputbox "Seconds (now ${val:-default}):" 0 40 "$val" \
+        2> "${sam_menu_file}" || return
+      new=$(<"${sam_menu_file}")
+      if [[ ! "$new" =~ ^[0-9]+$ ]]; then
+        dialog --msgbox "Please enter a number." 0 0
+        return
+      fi
+      samini_mod "$k" "$new"
+      ;;
+  esac
+  clear
 }
 
 function menu_sam_timer() {
