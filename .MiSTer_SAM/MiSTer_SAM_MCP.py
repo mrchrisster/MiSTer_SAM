@@ -517,47 +517,48 @@ def mouse_poller_thread(device_path, state, loop, stop_event):
 
 def remote_log_poller_thread(log_path, state, loop, stop_event):
     """
-    Tails the remote.log file and triggers activity on specific log entries.
-    Runs in a separate thread.
+    Tails /tmp/remote.log (written by MiSTer Remote) and treats each keyboard
+    entry as a button press. Runs in a separate thread.
     """
     print(f"MCP-RemoteLog: Starting poller for {log_path}")
-    
+
     while not stop_event.is_set():
-        # If the file doesn't exist yet, just wait for it.
         if not os.path.exists(log_path):
-            time.sleep(1)
+            stop_event.wait(1)
             continue
 
         try:
             with open(log_path, "r") as f:
-                # Seek to the end immediately so we only react to NEW network inputs
+                # Only react to inputs that arrive from now on.
                 f.seek(0, os.SEEK_END)
-                
+
                 while not stop_event.is_set():
                     line = f.readline()
                     if not line:
-                        # If EOF, check if the file was deleted/rotated
-                        if not os.path.exists(log_path):
-                            break # Break inner loop to wait for it to return
-                        time.sleep(0.5) # Wait briefly for new data
+                        # Reopen the log if it was replaced, and start from the
+                        # top again if it was truncated in place.
+                        try:
+                            current, opened = os.stat(log_path), os.fstat(f.fileno())
+                            if (current.st_dev, current.st_ino) != (opened.st_dev, opened.st_ino):
+                                break
+                            if current.st_size < f.tell():
+                                f.seek(0)
+                        except OSError:
+                            break
+                        stop_event.wait(0.5)
                         continue
-                    
-                    # Check for our specific trigger phrase
+
                     if "kbd" in line:
-                        # Send the "default" action to wake up SAM/reset idle timers
                         loop.call_soon_threadsafe(handle_action, "default", state, loop)
-                        
-                        # Debounce for 1 second to prevent event floods from mashing
-                        time.sleep(1) 
-                        
-                        # After waking up, jump to the end of the file again 
-                        # to discard any queued inputs that piled up during sleep
-                        f.seek(0, os.SEEK_END) 
-                        
+                        # Count a burst of inputs as one press: wait, then skip
+                        # whatever piled up in the meantime.
+                        stop_event.wait(1)
+                        f.seek(0, os.SEEK_END)
+
         except Exception as e:
             print(f"MCP-RemoteLog: Transient error tailing {log_path}: {e}")
-            time.sleep(1)
-            
+            stop_event.wait(1)
+
     print(f"MCP-RemoteLog: Poller for {log_path} stopped.")
 
 def zaparoo_poller_thread(activity_file, state, loop, stop_event):
