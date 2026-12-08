@@ -13,16 +13,17 @@ import (
 
 // Filters are the ini settings and list files that narrow a core's games.
 type Filters struct {
-	PathFilter      string   // <core>pathfilter: keep paths containing this text
-	ArcadeOrient    string   // arcadeorient: horizontal or vertical (arcade only)
-	DupeMode        string   // dupe_mode: normal (same file name) or strict (same title)
-	Exclude         []string // exclude=( ... ): drop paths with these whole words
-	CategoryExclude []string // <core>_gamelist_exclude.txt: exact lines to drop
-	UserExclude     []string // <core>_excludelist.txt: games the user ignored
-	Rating          string   // rating: no, kids or mature
-	Rated           []string // SAM_Rated/<core>_rated.txt or _mature.txt
-	Blacklist       []string // <core>_blacklist.txt: file names without extension
-	DiscCore        bool     // CD cores never load from zips
+	PathFilter      string                   // <core>pathfilter: keep paths containing this text
+	ArcadeOrient    string                   // arcadeorient: horizontal or vertical (arcade only)
+	DupeMode        string                   // dupe_mode: normal (same file name) or strict (same title)
+	Exclude         []string                 // exclude=( ... ): drop paths with these whole words
+	CategoryExclude []string                 // <core>_gamelist_exclude.txt: exact lines to drop
+	UserExclude     []string                 // <core>_excludelist.txt: games the user ignored
+	Rating          string                   // rating: no, kids or mature
+	Rated           []string                 // SAM_Rated/<core>_rated.txt or _mature.txt
+	Blacklist       []string                 // <core>_blacklist.txt: file names without extension
+	DiscCore        bool                     // CD cores never load from zips
+	Orientation     func(game string) string // horizontal, vertical or "" (unknown)
 	Arcade          bool
 }
 
@@ -47,7 +48,17 @@ func Apply(games []string, f Filters) Result {
 	}
 	if f.Arcade && f.ArcadeOrient != "" {
 		o := strings.ToLower(f.ArcadeOrient)
-		if out := keep(r.Games, func(g string) bool { return strings.Contains(strings.ToLower(g), o) }); len(out) > 0 {
+		match := func(g string) bool {
+			if f.Orientation != nil {
+				if got := f.Orientation(g); got != "" {
+					return got == o
+				}
+			}
+			// Without a <rotation> tag, the path decides, as in main
+			// (the arcade organizer's _Horizontal and _Vertical folders).
+			return strings.Contains(strings.ToLower(g), o)
+		}
+		if out := keep(r.Games, match); len(out) > 0 {
 			r.Games = out
 			note("arcade orientation " + f.ArcadeOrient)
 		} else {

@@ -431,6 +431,9 @@ func (l *Launcher) afterLaunch(ctx context.Context, g Game) {
 				return
 			}
 			if err := l.Keys.Press(ctx, k); err != nil {
+				if ctx.Err() != nil {
+					return // the game ended first (stop, next, takeover)
+				}
 				l.logf("skip key %02X: %v", k, err)
 				return
 			}

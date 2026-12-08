@@ -48,6 +48,9 @@ func FiltersFromIni(v ini.Values, gamelistDir, ratedDir string) func(core string
 			Arcade:       core == "arcade",
 			Rating:       rating,
 		}
+		if f.Arcade && f.ArcadeOrient != "" {
+			f.Orientation = lists.MRAOrientation
+		}
 		f.CategoryExclude = lists.ReadLines(filepath.Join(gamelistDir, core+"_gamelist_exclude.txt"))
 		f.UserExclude = lists.ReadLines(filepath.Join(gamelistDir, core+"_excludelist.txt"))
 		if rating != "no" && core != "amiga" {
