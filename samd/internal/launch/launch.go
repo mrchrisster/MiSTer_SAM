@@ -25,6 +25,11 @@ import (
 // config); the caller drops it from the corelist, as main does.
 var ErrUnavailable = errors.New("core unavailable")
 
+// ErrNotLoaded means Main took load_core but never restarted into the new
+// core: Main is hung or ignoring commands. The device run found Main stuck
+// at 100% CPU while SAM kept "launching" games into it all night.
+var ErrNotLoaded = errors.New("Main did not load the core")
+
 // Keys presses keyboard keys on MiSTer by scan code (main's mbc raw_seq :XX).
 type Keys interface {
 	Press(ctx context.Context, code byte) error
@@ -67,6 +72,12 @@ type Launcher struct {
 	Now        func() time.Time
 	Sleep      func(ctx context.Context, d time.Duration) bool
 	Log        func(format string, a ...any)
+
+	// Verify, when set, is how long to wait after load_core for Main to
+	// restart. Main re-execs itself for every core and rewrites
+	// /tmp/CORENAME on start, so a newer CORENAME means the load happened.
+	Verify   time.Duration
+	CoreName string // default <Root>/tmp/CORENAME
 
 	wg sync.WaitGroup
 }
@@ -238,11 +249,49 @@ func (l *Launcher) Launch(ctx context.Context, core, path string) (Game, error) 
 		}
 	}
 	l.record(g)
+	before := l.coreNameTime()
 	if err := l.Cmd.Send(g.Cmd); err != nil {
+		return g, err
+	}
+	if err := l.verify(ctx, before); err != nil {
 		return g, err
 	}
 	l.afterLaunch(ctx, g)
 	return g, nil
+}
+
+func (l *Launcher) coreNamePath() string {
+	if l.CoreName != "" {
+		return l.CoreName
+	}
+	return l.Root + "/tmp/CORENAME"
+}
+
+func (l *Launcher) coreNameTime() time.Time {
+	st, err := os.Stat(l.coreNamePath())
+	if err != nil {
+		return time.Time{}
+	}
+	return st.ModTime()
+}
+
+// verify waits until Main has rewritten CORENAME since before.
+func (l *Launcher) verify(ctx context.Context, before time.Time) error {
+	if l.Verify <= 0 {
+		return nil
+	}
+	const step = 250 * time.Millisecond
+	for waited := time.Duration(0); ; waited += step {
+		if t := l.coreNameTime(); !t.IsZero() && t.After(before) {
+			return nil
+		}
+		if waited >= l.Verify {
+			return fmt.Errorf("%w within %v", ErrNotLoaded, l.Verify)
+		}
+		if !l.sleep(ctx, step) {
+			return ctx.Err()
+		}
+	}
 }
 
 // Relaunch loads the same game again, used when the user plays a game that

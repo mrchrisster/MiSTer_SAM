@@ -181,8 +181,10 @@ func TestBGMStartsThePlayer(t *testing.T) {
 import socket,os
 s=socket.socket(socket.AF_UNIX); s.bind("`+sock+`"); s.listen(5)
 while True:
-    c,_=s.accept(); d=c.recv(4096).decode(); c.close()
-    open("`+log+`","a").write(d+"\n")
+    c,_=s.accept(); d=c.recv(4096).decode()
+    # Log before closing: Stop kills bgm.sh once the last reply ends.
+    with open("`+log+`","a") as f: f.write(d+"\n")
+    c.close()
     if d=="set playback disabled": break
 os.remove("`+sock+`")
 `), 0o755)

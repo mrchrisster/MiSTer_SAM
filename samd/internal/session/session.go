@@ -325,6 +325,14 @@ func (s *Session) launchNext(ctx context.Context, core, path string, events <-ch
 			}
 		}
 		gctx, cancel := context.WithCancel(ctx)
+		// A stop must not wait out the launch check (Main restarting).
+		go func() {
+			select {
+			case <-s.stop:
+				cancel()
+			case <-gctx.Done():
+			}
+		}()
 		game, err := s.cfg.Launcher.Launch(gctx, pick.Core, pick.Path)
 		if err == nil {
 			st := Status{Active: true, Game: game, StartedAt: s.cfg.Now(), Timer: s.cfg.GameTimer}
@@ -340,6 +348,9 @@ func (s *Session) launchNext(ctx context.Context, core, path string, events <-ch
 		}
 		cancel()
 		s.cfg.Launcher.Wait()
+		if s.stopped() {
+			continue
+		}
 		s.cfg.Log("%s: launching %s: %v", pick.Core, pick.Path, err)
 		if errors.Is(err, launch.ErrUnavailable) {
 			s.cfg.Picker.Drop(pick.Core)

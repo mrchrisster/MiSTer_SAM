@@ -61,6 +61,9 @@ type Options struct {
 	CoreName  func() string    // default reads /tmp/CORENAME
 	MenuWait  time.Duration
 	Gamelists string // game list folder; default SAM_Gamelists (tests on a live MiSTer use /tmp)
+	// LaunchVerify is how long a launch waits for Main to restart into the
+	// core; default 15s with the real command FIFO, off with a test Cmd.
+	LaunchVerify time.Duration
 
 	Player      Player       // SAM video player; default the H264 core's
 	ArchiveBase string       // tests: archive.org download base URL
@@ -93,6 +96,9 @@ func New(o Options) *Daemon {
 	}
 	if o.Cmd == nil {
 		o.Cmd = mister.Cmd{Path: o.Root + mister.DefaultCmdPath}
+		if o.LaunchVerify == 0 {
+			o.LaunchVerify = 15 * time.Second
+		}
 	}
 	if o.Mount == nil {
 		o.Mount = mounts.Linux{}
@@ -156,6 +162,12 @@ func (d *Daemon) Run(ctx context.Context, ready func()) error {
 // table, so this is safe on every start.
 func (d *Daemon) repair() {
 	a := d.audio()
+	// Say what a crash left behind, so a log shows the repair happened.
+	before := d.samMounts()
+	if len(before) > 0 || a.Muted() {
+		d.o.Log("repairing after an unclean stop: muted %v, mounts %v", a.Muted(), before)
+		defer func() { d.o.Log("repair done; SAM mounts left: %v", d.samMounts()) }()
+	}
 	if err := a.Restore(); err != nil {
 		d.o.Log("repairing sound: %v", err)
 	}
@@ -164,12 +176,24 @@ func (d *Daemon) repair() {
 	}
 }
 
+// samMounts lists mount points SAM could have made: config files and boot
+// ROMs under /media/fat.
+func (d *Daemon) samMounts() []string {
+	var out []string
+	for _, t := range d.o.Mount.Targets() {
+		if strings.HasPrefix(t, d.j(ConfigDir)+"/") || strings.Contains(strings.ToLower(t), "boot") && strings.HasPrefix(t, d.j(Mister)+"/") {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
 func (d *Daemon) audio() *audio.Audio {
 	return &audio.Audio{ConfigDir: d.j(ConfigDir), TmpDir: d.j(TmpDir), Cmd: d.o.Cmd, Mount: d.o.Mount}
 }
 
 func (d *Daemon) bootROMs() mounts.BootROMs {
-	return mounts.BootROMs{Root: d.o.Root, Mister: Mister, TmpDir: d.j(TmpDir), Mount: d.o.Mount}
+	return mounts.BootROMs{Root: d.o.Root, Mister: Mister, TmpDir: d.j(TmpDir), Mount: d.o.Mount, Log: d.o.Log}
 }
 
 func (d *Daemon) startWatcher(ctx context.Context) error {
@@ -329,6 +353,7 @@ func (d *Daemon) build() (*session.Session, error) {
 		AmigaCore:  d.minimig(),
 		NeoGeoName: v.Bool("useneogeotitles", true),
 		Log:        d.o.Log,
+		Verify:     d.o.LaunchVerify,
 	}
 	state := StateFile{Path: d.j("/tmp/SAM_state")}
 	gameTimer := time.Duration(v.Int("gametimer", 120)) * time.Second
@@ -424,7 +449,12 @@ func (d *Daemon) master(store picker.FileStore, b picker.Builder, core string) [
 	if l, ok := store.Load(core); ok {
 		return l
 	}
+	// No list yet: scan the SD card, as main does. This can take a while
+	// on a big folder (9522 NES games took 13 s on the device), so say so.
+	d.o.Log("%s: no game list yet, scanning for games", core)
+	t0 := time.Now()
 	l, err := b.Build(core)
+	d.o.Log("%s: found %d games in %v", core, len(l), time.Since(t0).Round(100*time.Millisecond))
 	if err == nil && len(l) > 0 {
 		if err := store.Save(core, l); err != nil {
 			d.o.Log("%s: saving the game list: %v", core, err)

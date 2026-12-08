@@ -15,6 +15,13 @@ type BootROMs struct {
 	Mister string // /media/fat
 	TmpDir string // /tmp/.SAM_tmp
 	Mount  Mounter
+	Log    func(format string, a ...any) // optional: what Hide did
+}
+
+func (b BootROMs) logf(format string, a ...any) {
+	if b.Log != nil {
+		b.Log(format, a...)
+	}
 }
 
 func (b BootROMs) emptyDir() string  { return filepath.Join(b.TmpDir, "Bootrom") }
@@ -46,12 +53,26 @@ func (b BootROMs) Hide() error {
 		return err
 	}
 	var errs []error
+	var hidden, missing, already []string
 	for _, t := range b.targets() {
-		if _, err := os.Stat(t); err != nil || b.Mount.Mounted(t) {
+		short := t[len(b.Root+b.Mister)+1:]
+		if _, err := os.Stat(t); err != nil {
+			missing = append(missing, short)
 			continue
 		}
-		errs = append(errs, b.Mount.Bind(b.source(t), t))
+		if b.Mount.Mounted(t) {
+			already = append(already, short)
+			continue
+		}
+		if err := b.Mount.Bind(b.source(t), t); err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		hidden = append(hidden, short)
 	}
+	// Say what happened: a missing Bootrom folder is normal, and the device
+	// run could not tell "nothing to hide" from "hide failed".
+	b.logf("boot ROMs: hidden %v, already mounted %v, not present %v", hidden, already, missing)
 	return errors.Join(errs...)
 }
 

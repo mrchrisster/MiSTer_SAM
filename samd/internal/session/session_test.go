@@ -59,9 +59,15 @@ type fakeLauncher struct {
 	relaunch  int
 	failCore  map[string]error
 	launchedC chan launch.Game
+	hang      chan struct{} // set: Launch waits like a hung Main, until ctx ends
 }
 
 func (l *fakeLauncher) Launch(ctx context.Context, core, path string) (launch.Game, error) {
+	if l.hang != nil {
+		close(l.hang)
+		<-ctx.Done()
+		return launch.Game{}, ctx.Err()
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if err := l.failCore[core]; err != nil {
@@ -379,5 +385,18 @@ func TestNextSkipsVideoAndStopEndsIt(t *testing.T) {
 	r.events <- Event{Kind: InputOther}
 	if res := r.finish(t, done); res.end != EndMenu || len(r.l.launched) != 0 {
 		t.Fatalf("%+v %v", res, r.l.launched)
+	}
+}
+
+// A stop while Main is being checked (load_core sent, CORENAME not yet
+// rewritten) ends the session at once instead of after the launch timeout.
+func TestStopDuringLaunchCheck(t *testing.T) {
+	r := newRig("nes")
+	r.l.hang = make(chan struct{})
+	done := r.start(context.Background(), "")
+	<-r.l.hang
+	r.s.Stop()
+	if res := r.finish(t, done); res.end == EndError || res.err != nil || r.restored != 1 {
+		t.Fatalf("%+v restored %d", res, r.restored)
 	}
 }

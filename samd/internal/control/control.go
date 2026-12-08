@@ -13,12 +13,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"sync"
 	"syscall"
 	"time"
 )
+
+// maxRequest bounds one request line.
+const maxRequest = 64 << 10
 
 // DefaultSocket is where samd listens.
 const DefaultSocket = "/tmp/.SAM_tmp/samd.sock"
@@ -131,8 +135,8 @@ func (s *Server) Serve(ctx context.Context) error {
 func (s *Server) serveConn(c net.Conn) {
 	defer c.Close()
 	c.SetDeadline(time.Now().Add(s.Deadline))
-	r := bufio.NewReader(c)
-	line, err := r.ReadSlice('\n')
+	// A request is small; cap it so a bad client can't grow memory.
+	line, err := bufio.NewReader(io.LimitReader(c, maxRequest)).ReadBytes('\n')
 	var rep Reply
 	var req Request
 	switch {
@@ -191,7 +195,8 @@ func Call(path string, req Request, deadline time.Duration) (Reply, error) {
 	if _, err := c.Write(append(b, '\n')); err != nil {
 		return Reply{}, err
 	}
-	line, err := bufio.NewReader(c).ReadSlice('\n')
+	// Replies can be large (find lists many games), so read the whole line.
+	line, err := bufio.NewReader(c).ReadBytes('\n')
 	if err != nil {
 		return Reply{}, fmt.Errorf("no reply from samd: %w", err)
 	}

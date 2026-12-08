@@ -15,6 +15,21 @@ type sessionExtras struct {
 	bgm *extras.BGM
 	tty *extras.TTY
 	log func(format string, a ...any)
+
+	ttyErr string // last tty2oled error logged; repeats stay quiet
+}
+
+// ttyResult logs a tty2oled failure once, not on every game, and says
+// when the display answers again.
+func (e *sessionExtras) ttyResult(err error) {
+	switch {
+	case err == nil && e.ttyErr != "":
+		e.ttyErr = ""
+		e.log("tty2oled: working again")
+	case err != nil && err.Error() != e.ttyErr:
+		e.ttyErr = err.Error()
+		e.log("tty2oled: %v (further identical errors not logged)", err)
+	}
 }
 
 func (d *Daemon) extras(v ini.Values, bgmOn bool) *sessionExtras {
@@ -48,9 +63,7 @@ func (e *sessionExtras) start() {
 		}
 	}
 	if e.tty != nil {
-		if err := e.tty.Start(); err != nil {
-			e.log("tty2oled: %v", err)
-		}
+		e.ttyResult(e.tty.Start())
 	}
 }
 
@@ -66,9 +79,7 @@ func (e *sessionExtras) show(g launch.Game, timer time.Duration) {
 	if core == "" {
 		core = g.Core
 	}
-	if err := e.tty.Show(g.Pretty, g.Name, core, timer, title); err != nil {
-		e.log("tty2oled: %v", err)
-	}
+	e.ttyResult(e.tty.Show(g.Pretty, g.Name, core, timer, title))
 }
 
 func (e *sessionExtras) pause() {

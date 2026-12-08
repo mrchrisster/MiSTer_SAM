@@ -111,3 +111,20 @@ func TestBadRequest(t *testing.T) {
 		t.Fatalf("%q", buf[:n])
 	}
 }
+
+// The device run found `find mario` failing with "bufio: buffer full":
+// a reply longer than 4 KB must still arrive whole.
+func TestLargeReply(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "samd.sock")
+	big := make([]string, 2000)
+	for i := range big {
+		big[i] = "/media/fat/games/NES/Super Mario Bros (World).nes"
+	}
+	cancel, done := serve(t, path, func(r Request) Reply { return OK(big) })
+	rep, err := Call(path, Request{Cmd: "find", Text: "mario"}, time.Second)
+	if err != nil || !rep.OK || len(rep.Data) < 100000 {
+		t.Fatalf("len %d %v", len(rep.Data), err)
+	}
+	cancel()
+	<-done
+}

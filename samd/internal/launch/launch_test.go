@@ -2,6 +2,7 @@ package launch
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -268,5 +269,53 @@ func TestUnknownCore(t *testing.T) {
 	l, _, _ := newLauncher(t)
 	if _, err := l.Launch(context.Background(), "nope", "/x"); err == nil {
 		t.Fatal("unknown core")
+	}
+}
+
+// mainSim is Main: on load_core it restarts and rewrites CORENAME.
+type mainSim struct {
+	path string
+	hung bool
+	n    int
+}
+
+func (m *mainSim) Send(cmd string) error {
+	m.n++
+	if m.hung {
+		return nil // the FIFO took it; nobody acts on it
+	}
+	os.WriteFile(m.path, []byte("NES"), 0o644)
+	t := time.Now().Add(time.Duration(m.n) * time.Second)
+	return os.Chtimes(m.path, t, t)
+}
+
+func TestLaunchVerify(t *testing.T) {
+	l, _, _ := newLauncher(t)
+	sim := &mainSim{path: l.Root + "/tmp/CORENAME"}
+	l.Cmd, l.Verify = sim, time.Second
+	os.WriteFile(sim.path, []byte("MENU"), 0o644)
+	old := time.Now().Add(-time.Hour)
+	os.Chtimes(sim.path, old, old)
+	if _, err := l.Launch(context.Background(), "nes", "/media/fat/games/NES/a.nes"); err != nil {
+		t.Fatalf("Main restarted, yet: %v", err)
+	}
+	// Same core again: CORENAME's text stays NES but its time moves.
+	if _, err := l.Launch(context.Background(), "nes", "/media/fat/games/NES/b.nes"); err != nil {
+		t.Fatalf("same core twice: %v", err)
+	}
+	sim.hung = true
+	if _, err := l.Launch(context.Background(), "nes", "/media/fat/games/NES/c.nes"); !errors.Is(err, ErrNotLoaded) {
+		t.Fatalf("hung Main: %v", err)
+	}
+	// No CORENAME at all (Main never started) is a failure too.
+	os.Remove(sim.path)
+	if _, err := l.Launch(context.Background(), "nes", "/media/fat/games/NES/c.nes"); !errors.Is(err, ErrNotLoaded) {
+		t.Fatalf("no CORENAME: %v", err)
+	}
+	// A cancelled session doesn't wait out the timeout.
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := l.Launch(ctx, "nes", "/media/fat/games/NES/c.nes"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled: %v", err)
 	}
 }

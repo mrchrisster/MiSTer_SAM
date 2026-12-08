@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -217,7 +218,10 @@ func TestCrashRepairOnStart(t *testing.T) {
 	}
 	os.WriteFile(r.root+TmpDir+"/volume-restore", []byte("path="+r.root+ConfigDir+"/Volume.dat\nbyte=05\n"), 0o644)
 
-	d := New(Options{Root: r.root, Cmd: r.cmd, Mount: binds, Keys: keysNone{}, NoWatcher: true})
+	var logMu sync.Mutex
+	var logged []string
+	logf := func(f string, a ...any) { logMu.Lock(); logged = append(logged, fmt.Sprintf(f, a...)); logMu.Unlock() }
+	d := New(Options{Root: r.root, Cmd: r.cmd, Mount: binds, Keys: keysNone{}, NoWatcher: true, Log: logf})
 	ctx, cancel := context.WithCancel(context.Background())
 	ready := make(chan struct{})
 	done := make(chan error, 1)
@@ -225,6 +229,12 @@ func TestCrashRepairOnStart(t *testing.T) {
 	<-ready
 	if len(binds.Binds) != 0 {
 		t.Fatal("not repaired", binds.Binds)
+	}
+	logMu.Lock()
+	all := strings.Join(logged, "\n")
+	logMu.Unlock()
+	if !strings.Contains(all, "repairing after an unclean stop: muted true") || !strings.Contains(all, "Volume.dat") || !strings.Contains(all, "repair done; SAM mounts left: []") {
+		t.Fatalf("repair not logged:\n%s", all)
 	}
 	cancel()
 	<-done

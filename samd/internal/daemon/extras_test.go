@@ -1,6 +1,8 @@
 package daemon
 
 import (
+	"errors"
+	"fmt"
 	"net"
 	"os"
 	"strings"
@@ -125,4 +127,20 @@ samvideo_freq="alternate"
 	r.waitFor(t, "music back", func() bool { return strings.HasSuffix(bgm.all(), ",stop,play") })
 	r.call(t, "stop", "")
 	r.waitFor(t, "the end", func() bool { return !r.status(t).Active })
+}
+
+// The device run logged the same tty2oled pipe error for every game.
+func TestTTYErrorLoggedOnce(t *testing.T) {
+	var got []string
+	e := &sessionExtras{log: func(f string, a ...any) { got = append(got, fmt.Sprintf(f, a...)) }}
+	nx := errors.New("open /tmp/.SAM_tmp/TTY_cmd_pipe: no such device or address")
+	e.ttyResult(nx)
+	e.ttyResult(nx)
+	e.ttyResult(nx)
+	e.ttyResult(nil)
+	e.ttyResult(nil)
+	e.ttyResult(nx)
+	if len(got) != 3 || !strings.Contains(got[1], "working again") {
+		t.Fatalf("%q", got)
+	}
 }
