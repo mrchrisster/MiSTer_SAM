@@ -1,0 +1,180 @@
+# File formats
+
+All lists are plain text, one entry per line, UTF-8, `\n` line ends (a trailing
+`\r` is ignored). Paths are absolute MiSTer paths. Unless noted, the folder is
+`/media/fat/Scripts/.MiSTer_SAM/SAM_Gamelists/` (`gamelistpath`).
+
+## Game lists
+
+### `<core>_gamelist.txt`
+
+The full list of a core's games, one path per line. Games inside a zip are
+written as the zip path plus the member path:
+
+```
+/media/fat/games/NES/Super Mario Bros. (World).nes
+/media/usb0/games/NES/Everdrive.zip/USA/Metroid (USA).nes
+/media/fat/_Arcade/1942 (Revision B).mra
+/media/fat/_DOS Games/Doom.mgl
+```
+
+For `amiga`, lines are AmigaVision titles (demos prefixed `Demo: `), not paths.
+Written only by `index.WriteList` (temp file, fsync, rename, folder fsync).
+Rejected on read (and rebuilt) when empty, not ending in `\n`, or holding a NUL
+byte. Generic (non-arcade) lists are sorted and de-duplicated; CD cores have no
+zip entries.
+
+### `.<core>_gamelist.src`
+
+Hidden, beside each list. Head: the source folders that existed at build time,
+one per line. Then a line `--`. Then one stamp per line:
+`<mtime in ns> <size in bytes> <path>`, sorted. See
+[architecture.md](architecture.md#change-detection-for-game-lists). A list without
+a matching `.src` is rescanned once (lists from the old samindex have none).
+
+Temporary files `.<core>_gamelist.txt.tmp-*` older than 10 minutes are cleaned up
+by the next `samd index`.
+
+## Filter lists
+
+| File | Line format | Match |
+|---|---|---|
+| `<core>_excludelist.txt` | a game path (or name for Amiga). Appended by *Ignore* | exact path, or same file name without folder and extension |
+| `<core>_blacklist.txt` | a file name without folder and extension. Shipped; `static_blacklist` appends | same file name without extension. Skipped if it would empty the list |
+| `<core>_gamelist_exclude.txt` | a full path. Written by *Filters > Exclude categories* | exact path |
+| `.excludetags` | category tags chosen in the menu | used by the menu to build the files above |
+| `SAM_Rated/<core>_rated.txt` | a title fragment (ESRB all-ages) | `rating=kids`: path contains the line; one file per title (name before ` (`) |
+| `SAM_Rated/<core>_mature.txt` | a title fragment | `rating=mature`: file name contains it, ignoring case |
+
+## Mode lists
+
+### `sam_goat_list.txt`
+
+Sections by core, then one title fragment per line. The first game in that
+core's full list whose path contains the fragment (ignoring case) is used.
+
+```
+[NEOGEO]
+garou
+kof98
+[NES]
+Legend of Zelda
+```
+
+### `m82_list.txt`
+
+One NES title fragment per line, in kiosk order (12 slots on a real M82). Each
+takes the first NES game whose path contains it (case-sensitive). The kiosk's
+menu ROM is the first NES game whose name contains `m82 game` (any case).
+
+### Arcade orientation
+
+`arcade_orientation.txt` (shipped) and `arcade_orientation_local.txt` (samd's
+cache). Lines starting with `#` are comments. Otherwise `<C> <file name>.mra`:
+`H` horizontal, `V` vertical, `-` no `<rotation>` tag (local list only). Matched
+on the file name, ignoring case.
+
+```
+H 1942 (Revision B).mra
+V Galaga (Namco rev. B).mra
+```
+
+### Commercials: `<core>_tvc.txt` / `tvc/<core>_tvc.json`
+
+A JSON object: commercial file name to the game title it advertises. Keys are
+matched without their extension, ignoring case (the `.avi` names match the MP4
+collection's `.mp4` files). The title is matched against the core's game list
+(contains, ignoring case, `:` treated as `-`).
+
+```json
+{
+  "Dr.Mario \"He's Got The Cure!\" NES.avi": "Dr. Mario"
+}
+```
+
+`SAM_Gamelists/<core>_tvc.txt` (installed by the updater) wins over
+`.MiSTer_SAM/tvc/<core>_tvc.json`. `*_tvc_vcd.json` files are the old engine's.
+
+## Controller maps: `sam_controllers.json`
+
+In `.MiSTer_SAM/`. `sam_controllers.custom.json`, if present, is used instead
+(the gamepad setup menu creates it from the shipped file). Keyed by the pad's
+`vendor_product` id (lowercase hex, as `samd joy id` prints), plus `default`:
+
+```json
+{
+  "054c_05c4": {
+    "name": "Sony DualShock 4",
+    "button": { "start": 9, "next": 8 },
+    "axis": { "next": { "code": 5, "value": 32767 } }
+  },
+  "default": { "name": "Generic Controller", "button": { "start": 9, "next": 8 }, "axis": {} }
+}
+```
+
+Axis entries may also be a bare number (`"next": 5`: any movement of axis 5).
+Without a `default` entry, start 9 / next 8 is assumed.
+
+## Session overrides in `/tmp`
+
+| File | Written by | Content |
+|---|---|---|
+| `/tmp/.SAM_List/corelist.single` | `MiSTer_SAM_on.sh <core>`, *Only play one core* | one core |
+| `/tmp/.SAM_List/corelist` | category include | one core per line |
+| `/tmp/.SAM_List/<core>_gamelist.txt` | category include | replaces the core's full list this session |
+| `/tmp/.SAM_tmp/gameroulette.ini` | Game Roulette | ini lines laid over `MiSTer_SAM.ini`, e.g. `gametimer=300`, `mute=no`, `listenjoy=No` |
+
+`corelist.single` wins over `corelist`; both win over the ini's `corelist`.
+
+## Runtime state for other tools
+
+### `/tmp/SAM_state`
+
+Replaced atomically. While playing:
+
+```
+active=yes
+mode=normal            normal, roulette, goat, m82
+timer=180
+start_time=1733650000
+owner_pid=1234         samd's pid; with owner_start, tells a live samd from a stale file
+owner_start=5678       samd's start time in clock ticks after boot
+game=Super Mario Bros. (World)
+rom_path=/media/fat/games/NES/Super Mario Bros. (World).nes
+core=nes
+setname=NES            tty2oled picture / MRA setname
+game_kept=no
+```
+
+After a session: `active=no`, `mode=normal`, the last game, and `game_kept=yes`
+if the user kept playing it.
+
+### Other files
+
+| File | Format |
+|---|---|
+| `/tmp/SAM_Game.txt` | `Name (core)` |
+| `/tmp/SAM_Games.log` | `HH:MM:SS - core - path` per launch |
+| `/tmp/ACTIVEGAME` | the path (or Amiga title) playing; emptied when SAM stops unless the game was kept |
+| `/tmp/SAM_Game.mgl` | the MGL sent to Main (previous one in `SAM_game.previous.mgl`) |
+| `/tmp/.SAM_tmp/SAM_*_Activity` | the last input's text; emptied after it is read. The file's mtime is the idle clock |
+| `/tmp/.SAM_tmp/volume-restore` | `path=<file>` and `byte=<hex>`: what to put back |
+
+## The MGL SAM writes
+
+For ROM cores (byte-identical to main's):
+
+```xml
+<mistergamedescription>
+    <rbf>_Console/NES</rbf>
+    <file delay="2" type="f" index="0" path="../../../../../media/fat/games/NES/Mario.nes"/>
+</mistergamedescription>
+```
+
+`<setname>` is added for cores that need one; the path is XML-escaped;
+SuperGrafx (`.sgx`) uses index 1 on the TurboGrafx core.
+
+## The ini
+
+See [settings.md](settings.md). It is also sourced by bash, so keep values
+quoted and lines simple.
