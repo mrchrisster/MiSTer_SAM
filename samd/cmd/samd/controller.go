@@ -368,7 +368,7 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 			}
 			for i := len(games) - 1; i >= 0 && room > 0; i, room = i-1, room-1 {
 				g := games[i]
-				line("     " + col("2", g.at) + "  " + col("33", g.system) + col("2", " - ") + g.game)
+				line("     " + col("2", g.at) + "  " + g.system + " - " + g.game)
 				used++
 			}
 		}
