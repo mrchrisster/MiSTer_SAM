@@ -9,11 +9,15 @@ on:
     paths:
       - 'samd/**'
       - 'MiSTer_SAM_on.sh'
+      - 'MiSTer_SAM.ini'
+      - '.MiSTer_SAM/**'
       - '.github/workflows/samd.yml'
   pull_request:
     paths:
       - 'samd/**'
       - 'MiSTer_SAM_on.sh'
+      - 'MiSTer_SAM.ini'
+      - '.MiSTer_SAM/**'
       - '.github/workflows/samd.yml'
   workflow_dispatch:
 
@@ -38,6 +42,16 @@ jobs:
       # against main's awk commands with it.
       - name: Install test tools
         run: sudo apt-get update -qq && sudo apt-get install -y -qq busybox gawk
+
+      # A fresh install downloads MiSTer_SAM.ini; the menu's reset uses the
+      # default ini. They must not drift (samd= and mode= were missing once).
+      - name: Shipped ini files match
+        working-directory: .
+        run: diff MiSTer_SAM.ini .MiSTer_SAM/MiSTer_SAM.default.ini
+
+      - name: Bash syntax
+        working-directory: .
+        run: for f in MiSTer_SAM_on.sh MiSTer_SAM_off.sh .MiSTer_SAM/MiSTer_SAM_menu.sh .MiSTer_SAM/MiSTer_SAM_init; do bash -n "$f" || exit 1; done
 
       - name: gofmt
         run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
