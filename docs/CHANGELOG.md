@@ -1,5 +1,22 @@
 # Recent changes
 
+## 2026-12-08 — Faster game switches and commands on test
+
+Measured on a DE10-Nano under load (Zaparoo using most of a core): a `next`
+took about 8 s until the new core loaded, 2.6 s of it generating the MGL.
+
+- Render each core's MGL once per session (usually in the background
+  preparation job) and substitute the escaped game path in Bash at launch.
+  Output is byte-identical to `sam_mgl.py`; unusual paths fall back to it.
+- When nothing is ready to launch, restart a preparation job that is only
+  rescanning game lists (lists publish atomically), and lift the background
+  priority of a job that is still choosing the next game. A second quick
+  `next` waited 13.6 s behind a rescan.
+- Command clients start Python with `-S` and no longer import `subprocess`,
+  `pathlib`, `dataclasses` or `typing` for next/skip/stop.
+- `SAM_ENGINE_TRACE` and `SAM_ADAPTER_XTRACE` record engine/adapter timings
+  for profiling; `tools/perf/` holds the on-device profiling scripts.
+
 ## 2026-12-08 — Flat main menu on test
 
 - Return to main's flat main menu layout: playback actions, a separator, then

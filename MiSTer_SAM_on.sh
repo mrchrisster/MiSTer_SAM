@@ -18,6 +18,12 @@ if [[ "${1:-}" == --engine-adapter ]]; then
     sam_engine_parent_valid || { echo 'SAM: invalid session adapter owner.' >&2; exit 64; }
     exec 3>&1
     exec 1>&2
+    if [[ -n "${SAM_ADAPTER_XTRACE:-}" ]]; then
+        # Developer profiling only: timestamped trace of the resident adapter.
+        exec {sam_xtrace_fd}>>"$SAM_ADAPTER_XTRACE" && BASH_XTRACEFD=$sam_xtrace_fd
+        PS4='+ $EPOCHREALTIME ${BASH_SOURCE[0]##*/}:${LINENO} '
+        set -x
+    fi
     trap 'sam_engine_stop_pending=1' USR1
     shift
     source "$sam_root/lib/runtime.sh" || exit 1
@@ -70,7 +76,7 @@ case "${1,,}" in
         exec python3 "$sam_root/../MiSTer_SAM_install.py" --download --branch "$sam_release_branch" "$@" ;;
     control|status|pause|resume|play|next|skip|previous|mute|m82_play|start|restart|stop|kill|stop_owner|exit_to_game|exit_to_menu|exit_to_menu_fast|menu_audio_restore|unmute|ignore)
         if [[ "$sam_gateway_backend" != 1 ]]; then
-            exec python3 "$sam_root/samctl.py" "$@"
+            exec python3 -S "$sam_root/samctl.py" "$@"
         fi ;;
 esac
 if [[ "$sam_gateway_backend" == 1 || "${1:-}" == --source-only || "${1,,}" == loop_core || "${1,,}" == validate_start ]]; then

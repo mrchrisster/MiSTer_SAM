@@ -100,6 +100,63 @@ sam_start_bios_skip() { # asynchronous, owned by this launch and cancelled on Ne
     sam_job_spawn sam_launch "$callback" "$skip_core"
 }
 
+# MGL generation starts Python, loads and checksums the pinned catalog and
+# imports ElementTree: about 1-2 s on a busy DE10-Nano. Everything except the
+# escaped media path depends only on core, extension and RBF folder, so each
+# session renders that once (usually in the niced preparation worker) and a
+# launch only substitutes the path in Bash.
+sam_mgl_placeholder='@SAM_MEDIA_PATH@'
+sam_mgl_template_path() { # core media; sets sam_mgl_template, sam_mgl_ext
+    sam_mgl_template= sam_mgl_ext=
+    local name=${2##*/}
+    [[ -n "${sam_session:-}" && -d "$sam_session" && "$1" =~ ^[a-z0-9_]+$ ]] || return 1
+    [[ "$2" == /* && "$2" != *[$'\n\r\t']* && "$name" == *.* ]] || return 1
+    sam_mgl_ext=.${name##*.}
+    # Catalog slots match by suffix; keep multi-part suffixes on the exact path.
+    [[ "$sam_mgl_ext" =~ ^\.[A-Za-z0-9]{1,8}$ && "${name,,}" != *.p8.png ]] || return 1
+    sam_mgl_template="$sam_session/mgl/$1$sam_mgl_ext"
+}
+
+sam_mgl_render_template() { # core media; generate this session's template once
+    sam_mgl_template_path "$1" "$2" || return 1
+    [[ ! -s "$sam_mgl_template" ]] || return 0
+    [[ ! -e "$sam_mgl_template.none" ]] || return 1
+    case "$1" in arcade|stv|ao486|x68k|mgls|amiga|amigacd32) return 1 ;; esac
+    mkdir -p "$sam_session/mgl" || return 1
+    local temp="$sam_mgl_template.tmp.$BASHPID"
+    if python3 "$mrsampath/sam_mgl.py" "$1" "/$sam_mgl_placeholder$sam_mgl_ext" \
+        --sd-root "$misterpath" --rbf-folder "${CORE_PATH_RBF[$1]}" -o "$temp" >/dev/null 2>&1; then
+        mv -f -- "$temp" "$sam_mgl_template" && return 0
+    else
+        # Remember a slot that is not a template candidate (e.g. a direct MGL).
+        : > "$sam_mgl_template.none"
+    fi
+    rm -f -- "$temp"
+    return 1
+}
+
+sam_mgl_write() { # core media output
+    local core=$1 media=$2 output=$3 text placeholder escaped
+    if sam_mgl_template_path "$core" "$media"; then
+        if [[ ! -s "$sam_mgl_template" && ! -e "$sam_mgl_template.none" ]]; then
+            sam_run_owned_command sam_mgl_render_template "$core" "$media" || true
+        fi
+        placeholder="../../../../../$sam_mgl_placeholder$sam_mgl_ext"
+        text=
+        [[ ! -s "$sam_mgl_template" ]] || IFS= read -r -d '' text < "$sam_mgl_template" || true
+        if [[ "$text" == *"$placeholder"* ]]; then
+            # ElementTree's attribute escaping for the characters a path can hold.
+            # Quoted replacements stay literal with Bash 5.2's patsub_replacement.
+            escaped=${media//&/"&amp;"} escaped=${escaped//</"&lt;"} escaped=${escaped//>/"&gt;"} escaped=${escaped//\"/"&quot;"}
+            text=${text/"$placeholder"/"../../../../..$escaped"}
+            printf '%s' "$text" > "$output.tmp.$BASHPID" && mv -f -- "$output.tmp.$BASHPID" "$output" && return 0
+            rm -f -- "$output.tmp.$BASHPID"
+        fi
+    fi
+    sam_run_owned_command python3 "$mrsampath/sam_mgl.py" "$core" "$media" \
+        --sd-root "$misterpath" --rbf-folder "${CORE_PATH_RBF[$core]}" -o "$output"
+}
+
 function load_core() { # load_core core [/path/to/rom] [name_of_rom]
     sam_cancel_launch_job || return 1
     local core=${1}
@@ -254,8 +311,7 @@ function load_core() { # load_core core [/path/to/rom] [name_of_rom]
             mute_target="${CORE_LAUNCH[${core}]}"
 
             if [ -s /tmp/SAM_Game.mgl ]; then cp /tmp/SAM_Game.mgl /tmp/SAM_game.previous.mgl || return 1; fi
-            sam_run_owned_command python3 "$mrsampath/sam_mgl.py" "$core" "$rompath" \
-                --sd-root "$misterpath" --rbf-folder "${CORE_PATH_RBF[$core]}" -o /tmp/SAM_Game.mgl || return $?
+            sam_mgl_write "$core" "$rompath" /tmp/SAM_Game.mgl || return $?
 
             launch_cmd="load_core /tmp/SAM_Game.mgl"
 

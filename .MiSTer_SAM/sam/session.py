@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Bounded literal records and immutable, verified SAM owner identity."""
-from dataclasses import dataclass
-from typing import Mapping, Optional, Tuple
 import os
 import stat
+# Short-lived commands import this module: avoid dataclasses/typing/collections,
+# which cost hundreds of milliseconds of Python startup on a busy DE10-Nano.
+# os already loaded _collections_abc, so this Mapping base is free.
+from _collections_abc import Mapping
 
 
 def read_literal_file(path):
@@ -33,12 +35,25 @@ def read_literal_file(path):
             os.close(descriptor)
 
 
-@dataclass(frozen=True, eq=False)
-class SessionSnapshot(Mapping[str, str]):
-    pid: str
-    start: str
-    phase: str = ""
-    launch: str = "0"
+class SessionSnapshot(Mapping):
+    """Immutable verified owner record (pid, start, phase, launch)."""
+    __slots__ = ("pid", "start", "phase", "launch")
+
+    def __init__(self, pid, start, phase="", launch="0"):
+        for name, value in zip(self.__slots__, (pid, start, phase, launch)):
+            object.__setattr__(self, name, value)
+
+    def __setattr__(self, name, value):
+        from dataclasses import FrozenInstanceError
+        raise FrozenInstanceError("cannot assign to field " + repr(name))
+
+    def __delattr__(self, name):
+        from dataclasses import FrozenInstanceError
+        raise FrozenInstanceError("cannot delete field " + repr(name))
+
+    def __repr__(self):
+        return "SessionSnapshot(pid={!r}, start={!r}, phase={!r}, launch={!r})".format(
+            self.pid, self.start, self.phase, self.launch)
 
     def __getitem__(self, key):
         if key not in ("pid", "start", "phase", "launch"):
@@ -52,18 +67,18 @@ class SessionSnapshot(Mapping[str, str]):
         return 4
 
     @property
-    def key(self) -> Tuple[str, str]:
+    def key(self):
         return self.pid, self.start
 
     @classmethod
-    def from_record(cls, record: Mapping[str, str]):
+    def from_record(cls, record):
         return cls(record["pid"], record["start"], record.get("phase", ""), record.get("launch", "0"))
 
     def as_record(self):
         return dict(pid=self.pid, start=self.start, phase=self.phase, launch=self.launch)
 
 
-def read_session(owner_path: str, proc_root: str = "/proc") -> Optional[SessionSnapshot]:
+def read_session(owner_path, proc_root="/proc"):
     record = read_literal_file(owner_path)
     pid, ticks = record.get("pid", ""), record.get("start", "")
     if not (1 <= len(pid) <= 20 and 1 <= len(ticks) <= 20) or not pid.isascii() or not ticks.isascii() or not pid.isdecimal() or int(pid) <= 1 or not ticks.isdecimal():

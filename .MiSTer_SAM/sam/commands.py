@@ -5,12 +5,31 @@ Create once in long-lived callers. No polling, daemon or countdown work occurs
 here. Owner-bound inputs target a verified pane ID, never the session name.
 """
 import os
-import importlib.util
-from pathlib import Path
-import subprocess
 import sys
 from sam.session import read_session
 from sam import owner_commands
+
+# next/skip/stop run as a fresh interpreter for every command. subprocess and
+# importlib.util cost ~0.3 s on a busy DE10-Nano and are only needed for
+# tmux or backend fallbacks, so load them on first use.
+
+
+def _subprocess():
+    import subprocess
+    return subprocess
+
+
+def _run(*args, **kwargs):
+    return _subprocess().run(*args, **kwargs)
+
+
+def _popen(*args, **kwargs):
+    return _subprocess().Popen(*args, **kwargs)
+
+
+def _timeout_error():
+    module = sys.modules.get('subprocess')
+    return module.TimeoutExpired if module is not None else ()
 
 
 def owner_key(owner):
@@ -33,10 +52,13 @@ class CommandGateway:
 
     def __init__(self, owner_reader=None, runner=None, pane_reader=None,
                  entrypoint=None, root=None, process_verifier=None, launcher=None):
-        self.root = Path(root or os.environ.get('SAM_ROOT') or Path(__file__).resolve().parents[1])
-        self.entrypoint = str(entrypoint or os.environ.get('SAM_ENTRY') or self.root.parent / 'MiSTer_SAM_on.sh')
-        self.runner = runner or subprocess.run
-        self.launcher = launcher or subprocess.Popen
+        # String paths: pathlib costs ~50 ms per command on the DE10-Nano.
+        self.root = os.fspath(root or os.environ.get('SAM_ROOT')
+                              or os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+        self.entrypoint = str(entrypoint or os.environ.get('SAM_ENTRY')
+                              or os.path.join(os.path.dirname(self.root), 'MiSTer_SAM_on.sh'))
+        self.runner = runner or _run
+        self.launcher = launcher or _popen
         self.owner_reader = owner_reader or self.read_owner
         self.pane_reader = pane_reader or self.read_panes
         self.process_verifier = process_verifier or self.verify_owner
@@ -48,14 +70,13 @@ class CommandGateway:
         return owner_key(self.owner_reader()) == (pid, start)
 
     def read_owner(self):
-        path = Path(os.environ.get('SAM_TMP_ROOT', '/tmp/.SAM_tmp')) / 'session-owner'
-        return read_session(str(path))
+        return read_session(os.path.join(os.environ.get('SAM_TMP_ROOT', '/tmp/.SAM_tmp'), 'session-owner'))
 
     def read_panes(self):
         try:
             result = self.runner(['tmux', 'list-panes', '-t', '=SAM', '-F', '#{pane_id} #{pane_pid}'],
                                  capture_output=True, text=True, timeout=2)
-        except (OSError, subprocess.TimeoutExpired):
+        except (OSError, _timeout_error()):
             return []
         if result.returncode:
             return []
@@ -119,7 +140,7 @@ class CommandGateway:
             # inherit the named SAM target between validation and send-keys.
             try:
                 return self.runner(['tmux', 'send-keys', '-t', panes[0], self.KEYS[action]], timeout=2).returncode == 0
-            except (OSError, subprocess.TimeoutExpired):
+            except (OSError, _timeout_error()):
                 return False
         if action in self.BACKEND:
             if action in {'stop', 'kill', 'exit_to_menu', 'unmute'}:
@@ -144,7 +165,7 @@ class CommandGateway:
                 owner = current
             try:
                 return self.runner(self.backend_argv(action, args, owner)).returncode == 0
-            except (OSError, subprocess.TimeoutExpired):
+            except (OSError, _timeout_error()):
                 return False
         if action == 'control' or action in {'status', 'pause', 'resume', 'play'}:
             control_args = list(args) if action == 'control' else [action, *args]
@@ -161,11 +182,12 @@ class CommandGateway:
         raise ValueError('Unknown SAM command: ' + action)
 
     def _load_control_client(self):
-        control_path = str(self.root / 'control')
+        control_path = os.path.join(self.root, 'control')
         if control_path not in sys.path:
             sys.path.insert(0, control_path)
         if self._control_client is None:
-            spec = importlib.util.spec_from_file_location('_sam_journal_cli', self.root / 'control' / 'samctl.py')
+            import importlib.util
+            spec = importlib.util.spec_from_file_location('_sam_journal_cli', os.path.join(control_path, 'samctl.py'))
             client = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(client)
             self._control_client = client

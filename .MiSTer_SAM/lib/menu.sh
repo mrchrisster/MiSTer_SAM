@@ -304,7 +304,7 @@ function creategl() {
 # Unlike startmonitor, this never replaces a game that is already running.
 function sam_menu_monitor() {
 	if ! tmux has-session -t '=SAM' 2>/dev/null; then
-		python3 "$mrsampath/samctl.py" start || return
+		python3 -S "$mrsampath/samctl.py" start || return
 	fi
 	sam_monitor
 }

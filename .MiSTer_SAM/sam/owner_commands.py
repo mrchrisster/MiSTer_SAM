@@ -7,7 +7,6 @@ events. A completed acknowledgement is bound to the same owner and selection.
 import json
 import math
 import os
-from pathlib import Path
 import stat
 import time
 
@@ -18,19 +17,27 @@ ACTIONS = frozenset({'next', 'previous', 'mute', 'm82_play'}) | URGENT
 FIELDS = frozenset({'request_id', 'action', 'owner_pid', 'owner_start', 'launch', 'expires'})
 
 
-def session_path(runtime, owner):
+# The command sender (samctl) is a fresh interpreter per command; it uses
+# string paths so it never imports pathlib. The engine keeps Path objects.
+def _session_dir(runtime, owner):
     pid, start = owner_key(owner)
-    return Path(runtime) / ('session-' + pid + ':' + start)
+    return os.path.join(os.fspath(runtime), 'session-' + pid + ':' + start)
+
+
+def session_path(runtime, owner):
+    from pathlib import Path
+    return Path(_session_dir(runtime, owner))
 
 
 def enabled(runtime, owner):
-    marker = read_literal_file(str(session_path(runtime, owner) / 'prototype-controls'))
+    marker = read_literal_file(os.path.join(_session_dir(runtime, owner), 'prototype-controls'))
     return (marker.get('owner_pid'), marker.get('owner_start')) == owner_key(owner)
 
 
 def acknowledgement_directory(runtime):
     # Cleanup removes private session scratch before Menu completion. Retain
     # completion receipts in RAM until their caller has consumed them.
+    from pathlib import Path
     return Path(runtime) / 'engine-receipts'
 
 
@@ -41,6 +48,7 @@ def acknowledgement_name(request):
 def prune_receipts(directory):
     """Bound abandoned RAM receipts at command boundaries, never timer ticks."""
     records = []
+    from pathlib import Path  # engine side only; it already loaded pathlib
     try:
         for path in Path(directory).glob('ack-*.json'):
             name = path.name[4:-5].split('-')
@@ -66,14 +74,22 @@ def prune_receipts(directory):
 
 
 def atomic(path, value):
-    temporary = path.with_name(path.name + '.tmp.' + str(os.getpid()))
+    path = os.fspath(path)
+    temporary = path + '.tmp.' + str(os.getpid())
     try:
         with open(temporary, 'x', encoding='utf-8') as target:
             json.dump(value, target, separators=(',', ':'), ensure_ascii=False)
         os.chmod(temporary, 0o600)
         os.replace(temporary, path)
     finally:
-        temporary.unlink(missing_ok=True)
+        _unlink(temporary)
+
+
+def _unlink(path):
+    try:
+        os.unlink(path)
+    except FileNotFoundError:
+        pass
 
 
 def read(path):
@@ -114,7 +130,7 @@ def valid(request, owner, now=None):
 def acknowledge(directory, request, *, ok, state='applied', error=''):
     """Accepted is observable, but only applied reports successful delivery."""
     prune_receipts(directory)
-    atomic(Path(directory) / acknowledgement_name(request),
+    atomic(os.path.join(os.fspath(directory), acknowledgement_name(request)),
            dict(request_id=request['request_id'], owner_pid=request['owner_pid'],
                 owner_start=request['owner_start'], launch=request['launch'],
                 state=state, ok=bool(ok), error=error))
@@ -123,19 +139,19 @@ def acknowledge(directory, request, *, ok, state='applied', error=''):
 def submit(runtime, owner, action, current, timeout=2):
     if action not in ACTIONS:
         raise ValueError('Unsupported owner command')
-    directory = session_path(runtime, owner) / 'commands'
-    acknowledgements = acknowledgement_directory(runtime)
+    directory = os.path.join(_session_dir(runtime, owner), 'commands')
+    acknowledgements = os.path.join(os.fspath(runtime), 'engine-receipts')
     # The owner creates this directory before advertising readiness. A sender
     # cannot resurrect scratch after cleanup has started.
-    if not directory.is_dir() or not acknowledgements.is_dir() or current(owner) is None:
+    if not os.path.isdir(directory) or not os.path.isdir(acknowledgements) or current(owner) is None:
         return False
     token = os.urandom(16).hex()
     pid, start = owner_key(owner)
     request = dict(request_id=token, action=action, owner_pid=pid, owner_start=start,
                    launch=owner.get('launch', '0'), expires=time.monotonic() + timeout)
     prefix = 'req-urgent-' if action in URGENT else 'req-'
-    path = directory / (prefix + token + '.json')
-    ack = acknowledgements / acknowledgement_name(request)
+    path = os.path.join(directory, prefix + token + '.json')
+    ack = os.path.join(acknowledgements, acknowledgement_name(request))
     def completion(reply):
         if (isinstance(reply, dict) and reply.get('request_id') == token
                 and (reply.get('owner_pid'), reply.get('owner_start')) == (pid, start)
@@ -159,5 +175,5 @@ def submit(runtime, owner, action, current, timeout=2):
     except OSError:
         return False
     finally:
-        path.unlink(missing_ok=True)
-        ack.unlink(missing_ok=True)
+        _unlink(path)
+        _unlink(ack)

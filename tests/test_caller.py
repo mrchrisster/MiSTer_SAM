@@ -43,7 +43,8 @@ display-message) echo 'SAM $1';;
 attach-session) echo ATTACHED;;
 *) :;; esac
 ''')
-        self.program('python3', '''case "$1" in
+        self.program('python3', '''[[ "$1" != -S ]] || shift
+case "$1" in
 */menu_session.py) [[ "$2" != hold ]] || echo -;;
 */samctl.py) printf 'GATEWAY:%s\\n' "${*:2}";;
 *) :;; esac
