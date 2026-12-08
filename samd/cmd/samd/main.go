@@ -79,6 +79,8 @@ func main() {
 			os.Exit(1)
 		}
 		fmt.Println(daemon.ModeFromLegacy(v))
+	case "diag":
+		err = cmdDiag(os.Args[2:])
 	case "controller", "c":
 		err = cmdController()
 	case "watch":
