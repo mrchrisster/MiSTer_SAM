@@ -246,6 +246,9 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 			line("   Earlier")
 			used += 2
 			room := rows - used - 6
+			if room > 3 {
+				room = 3 // the last three titles, no more
+			}
 			for i := len(games) - 1; i >= 0 && room > 0; i, room = i-1, room-1 {
 				g := games[i]
 				line(fmt.Sprintf("     %s  %-22s %s", g.at, g.system, g.game))

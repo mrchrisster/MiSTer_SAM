@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -127,5 +128,27 @@ func TestControllerSimpleView(t *testing.T) {
 	c.render(&b, 24, 80, log)
 	if !strings.Contains(b.String(), "launch core") {
 		t.Error("d did not show the log")
+	}
+}
+
+// The Earlier list shows the last three titles, however tall the screen.
+func TestControllerEarlierThree(t *testing.T) {
+	var sent []control.Request
+	c := &ctrl{call: fakeDaemon(&sent)}
+	c.refresh()
+	var log []string
+	for i := 0; i < 8; i++ {
+		log = append(log, fmt.Sprintf("10:00:0%d playing Nintendo NES: Game%d", i, i))
+	}
+	var b strings.Builder
+	c.render(&b, 60, 80, log)
+	n := 0
+	for _, l := range strings.Split(b.String(), "\n") {
+		if strings.Contains(l, "Nintendo NES") && strings.Contains(l, "Game") {
+			n++
+		}
+	}
+	if n != 3 || strings.Contains(b.String(), "Game0") {
+		t.Errorf("%d earlier titles\n%s", n, b.String())
 	}
 }
