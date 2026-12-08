@@ -240,6 +240,16 @@ func (d *Daemon) build() (*session.Session, error) {
 	if err != nil {
 		return nil, err
 	}
+	mode := "normal"
+	// Game Roulette: the menu leaves a one-session overlay (timer, no input
+	// listening, no mute), exactly as main reads it.
+	if _, err := os.Stat(d.j(TmpDir + "/gameroulette.ini")); err == nil {
+		r, _ := ini.Load(d.j(TmpDir + "/gameroulette.ini"))
+		for k, val := range r {
+			v[k] = val
+		}
+		mode = "roulette"
+	}
 	root := d.o.Root
 	sc := index.Scanner{Root: root}
 	b := picker.Builder{Root: root, Scanner: sc, MGLDirs: v.List("mgls_dirs"), AmigaSelect: v.Lower("amigaselect", "all")}
@@ -259,14 +269,14 @@ func (d *Daemon) build() (*session.Session, error) {
 		Log:        d.o.Log,
 	})
 
-	mode := audio.ParseMode(v["mute"])
-	if v.Bool("bgm", false) && mode != audio.Off {
-		mode = audio.Core // BGM keeps playing; only the game is muted
+	muteMode := audio.ParseMode(v["mute"])
+	if v.Bool("bgm", false) && muteMode != audio.Off {
+		muteMode = audio.Core // BGM keeps playing; only the game is muted
 	}
 	a := d.audio()
 	br := d.bootROMs()
 	l := &launch.Launcher{
-		Root: root, StateDir: "/tmp", Cmd: d.o.Cmd, Audio: a, Mute: mode, Keys: d.o.Keys,
+		Root: root, StateDir: "/tmp", Cmd: d.o.Cmd, Audio: a, Mute: muteMode, Keys: d.o.Keys,
 		SkipBIOS:   v.Bool("skipmessage", true),
 		SkipTime:   time.Duration(v.Int("skiptime", 10)) * time.Second,
 		AmigaPath:  b.AmigaPath(),
@@ -278,13 +288,13 @@ func (d *Daemon) build() (*session.Session, error) {
 	gameTimer := time.Duration(v.Int("gametimer", 120)) * time.Second
 	hideBoot := v.Bool("disablebootrom", true)
 	return session.New(session.Config{
-		Picker: pk, Launcher: l, Cmd: d.o.Cmd, GameTimer: gameTimer, Mode: "normal",
+		Picker: pk, Launcher: l, Cmd: d.o.Cmd, GameTimer: gameTimer, Mode: mode,
 		ListenJoy:      v.Bool("listenjoy", true),
 		ListenKeyboard: v.Bool("listenkeyboard", true),
 		ListenMouse:    v.Bool("listenmouse", true),
 		PlayCurrent:    v.Bool("playcurrentgame", false),
 		IgnoreWhenSkip: v.Bool("ignore_when_skip", false),
-		MuteCore:       mode == audio.Core,
+		MuteCore:       muteMode == audio.Core,
 		Prepare: func() error {
 			if hideBoot {
 				return br.Hide()
@@ -295,7 +305,7 @@ func (d *Daemon) build() (*session.Session, error) {
 		ClearActivity: d.clearActivity,
 		Ignore:        d.ignore,
 		OnLaunch: func(g launch.Game) {
-			if err := state.Playing("normal", gameTimer, time.Now(), g, g.TTYCore); err != nil {
+			if err := state.Playing(mode, gameTimer, time.Now(), g, g.TTYCore); err != nil {
 				d.o.Log("SAM_state: %v", err)
 			}
 		},

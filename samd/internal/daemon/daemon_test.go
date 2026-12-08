@@ -141,7 +141,7 @@ func TestStartNextStop(t *testing.T) {
 		t.Fatal("same game")
 	}
 	state, _ := os.ReadFile(r.root + "/tmp/SAM_state")
-	if !strings.Contains(string(state), "active=yes") || !strings.Contains(string(state), "core=snes") {
+	if !strings.Contains(string(state), "active=yes") || !strings.Contains(string(state), "core=snes") || !strings.Contains(string(state), "mode=normal") {
 		t.Fatalf("state %s", state)
 	}
 	r.call(t, "stop", "")
@@ -228,4 +228,30 @@ func TestSecondDaemonRefused(t *testing.T) {
 	if err := d.Run(context.Background(), nil); err == nil {
 		t.Fatal("second daemon ran")
 	}
+}
+
+func TestRouletteOverlay(t *testing.T) {
+	r := newRig(t, baseIni)
+	defer r.shutdown(t)
+	put(t, r.root, TmpDir+"/gameroulette.ini", "gametimer=300\nmute=no\nlistenmouse=No\nlistenkeyboard=No\nlistenjoy=No\n")
+	r.call(t, "start", "")
+	r.waitFor(t, "a game", func() bool { return r.status(t).Core != "" })
+	if rem := r.status(t).Remaining; rem < 290 || rem > 300 {
+		t.Fatalf("remaining %d", rem)
+	}
+	if r.m.Mounted(r.root + ConfigDir + "/Volume.dat") {
+		t.Fatal("roulette muted")
+	}
+	state, _ := os.ReadFile(r.root + "/tmp/SAM_state")
+	if !strings.Contains(string(state), "mode=roulette") {
+		t.Fatalf("%s", state)
+	}
+	time.Sleep(50 * time.Millisecond)
+	put(t, r.root, TmpDir+"/SAM_Joy_Activity", "Button pushed") // listenjoy=No: ignored
+	time.Sleep(200 * time.Millisecond)
+	if !r.status(t).Active {
+		t.Fatal("a button stopped roulette")
+	}
+	r.call(t, "stop", "")
+	r.waitFor(t, "stop", func() bool { return !r.status(t).Active })
 }
