@@ -445,17 +445,7 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 			}
 		}
 		if len(mid) > 0 {
-			// centred across too, by the widest line
-			wide := 0
-			for _, l := range mid {
-				if n := len([]rune(ansiRE.ReplaceAllString(l, ""))); n > wide {
-					wide = n
-				}
-			}
-			indent := (cols - wide) / 2
-			if indent < 3 {
-				indent = 3
-			}
+			indent := 3 // on the left, in the middle of the screen
 			free := rows - 2 - used - len(bottom)
 			top := (free - len(mid)) / 2
 			if top < 1 {
