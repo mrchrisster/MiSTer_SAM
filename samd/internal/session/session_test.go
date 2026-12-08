@@ -402,25 +402,29 @@ func TestStopDuringLaunchCheck(t *testing.T) {
 }
 
 // The device run loaded the menu by hand while SAM played; SAM went on
-// "playing" with the sound muted. A CORENAME rewrite it didn't cause now
-// ends the session, leaving the new core alone and the sound restored.
+// "playing" with the sound muted. A different CORENAME now ends the session,
+// leaving the new core alone. Main rewriting the same name (it does so
+// several times while a core starts) must not.
 func TestCoreLoadedElsewhere(t *testing.T) {
 	r := newRig("nes")
-	var mu sync.Mutex
-	stamp := time.Unix(100, 0)
-	r.s.cfg.CoreStamp = func() time.Time { mu.Lock(); defer mu.Unlock(); return stamp }
+	r.s.cfg.Takeover = true
 	r.s.cfg.CoreCheck = 10 * time.Millisecond
+	var mu sync.Mutex
+	name := "NES"
+	r.s.cfg.CoreName = func() string { mu.Lock(); defer mu.Unlock(); return name }
 	done := r.start(context.Background(), "")
 	r.waitLaunch(t)
-	time.Sleep(50 * time.Millisecond) // a few checks: nothing changed
+	set := func(n string) { mu.Lock(); name = n; mu.Unlock() }
+	set("") // Main truncating the file mid-rewrite
+	time.Sleep(40 * time.Millisecond)
+	set("nes")
+	time.Sleep(40 * time.Millisecond)
 	select {
 	case <-done:
-		t.Fatal("ended without a change")
+		t.Fatal("ended without a different core")
 	default:
 	}
-	mu.Lock()
-	stamp = time.Unix(200, 0)
-	mu.Unlock()
+	set("MENU")
 	res := r.finish(t, done)
 	if res.end != EndZaparoo || len(r.cmd.Cmds) != 0 || r.restored != 1 {
 		t.Fatalf("%+v cmds %v restored %d", res, r.cmd.Cmds, r.restored)

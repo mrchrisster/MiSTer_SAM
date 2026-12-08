@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/audio"
@@ -85,6 +86,13 @@ type Daemon struct {
 	ctx    context.Context
 
 	catalog *search.Catalog
+
+	reload atomic.Bool // the ini changed; rebuild the session after this game
+
+	wmu       sync.Mutex // the idle watcher, restarted when its settings change
+	watchKey  string
+	watchStop context.CancelFunc
+	watchDone chan struct{}
 
 	scrOnce sync.Once
 	scr     screen.Source
@@ -201,11 +209,28 @@ func (d *Daemon) startWatcher(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	timeout := time.Duration(v.Int("samtimeout", 60)) * time.Second
+	menuOnly, mouse := v.Bool("menuonly", true), v.Bool("listenmouse", true)
+	key := fmt.Sprint(timeout, menuOnly, mouse)
+	d.wmu.Lock()
+	defer d.wmu.Unlock()
+	if ctx.Err() != nil {
+		return nil // samd is stopping
+	}
+	if d.watchStop != nil {
+		if key == d.watchKey {
+			return nil
+		}
+		// The menu changed when SAM starts: restart the watcher with it.
+		d.watchStop()
+		<-d.watchDone
+		d.o.Log("idle start: after %v, menu only %v", timeout, menuOnly)
+	}
 	w := watch.New(watch.Config{
 		Root:       d.o.Root,
 		SamDir:     SamDir,
-		Rules:      watch.IdleRules{Timeout: time.Duration(v.Int("samtimeout", 60)) * time.Second, MenuOnly: v.Bool("menuonly", true)},
-		MouseInput: v.Bool("listenmouse", true),
+		Rules:      watch.IdleRules{Timeout: timeout, MenuOnly: menuOnly},
+		MouseInput: mouse,
 		Activity:   &watch.Files{Dir: d.j(TmpDir)},
 		Log:        d.o.Log,
 		StartSAM: func(context.Context) error {
@@ -216,10 +241,14 @@ func (d *Daemon) startWatcher(ctx context.Context) error {
 			return err
 		},
 	})
+	wctx, stop := context.WithCancel(ctx)
+	done := make(chan struct{})
+	d.watchKey, d.watchStop, d.watchDone = key, stop, done
 	d.wg.Add(1)
 	go func() {
 		defer d.wg.Done()
-		w.Run(ctx)
+		defer close(done)
+		w.Run(wctx)
 	}()
 	return nil
 }
@@ -274,6 +303,25 @@ func (d *Daemon) StartGame(core, path string) error {
 		defer close(done)
 		d.o.Log("SAM started")
 		end, err := s.RunGame(d.ctx, events, core, path)
+		// Settings changed while SAM ran: carry on with the new ones from
+		// the game that is showing, without a trip to the menu.
+		for end == session.EndReload && err == nil && d.ctx.Err() == nil {
+			d.mu.Lock()
+			next, berr := d.build()
+			if berr == nil {
+				d.cur = next
+			}
+			d.mu.Unlock()
+			if berr != nil {
+				d.o.Log("reloading settings: %v; stopping SAM", berr)
+				s.Stop()
+				d.repair()
+				break
+			}
+			d.o.Log("settings changed; SAM continues with the new ones")
+			s = next
+			end, err = s.RunGame(d.ctx, events, "", "")
+		}
 		if err != nil {
 			d.o.Log("SAM stopped (%s): %v", end, err)
 		} else {
@@ -288,6 +336,7 @@ func (d *Daemon) StartGame(core, path string) error {
 
 // build reads the ini fresh, as main's sam_start does, and wires a session.
 func (d *Daemon) build() (*session.Session, error) {
+	d.reload.Store(false)
 	v, err := ini.Load(d.j(IniPath))
 	if err != nil {
 		return nil, err
@@ -386,20 +435,9 @@ func (d *Daemon) build() (*session.Session, error) {
 	ext := d.extras(v, bgmOn)
 	static := d.staticWatch(v, mode)
 	afterVideo := false
-	var coreStamp func() time.Time
-	if d.o.LaunchVerify > 0 {
-		// Same signal as the launch check: CORENAME rewritten means a load.
-		coreStamp = func() time.Time {
-			st, err := os.Stat(d.j("/tmp/CORENAME"))
-			if err != nil {
-				return time.Time{}
-			}
-			return st.ModTime()
-		}
-	}
 	return session.New(session.Config{
-		CoreStamp: coreStamp,
-		Picker:    sp, Launcher: l, Cmd: d.o.Cmd, Extend: extend, GameTimer: gameTimer, Mode: mode,
+		Takeover: d.o.LaunchVerify > 0,
+		Picker:   sp, Launcher: l, Cmd: d.o.Cmd, Extend: extend, GameTimer: gameTimer, Mode: mode,
 		ListenJoy:      listenJoy,
 		ListenKeyboard: v.Bool("listenkeyboard", true),
 		ListenMouse:    v.Bool("listenmouse", true),
@@ -427,8 +465,12 @@ func (d *Daemon) build() (*session.Session, error) {
 			ext.show(g, gameTimer)
 			static.launched(g)
 		},
+		Reload: d.reload.Load,
 		OnEnd: func(e session.Ending, g launch.Game) {
 			static.stop()
+			if e == session.EndReload {
+				return // music, display and the roulette overlay carry on
+			}
 			ext.stop()
 			if mode == "roulette" {
 				// The overlay is for one session; the next idle start is normal.
@@ -574,6 +616,25 @@ func (d *Daemon) handle(r control.Request) control.Reply {
 		return control.OK(map[string]string{"version": d.o.Version})
 	case "status":
 		return control.OK(d.status())
+	case "reload":
+		// The menu changed MiSTer_SAM.ini. A running SAM picks it up after
+		// the current game; a stopped one reads it at its next start anyway.
+		d.mu.Lock()
+		running := d.cur != nil
+		d.mu.Unlock()
+		if running {
+			d.reload.Store(true)
+		}
+		if !d.o.NoWatcher && d.ctx != nil {
+			// Restarting the watcher waits for its readers: not on the
+			// socket's clock.
+			go func() {
+				if err := d.startWatcher(d.ctx); err != nil {
+					d.o.Log("watcher: %v", err)
+				}
+			}()
+		}
+		return control.OK(map[string]bool{"running": running})
 	case "start":
 		if err := d.Start(r.Core); err != nil {
 			return control.Fail("%v", err)

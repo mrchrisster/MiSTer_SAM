@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -59,10 +60,11 @@ const (
 	EndZaparoo                // Zaparoo or something else took over: leave the core alone
 	EndShutdown               // samd itself is stopping
 	EndError                  // no game could be launched
+	EndReload                 // settings changed: the daemon starts a new session, no menu, sound stays muted
 )
 
 func (e Ending) String() string {
-	return [...]string{"menu", "play", "taken over", "shutdown", "error"}[e]
+	return [...]string{"menu", "play", "taken over", "shutdown", "error", "reload"}[e]
 }
 
 // Picker is picker.Picker's session API.
@@ -113,11 +115,15 @@ type Config struct {
 
 	MenuPath string        // default /media/fat/menu.rbf
 	CoreName func() string // default reads /tmp/CORENAME
-	// CoreStamp, when set, is CORENAME's modification time. Main rewrites
-	// CORENAME on every core load, so a change while a game plays means
-	// someone else loaded something. Checked every CoreCheck (default 2s).
-	CoreStamp    func() time.Time
-	CoreCheck    time.Duration
+	// Takeover: while a game plays, check CORENAME every CoreCheck
+	// (default 2s); a different core name means someone else loaded a core
+	// or the menu. Only the name counts: Main rewrites CORENAME several
+	// times while one core starts (SetUARTMode), so its time does not.
+	Takeover  bool
+	CoreCheck time.Duration
+	// Reload, when it reports true between games, ends the session with
+	// EndReload so the daemon can rebuild it from the changed ini.
+	Reload       func() bool
 	MenuWait     time.Duration // per menu load attempt; default 2s
 	LaunchFailed int           // consecutive launch failures before giving up; default 3
 
@@ -229,6 +235,10 @@ func (s *Session) RunGame(ctx context.Context, events <-chan Event, first, first
 		var cancelGame context.CancelFunc
 		if s.stopped() {
 			ending = EndMenu
+			return ending, nil
+		}
+		if game.Cmd != "" && s.cfg.Reload != nil && s.cfg.Reload() {
+			ending = EndReload
 			return ending, nil
 		}
 		var pending *Event
@@ -421,9 +431,9 @@ func (s *Session) countdown(ctx context.Context, events <-chan Event, g launch.G
 	t := time.NewTimer(s.cfg.GameTimer)
 	defer t.Stop()
 	var check <-chan time.Time
-	var base time.Time
-	if s.cfg.CoreStamp != nil {
-		base = s.cfg.CoreStamp()
+	var base string
+	if s.cfg.Takeover {
+		base = s.cfg.CoreName()
 		tk := time.NewTicker(s.cfg.CoreCheck)
 		defer tk.Stop()
 		check = tk.C
@@ -442,7 +452,13 @@ func (s *Session) countdown(ctx context.Context, events <-chan Event, g launch.G
 		case <-t.C:
 			return Event{}, false
 		case <-check:
-			if now := s.cfg.CoreStamp(); !now.Equal(base) {
+			now := s.cfg.CoreName()
+			switch {
+			case now == "": // mid-write or unreadable: look again next time
+			case base == "":
+				base = now
+			case !strings.EqualFold(now, base):
+				s.cfg.Log("CORENAME is %s, not %s", now, base)
 				return Event{Kind: CoreChanged}, true
 			}
 		case ev := <-events:
@@ -572,6 +588,8 @@ func (s *Session) finish(end Ending, g launch.Game) {
 		// Menu first, sound second, so the game never plays loud on its way out.
 		s.loadMenu()
 		restore()
+	case EndReload:
+		// The next session takes over this game's mute and boot ROM binds.
 	default:
 		restore()
 	}

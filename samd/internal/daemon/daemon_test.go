@@ -423,3 +423,37 @@ func TestPauseFreezesTheTimer(t *testing.T) {
 	}
 	r.call(t, "stop", "")
 }
+
+// Christoph: settings must be changeable in the menu while SAM runs. The
+// menu sends reload after writing the ini; SAM goes on with the new
+// settings from the next game, with no trip to the menu and no unmute.
+func TestReloadWhileRunning(t *testing.T) {
+	r := newRig(t, strings.Replace(baseIni, `corelist="nes,snes"`, `corelist="nes"`, 1))
+	defer r.shutdown(t)
+	if rep := r.call(t, "reload", ""); !rep.OK || string(rep.Data) != `{"running":false}` {
+		t.Fatalf("reload while stopped: %+v", rep)
+	}
+	r.call(t, "start", "")
+	r.waitFor(t, "a game", func() bool { return r.status(t).Core == "nes" })
+	put(t, r.root, IniPath, baseIni+`corelist="snes"`+"\n")
+	if rep := r.call(t, "reload", ""); !rep.OK || string(rep.Data) != `{"running":true}` {
+		t.Fatalf("%+v", rep)
+	}
+	if r.status(t).Core != "nes" {
+		t.Fatal("reload cut the current game short")
+	}
+	r.call(t, "next", "")
+	r.waitFor(t, "a game from the new corelist", func() bool { return r.status(t).Core == "snes" })
+	for _, c := range r.cmd.all() {
+		if strings.Contains(c, "menu.rbf") || c == "volume unmute" {
+			t.Fatalf("reload went through the menu or unmuted: %v", r.cmd.all())
+		}
+	}
+	if len(r.m.Binds) == 0 {
+		t.Fatal("mute released by the reload")
+	}
+	r.call(t, "stop", "")
+	if len(r.m.Binds) != 0 {
+		t.Fatal("binds left after stop", r.m.Binds)
+	}
+}

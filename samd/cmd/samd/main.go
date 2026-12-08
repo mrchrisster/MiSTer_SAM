@@ -1,7 +1,7 @@
 // Command samd is the Go core of MiSTer Super Attract Mode.
 //
 //	samd daemon [-v]             watcher, attract sessions and the command socket
-//	samd start|stop|next|play|ignore|status [core]   talk to the daemon
+//	samd start|stop|next|play|ignore|pause|reload|status [core]   talk to the daemon
 //	samd watch [-dry-run] [-v]   the watcher alone (replaces MiSTer_SAM_MCP)
 //	samd joy id /dev/input/jsN    print the pad's vendor_product id
 //	samd joy button /dev/input/jsN wait for a button press and print its number
@@ -55,7 +55,7 @@ func main() {
 	switch os.Args[1] {
 	case "daemon":
 		err = cmdDaemon(os.Args[2:])
-	case "start", "stop", "next", "skip", "play", "playcurrent", "ignore", "pause", "status", "ping":
+	case "start", "stop", "next", "skip", "play", "playcurrent", "ignore", "pause", "status", "ping", "reload":
 		os.Exit(cmdClient(os.Args[1], os.Args[2:]))
 	case "find":
 		os.Exit(cmdFind(strings.Join(os.Args[2:], " ")))
@@ -101,7 +101,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: samd daemon [-v] | start|stop|next|play|ignore|status [core] | find WORDS | launch CORE PATH | controller | watch [-dry-run] [-v] | index [samindex flags] | joy id|button /dev/input/jsN | version")
+	fmt.Fprintln(os.Stderr, "usage: samd daemon [-v] | start|stop|next|play|ignore|pause|reload|status [core] | find WORDS | launch CORE PATH | controller | watch [-dry-run] [-v] | index [samindex flags] | joy id|button /dev/input/jsN | version")
 	os.Exit(2)
 }
 

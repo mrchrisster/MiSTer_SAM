@@ -1387,11 +1387,22 @@ function sam_premenu() {
     echo " auto-start"
     echo ""
 
-    # default action to Start
+    # default action to Start; if SAM is already playing, open the menu
+    # instead of restarting it.
     premenu="Start"
+    if use_samd && "${samd_bin}" status 2>/dev/null | grep -q '"active":true'; then
+        echo " SAM is playing now. Opening the menu;"
+        echo " press DOWN to restart SAM instead."
+        echo ""
+        premenu="Menu"
+    fi
 
     for i in {10..1}; do
-        echo -ne " Starting SAM in ${i} secs...\033[0K\r"
+        if [ "${premenu}" = Menu ]; then
+            echo -ne " Opening the menu in ${i} secs...\033[0K\r"
+        else
+            echo -ne " Starting SAM in ${i} secs...\033[0K\r"
+        fi
         read -r -s -N 1 -t 1 key
         case "$key" in
             A)  # UP arrow
@@ -1423,11 +1434,13 @@ function sam_menu() {
   # it's not needed for this example to keep it simple.
 
   # --- Then show the main menu dialog ---
+  # SAM keeps playing while the menu is open; settings changed here apply
+  # from the next game (samini_mod tells samd to reload).
   while true; do
     dialog --clear --ascii-lines --no-tags \
            --ok-label "Select" --cancel-label "Exit" \
            --backtitle "Super Attract Mode" --title "[ Main Menu ]" \
-           --menu "Use arrow keys or d-pad to navigate" 0 0 0 \
+           --menu "$(sam_menu_status)" 0 0 0 \
               Start              "Start SAM" \
               Startmonitor       "SAM controller: watch, skip, search (SSH)" \
               Stop               "Stop SAM" \
@@ -1455,12 +1468,42 @@ function sam_menu() {
     
     # Everything dispatches cleanly through parse_cmd
     parse_cmd "${choice,,}"
+    # Pick up ini edits made anywhere in that submenu (hand edits, resets).
+    samd_reload
 
-    # If it was a “playback” command, exit the menu loop
+    # Under samd the menu stays open: start, skip and stop are quick
+    # commands, and SAM plays on while you change settings. The bash
+    # engine runs in this terminal, so its menu still steps aside.
     case "${choice,,}" in
-      start|startmonitor|stop|kill|skip|next|update|ignore) break ;;
+      startmonitor|update) break ;;
+      start|stop|kill|skip|next|ignore) use_samd || break; sleep 1 ;;
     esac
   done
+}
+
+# sam_menu_status is the main menu's top line: what SAM is doing now.
+function sam_menu_status() {
+  local st
+  if use_samd && st=$("${samd_bin}" status 2>/dev/null); then
+    if [[ "${st}" == *'"active":true'* ]]; then
+      local game core
+      game=$(sed -n 's/.*"game":"\([^"]*\)".*/\1/p' <<<"${st}")
+      core=$(sed -n 's/.*"core":"\([^"]*\)".*/\1/p' <<<"${st}")
+      echo "SAM is playing: ${game:-a game} (${core}). Changes apply from the next game."
+      return
+    fi
+    echo "SAM is stopped. It starts after ${samtimeout:-60} s idle on the menu."
+    return
+  fi
+  echo "Use arrow keys or d-pad to navigate"
+}
+
+# samd_reload tells a running samd to re-read MiSTer_SAM.ini after the
+# current game. Nothing happens if SAM is stopped (it reads the ini when it
+# starts).
+function samd_reload() {
+  [ -S /tmp/.SAM_tmp/samd.sock ] && use_samd && "${samd_bin}" reload &>/dev/null
+  return 0
 }
 
 function load_menu_if_needed() {
@@ -3979,6 +4022,10 @@ samini_mod() {
   else
     echo "$formatted" >> "$file"
   fi
+  # A running SAM picks up the change after the current game, so the menu
+  # can be used while SAM plays.
+  [ -z "${3}" ] && samd_reload
+  return 0
 }
 
 
@@ -4907,15 +4954,12 @@ function sam_update() { # sam_update (next command)
 	fi
 
 	echo " Update complete!"
-	return
-	
-	mcp_start
-
-	if [ "${inmenu}" -eq 1 ]; then
-		sleep 1
-		sam_menu
+	# Started from the menu: go back to it (the new menu, just downloaded).
+	if [ "${SAM_RETURN_MENU:-0}" = 1 ]; then
+		unset SAM_RETURN_MENU
+		sleep 2
+		exec /media/fat/Scripts/MiSTer_SAM_on.sh menu
 	fi
-
 }
 
 

@@ -46,13 +46,25 @@ function menu_presets() {
 }
 
 
+# sam_menu_start starts SAM with what was just chosen and comes back to the
+# menu. Under samd that is a quick command; the bash engine takes over this
+# terminal, as before.
+function sam_menu_start() {
+  if use_samd; then
+    parse_cmd start
+    sleep 1
+    return 0
+  fi
+  exec "$0" start
+}
+
 function menu_preset_standard() {
   # Reset everything to defaults for this preset
   reset_ini
   samini_mod mode normal
 
   # Finally, start SAM
-  exec "$0" start 
+  sam_menu_start; return
 }
 
 function menu_preset_svc() {
@@ -73,7 +85,7 @@ function menu_preset_svc() {
     samini_mod samvideo_source Archive
     samini_mod samvideo_tvc Yes
     enable_samvideo || return
-    exec "$0" start
+    sam_menu_start; return
   fi
 
   # 3) Choose video output
@@ -128,7 +140,7 @@ function menu_preset_svc() {
          0 0
 
   # 8) Launch it
-  exec "$0" start 
+  sam_menu_start; return
 }
 
 # Function to process the GOAT list and create game list files
@@ -145,7 +157,7 @@ function menu_preset_goat_mode() {
 
   # 4) Back to main menu
   tmp_reset
-  exec "$0" start 
+  sam_menu_start; return
 }
 
 function menu_preset_80s() {
@@ -153,7 +165,7 @@ function menu_preset_80s() {
 	samini_mod corelist "amiga,arcade,fds,genesis,megacd,n64,neogeo,nes,saturn,s32x,sms,snes,tgfx16,tgfx16cd,psx"
 	samini_mod arcadeorient horizontal
 	enablebgm
-	exec "$0" start 
+	sam_menu_start; return
 }
 
 function menu_preset_maturetgfx() {
@@ -172,7 +184,7 @@ function menu_preset_maturetgfx() {
   samini_mod corelist tgfx16cd
 
   # 4) Launch SAM
-  exec "$0" start 
+  sam_menu_start; return
 }
 
 
@@ -185,7 +197,7 @@ menu_preset_kids() {
 	corelist_value=$(printf "%s\n" "${RATED_FILES[@]}" | sed -E 's/_.+\.txt$//' | sort -u | paste -sd, -)
 	corelist_line="corelist=\"${corelist_value}\""
 	sed -i '/^corelist=/c\'"$corelist_line" $samini_file
-	exec "$0" start 
+	sam_menu_start; return
 }
 
 
@@ -197,7 +209,7 @@ menu_preset_m82_mode() {
 		--msgbox "SAM will act as an M82 unit for NES. To disable this, go to MiSTer_SAM.ini and find m82 option or change to another preset.\n\nPlease make sure you configure Gamepad in SAM's menu\n\nGame Timer is set to ${m82_game_timer}s per Game - Change m82_game_timer in SAM's ini\n\nMiSter will restart now. " 0 0
 		samini_mod m82 Yes
 		samini_mod mode m82
-		exec "$0" start 
+		sam_menu_start; return
 	
 
 }
@@ -258,7 +270,7 @@ function menu_preset_roulette_mode() {
     } >> /tmp/.SAM_tmp/gameroulette.ini
 
     # Launch SAM with the roulette INI
-    exec "$0" start 
+    sam_menu_start; return
     return
   done
 }
@@ -752,7 +764,7 @@ function menu_cat_include() {
            --msgbox "Now playing *only* '${categ^^}' games.\nReboot will reset to all games." \
            0 0
 
-    exec "$0" start
+    sam_menu_start; return
   done 
 }
 
@@ -1040,7 +1052,7 @@ function enablebgm() {
 		sleep 1
 	fi
 	#echo " All Done. Starting SAM now."
-	exec "$0" start
+	sam_menu_start; return
 }
 
 
@@ -1139,8 +1151,8 @@ function menu_maintenance() {
     clear
     (( rc != 0 )) && return
     case "$choice" in
-      update) parse_cmd update; return ;;
-      update_beta) samini_mod branch test; branch="test"; sam_update; return ;;
+      update) export SAM_RETURN_MENU=1; parse_cmd update; return ;;
+      update_beta) samini_mod branch test; branch="test"; export SAM_RETURN_MENU=1; sam_update; return ;;
       *) "$choice" ;;
     esac
   done
@@ -1585,6 +1597,7 @@ function menu_reinstall() {
          --yesno "Stop SAM and download all of SAM's files again (branch: ${branch:-main})?\n\nYour MiSTer_SAM.ini and game lists are kept." 0 0 || return
   clear
   parse_cmd stop
+  export SAM_RETURN_MENU=1
   sam_update
 }
 
