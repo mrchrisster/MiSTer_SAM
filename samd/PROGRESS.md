@@ -46,6 +46,10 @@ Build the ARM binary:
       BGM always mutes games, as main (the BGM switch sets mute=No)
 - [x] bash game list building uses `samd index` under samd (same options); the run-twice workaround only
       stays for the old samindex
+- [x] menu: Settings > Rating filter (off/kids/mature, one `rating` key, clears kids_safe) replaces the
+      broken Kids Safe entries; Reset > Reinstall works (stop, then sam_update, ini and lists kept)
+- [x] updater downloads samd (get_samd: refuses a download that does not run, stops and restarts a
+      running engine around the swap)
 - [x] Hardware: watcher dry run + samindex comparison (Dec 8)
 
 ## In progress / next

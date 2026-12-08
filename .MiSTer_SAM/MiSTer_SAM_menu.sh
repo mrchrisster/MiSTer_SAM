@@ -1090,8 +1090,7 @@ function menu_settings() {
              menu_sam_timer             "Select Timers: delay & duration" \
              menu_mute              	"Mute cores while SAM is on" \
              menu_autoplay              "Autoplay configuration" \
-             menu_enablekidssafe        "Enable Kids Safe Filter" \
-             menu_disablekidssafe       "Disable Kids Safe Filter" \
+             menu_rating                "Rating filter: ${rating:-no} (off, kids, mature)" \
              menu_advancedsettings 		"Advanced Settings" \
              update_beta                "Update to Beta (test branch)" \
       2> "${sam_menu_file}"
@@ -1102,11 +1101,8 @@ function menu_settings() {
     (( rc != 0 )) && break
 
     case "${choice,,}" in
-      enablekidssafe)
-        enable_kids_safe
-        ;;
-      disablekidssafe)
-        disable_kids_safe
+      menu_rating)
+        menu_rating
         ;;
       update_beta)
         samini_mod branch test
@@ -1120,6 +1116,26 @@ function menu_settings() {
   done
 }
 
+
+# menu_rating sets the one rating key (the Kids preset writes the same
+# key). kids_safe is the old name for rating=kids; it is cleared so the two
+# never disagree.
+function menu_rating() {
+  dialog --clear --ascii-lines --no-tags --backtitle "Super Attract Mode" --title "[ Rating filter ]" \
+         --ok-label "Select" --cancel-label "Back" \
+         --menu "Only play rated games (lists in .MiSTer_SAM/SAM_Rated). Now: ${rating:-no}" 0 0 0 \
+           no     "Off: every game" \
+           kids   "Kids: ESRB all-ages games only" \
+           mature "Mature: mature-rated games only" \
+    2> "${sam_menu_file}" || return
+  local choice=$(<"${sam_menu_file}")
+  clear
+  samini_mod rating "${choice}"
+  samini_mod kids_safe No
+  rating="${choice}" kids_safe="no"
+  dialog --clear --ascii-lines --no-cancel --backtitle "Super Attract Mode" --title "[ Rating filter ]" \
+         --msgbox "Rating filter: ${choice}. It applies the next time SAM starts." 0 0
+}
 
 function menu_sam_timer() {
   local rc choice timemin secs
@@ -1371,6 +1387,17 @@ function menu_reset() {
   done
 }
 
+
+# menu_reinstall downloads every SAM file again from the current branch
+# (main, or test with "Update to Beta"). MiSTer_SAM.ini and the game lists
+# are kept.
+function menu_reinstall() {
+  dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ Reinstall ]" \
+         --yesno "Stop SAM and download all of SAM's files again (branch: ${branch:-main})?\n\nYour MiSTer_SAM.ini and game lists are kept." 0 0 || return
+  clear
+  parse_cmd stop
+  sam_update
+}
 
 function menu_reset_gamelists() {
   # Intro

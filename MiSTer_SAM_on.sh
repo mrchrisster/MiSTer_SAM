@@ -4524,6 +4524,35 @@ function check_and_update() {
 
 
 
+# get_samd downloads the engine. A running engine is stopped first (it
+# gives the sound back as it exits) and started again afterwards. A
+# download that does not run is not installed.
+function get_samd() {
+	local tmp="/tmp/samd.new" was_running=0
+	echo -n " Downloading samd from ${raw_base}/.MiSTer_SAM/samd..."
+	if ! curl_download "${tmp}" "${raw_base}/.MiSTer_SAM/samd"; then
+		echo " failed."
+		rm -f "${tmp}"
+		return 1
+	fi
+	chmod +x "${tmp}"
+	if ! "${tmp}" version &>/dev/null; then
+		echo " the download does not run; keeping the installed samd."
+		rm -f "${tmp}"
+		return 1
+	fi
+	if pidof samd &>/dev/null; then
+		was_running=1
+		killall -q samd
+		for _ in $(seq 1 20); do pidof samd &>/dev/null || break; sleep 0.5; done
+	fi
+	mv -f "${tmp}" "${mrsampath}/samd" && chmod +x "${mrsampath}/samd"
+	sync
+	echo " Done."
+	(( was_running )) && use_samd && samd_daemon
+	return 0
+}
+
 function get_samstuff() { #get_samstuff file (path)
 	
 	if [ -z "${1}" ]; then
@@ -4787,6 +4816,7 @@ function sam_update() { # sam_update (next command)
 
 		get_partun
 		get_samindex
+		get_samd
 		get_mbc
 		#get_samstuff .MiSTer_SAM/MiSTer_SAM.default.ini
 		get_samstuff .MiSTer_SAM/MiSTer_SAM_init
