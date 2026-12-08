@@ -198,14 +198,18 @@ func inputLine(msg string, pads map[string]string) (string, bool) {
 		delete(pads, node)
 		return "Controller disconnected: " + name, true
 	case strings.HasPrefix(msg, "input: controller "):
-		f := strings.Fields(strings.TrimPrefix(msg, "input: controller "))
+		rest, button := cutButton(strings.TrimPrefix(msg, "input: controller "))
+		f := strings.Fields(rest)
 		what := "button pressed"
+		if button != "" {
+			what = button + " pressed"
+		}
 		if len(f) == 2 {
 			switch f[1] {
 			case "start":
-				what = "Start pressed"
+				what += " (play this game)"
 			case "next":
-				what = "Next pressed"
+				what += " (next game)"
 			}
 		}
 		name := ""
@@ -217,6 +221,9 @@ func inputLine(msg string, pads map[string]string) (string, bool) {
 		}
 		return name + ": " + what, true
 	case strings.HasPrefix(msg, "input: keyboard"):
+		if _, key := cutButton(msg); key != "" {
+			return "Keyboard: " + key + " pressed", true
+		}
 		return "Keyboard: key pressed", true
 	case strings.HasPrefix(msg, "input: mouse"):
 		return "Mouse moved", true
@@ -264,6 +271,14 @@ func clip(s string, n int) string {
 		w++
 	}
 	return b.String()
+}
+
+// cutButton splits off a trailing "[name]" the watcher adds to a press.
+func cutButton(s string) (string, string) {
+	if i := strings.LastIndex(s, " ["); i >= 0 && strings.HasSuffix(s, "]") {
+		return s[:i], s[i+2 : len(s)-1]
+	}
+	return s, ""
 }
 
 func clock(sec int) string {

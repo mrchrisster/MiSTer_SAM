@@ -185,10 +185,15 @@ func (w *Watcher) startDevices(ctx context.Context, wg *sync.WaitGroup) string {
 
 // pad polls one joystick's snapshot until it disappears or ctx ends.
 func (w *Watcher) pad(ctx context.Context, pad input.Pad, m input.Mapping) {
-	det := &input.Detector{Mapping: m}
+	node := w.p.J(pad.Node)
+	names := input.ControlNames(node)
+	if names == nil {
+		names = &input.Names{}
+	}
+	names.MiSTer = input.MisterLabels(w.p.Root, pad.Device.Vendor, pad.Device.Product)
+	det := &input.Detector{Mapping: m, Names: names}
 	t := time.NewTicker(w.cfg.Poll)
 	defer t.Stop()
-	node := w.p.J(pad.Node)
 	for {
 		s, err := input.ReadSnapshot(node)
 		if errors.Is(err, input.ErrGone) {
@@ -198,7 +203,7 @@ func (w *Watcher) pad(ctx context.Context, pad input.Pad, m input.Mapping) {
 		}
 		if err == nil {
 			if a := det.Feed(s); a != input.ActNone {
-				w.report(Joy, a.ActivityText(), fmt.Sprintf("%s %s", pad.Node, a))
+				w.report(Joy, a.ActivityText(), fmt.Sprintf("%s %s [%s]", pad.Node, a, det.Last))
 			}
 		}
 		select {
@@ -221,10 +226,24 @@ func (w *Watcher) rawReader(ctx context.Context, node string, k Kind, text strin
 	defer stop()
 	defer f.Close()
 	buf := make([]byte, 256)
+	var held []byte
 	for {
 		n, err := f.Read(buf)
 		if n > 0 {
-			w.reportEvery(k, text, node, every)
+			what := node
+			if k == Keyboard {
+				var key string
+				key, held = input.NewKey(buf[:n], held)
+				if key == "" {
+					// a release, or a report that is not a boot keyboard's
+					if held != nil {
+						continue
+					}
+				} else {
+					what += " [" + key + "]"
+				}
+			}
+			w.reportEvery(k, text, what, every)
 		}
 		if err != nil {
 			if ctx.Err() == nil && !errors.Is(err, os.ErrClosed) {

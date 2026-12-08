@@ -87,6 +87,11 @@ type Detector struct {
 	Deadzone int // default 2000, as main
 	Hold     int // reads an axis must stay moved; default 2
 
+	// Names, when set, names the controls (ControlNames); Last is the
+	// control behind Feed's last action other than none.
+	Names *Names
+	Last  string
+
 	prev    Snapshot
 	pending map[uint8]*axisMove
 }
@@ -123,6 +128,7 @@ func (d *Detector) Feed(s Snapshot) Action {
 		d.pending = map[uint8]*axisMove{}
 		return ActNone
 	}
+	d.Last = ""
 	best := ActNone
 	for c, v := range s {
 		old, ok := prev[c]
@@ -136,6 +142,9 @@ func (d *Detector) Feed(s Snapshot) Action {
 			}
 		} else {
 			a = d.axis(c.Number, old, v)
+		}
+		if a != ActNone && stronger(best, a) == a && (best != a || d.Last == "") {
+			d.Last = d.Names.Of(c, v)
 		}
 		best = stronger(best, a)
 	}

@@ -165,14 +165,14 @@ func TestControllerInputShown(t *testing.T) {
 		`10:00:01 watching controller /dev/input/js0 "8BitDo Pro 2" (2dc8:6006, map "8BitDo")`,
 		`10:00:05 watching controller /dev/input/js0 "8BitDo Pro 2" (2dc8:6006, map "8BitDo")`,
 		`10:00:05 watching controller /dev/input/js1 "Xbox Pad" (045e:028e, map "Xbox")`,
-		"10:00:06 input: keyboard /dev/hidraw0",
-		"10:00:07 input: controller /dev/input/js1 start",
+		"10:00:06 input: keyboard /dev/hidraw0 [Enter]",
+		"10:00:07 input: controller /dev/input/js1 start [Start]",
 		"10:00:08 controller /dev/input/js0 disconnected",
 	}
 	var b strings.Builder
 	c.render(&b, 40, 100, log)
 	out := b.String()
-	for _, want := range []string{"Keyboard: key pressed", "Xbox Pad: Start pressed", "Controller disconnected: 8BitDo Pro 2"} {
+	for _, want := range []string{"Keyboard: Enter pressed", "Xbox Pad: Start pressed (play this game)", "Controller disconnected: 8BitDo Pro 2"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in\n%s", want, out)
 		}

@@ -1,0 +1,66 @@
+package input
+
+import (
+	"encoding/binary"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+// MiSTer's own definition names a button first (a PS3 pad's BTN_SOUTH is
+// its B), then the kernel's code, then the bare number; never a guess.
+func TestButtonNames(t *testing.T) {
+	root := t.TempDir()
+	m := make([]byte, 128)
+	binary.LittleEndian.PutUint32(m[4*5:], 0x130)              // B = BTN_SOUTH
+	binary.LittleEndian.PutUint32(m[4*10:], 0x13a)             // Select
+	binary.LittleEndian.PutUint32(m[4*1:], uint32(0x300+16*2)) // Left = hat X negative
+	os.MkdirAll(filepath.Join(root, "media/fat/config/inputs"), 0o755)
+	os.WriteFile(filepath.Join(root, "media/fat/config/inputs/input_054c_0268_v3.map"), m, 0o644)
+	n := &Names{Buttons: []uint16{0x130, 0x131, 0x13a, 0x2c0}, Axes: []uint8{0, 1, 0x10}}
+	n.MiSTer = MisterLabels(root, "054c", "0268")
+	for _, c := range []struct {
+		c    Control
+		v    int16
+		want string
+	}{
+		{Control{false, 0}, 1, "B"},
+		{Control{false, 1}, 1, "B"}, // the kernel's name when MiSTer has none for it: BTN_EAST
+		{Control{false, 2}, 1, "Select"},
+		{Control{false, 3}, 1, "button 3"},
+		{Control{false, 9}, 1, "button 9"},
+		{Control{true, 2}, -32767, "Left"},
+		{Control{true, 2}, 32767, "D-pad right"},
+		{Control{true, 1}, -32767, "left stick up"},
+	} {
+		if got := n.Of(c.c, c.v); got != c.want {
+			t.Errorf("%+v %d: %q, want %q", c.c, c.v, got, c.want)
+		}
+	}
+	if MisterLabels(root, "dead", "beef") != nil {
+		t.Error("a map for a pad that has none")
+	}
+	var none *Names
+	if none.Of(Control{false, 4}, 1) != "button 4" {
+		t.Error(none.Of(Control{false, 4}, 1))
+	}
+}
+
+func TestNewKey(t *testing.T) {
+	k, held := NewKey([]byte{0, 0, 0x28, 0, 0, 0, 0, 0}, nil)
+	if k != "Enter" {
+		t.Fatal(k)
+	}
+	if k, held = NewKey([]byte{0, 0, 0x28, 0x04, 0, 0, 0, 0}, held); k != "A" {
+		t.Fatal(k)
+	}
+	if k, held = NewKey([]byte{0, 0, 0, 0, 0, 0, 0, 0}, held); k != "" || held == nil {
+		t.Fatal("a release named", k)
+	}
+	if k, _ = NewKey([]byte{1, 2, 0, 0, 0x2c, 0, 0, 0, 0}, held); k != "Space" {
+		t.Fatal("with a report id:", k)
+	}
+	if _, h := NewKey(make([]byte, 20), nil); h != nil {
+		t.Fatal("other layouts are unnamed activity")
+	}
+}
