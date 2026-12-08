@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"syscall"
@@ -244,6 +245,8 @@ var banner = []string{
 // bannerColors run from cyan to magenta down the banner.
 var bannerColors = []string{"1;96", "1;36", "1;94", "1;35", "1;95"}
 
+var ansiRE = regexp.MustCompile("\x1b\\[[0-9;]*[A-Za-z]")
+
 // clip cuts s to n visible columns, skipping ANSI escapes, and resets the
 // colour after a cut.
 func clip(s string, n int) string {
@@ -330,7 +333,7 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 		line(" SAM  waiting (attract mode starts when the MiSTer is idle)")
 	}
 	rule()
-	var bottom []string
+	var mid, bottom []string
 	if c.searching {
 		line(" search: " + c.query + "_")
 		used++
@@ -351,45 +354,28 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 		}
 	} else if !c.debug {
 		games, event, inputs := summary(logLines)
-		line("")
-		used++
+		// Now playing sits in the middle of the screen; Input, the last
+		// event and Earlier stack at the bottom, above the keys.
 		if c.running && c.status.Active && c.status.Game != "" {
 			sys := c.status.System
 			if sys == "" {
 				sys = strings.ToUpper(c.status.Core)
 			}
-			label := func(l string) string { return "   " + col("36", fmt.Sprintf("%-14s", l)) }
-			line(label("Now playing") + col("1;97", c.status.Game))
-			line(label("System") + col("1;33", sys))
+			label := func(l string) string { return col("36", fmt.Sprintf("%-14s", l)) }
+			mid = append(mid, label("Now playing")+col("1;97", c.status.Game), label("System")+col("1;33", sys))
 			if c.status.Paused {
-				line(label("Paused") + col("1;33", clock(c.status.Remaining)) + " left (space resumes)")
+				mid = append(mid, label("Paused")+col("1;33", clock(c.status.Remaining))+" left (space resumes)")
 			} else {
-				line(label("Next game in") + col("1;32", clock(c.status.Remaining)))
+				mid = append(mid, label("Next game in")+col("1;32", clock(c.status.Remaining)))
 			}
-			used += 3
 			if len(games) > 0 {
 				games = games[:len(games)-1] // the current game
 			}
 		} else if c.running && c.status.Active {
-			line("   " + col("1;33", "Starting: picking and loading a game..."))
-			used++
-		}
-		if len(games) > 0 {
-			// Earlier sits at the bottom, just above the keys.
-			from := len(games) - 3 // the last three titles, no more
-			if from < 0 {
-				from = 0
-			}
-			bottom = append(bottom, "", "   "+col("1;95", "Earlier"))
-			for i := len(games) - 1; i >= from; i-- {
-				g := games[i]
-				bottom = append(bottom, "     "+col("2", g.at)+"  "+g.system+" - "+g.game)
-			}
+			mid = append(mid, col("1;33", "Starting: picking and loading a game..."))
 		}
 		if len(inputs) > 0 {
-			line("")
-			line("   " + col("1;95", "Input"))
-			used += 2
+			bottom = append(bottom, "", "   "+col("1;95", "Input"))
 			from := len(inputs) - 3
 			if from < 0 {
 				from = 0
@@ -403,15 +389,51 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 				case strings.Contains(what, "connected"):
 					code = "1;32"
 				}
-				line("     " + col("2", at) + "  " + col(code, what))
-				used++
+				bottom = append(bottom, "     "+col("2", at)+"  "+col(code, what))
 			}
 		}
 		if event != "" {
-			line("")
 			at, what, _ := strings.Cut(event, "  ")
-			line("   " + col("2", at) + "  " + col("1;35", what))
-			used += 2
+			bottom = append(bottom, "", "   "+col("2", at)+"  "+col("1;35", what))
+		}
+		if len(games) > 0 {
+			from := len(games) - 3 // the last three titles, no more
+			if from < 0 {
+				from = 0
+			}
+			bottom = append(bottom, "", "   "+col("1;95", "Earlier"))
+			for i := len(games) - 1; i >= from; i-- {
+				g := games[i]
+				bottom = append(bottom, "     "+col("2", g.at)+"  "+g.system+" - "+g.game)
+			}
+		}
+		if len(mid) > 0 {
+			// centred across too, by the widest line
+			wide := 0
+			for _, l := range mid {
+				if n := len([]rune(ansiRE.ReplaceAllString(l, ""))); n > wide {
+					wide = n
+				}
+			}
+			indent := (cols - wide) / 2
+			if indent < 3 {
+				indent = 3
+			}
+			free := rows - 2 - used - len(bottom)
+			top := (free - len(mid)) / 2
+			if top < 1 {
+				top = 1
+			}
+			for i := 0; i < top && used < rows-2; i++ {
+				line("")
+				used++
+			}
+			for _, l := range mid {
+				if used < rows-2 {
+					line(strings.Repeat(" ", indent) + l)
+					used++
+				}
+			}
 		}
 	} else {
 		n := rows - used - 3
