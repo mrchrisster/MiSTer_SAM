@@ -339,3 +339,23 @@ func TestStopWaitsForCleanup(t *testing.T) {
 		t.Fatal("stop with nothing running should be fine:", rep.Error)
 	}
 }
+
+// Category include: the menu filters the full lists into /tmp/.SAM_List
+// and writes the cores that kept games to its corelist; SAM plays only
+// those games until the lists are reset.
+func TestCategoryIncludeFromSessionLists(t *testing.T) {
+	r := newRig(t, baseIni)
+	defer r.shutdown(t)
+	put(t, r.root, SessionDir+"/corelist", "nes\n")
+	put(t, r.root, SessionDir+"/nes_gamelist.txt", "/media/fat/games/NES/Zelda.nes\n")
+	r.call(t, "start", "")
+	for i := 0; i < 4; i++ {
+		r.waitFor(t, "a game", func() bool { return r.status(t).Core != "" })
+		if s := r.status(t); s.Core != "nes" || !strings.HasSuffix(s.Path, "Zelda.nes") {
+			t.Fatalf("played %s %s outside the category", s.Core, s.Path)
+		}
+		r.call(t, "next", "")
+		time.Sleep(30 * time.Millisecond)
+	}
+	r.call(t, "stop", "")
+}
