@@ -3306,6 +3306,30 @@ function get_ratedlist() {
 
 
 
+# old_engine_cleanup undoes what main's bash engine leaves behind when it is
+# stopped without its own exit path (an update from main): its MiSTer.ini
+# override (a tmpfs bind over MiSTer.ini, SAM video), its mount binds, and
+# the mute it writes into the real Volume.dat on the SD card.
+function old_engine_cleanup() {
+	local f="/media/fat/config/Volume.dat" cur m
+	mountpoint -q /media/fat/MiSTer.ini && umount -l /media/fat/MiSTer.ini
+	for m in $(mount | awk '{print $3}' | grep -iE '_volume\.cfg$|/Volume\.dat$|/[Aa]miga/shared$|/Bootrom$|/Games/NES/boot[123]\.rom$'); do
+		umount -l "${m}" 2>/dev/null
+	done
+	rm -f /tmp/MiSTer.ini.samvideo
+	# Main mutes with the mute bit (0x10) in the real Volume.dat and clears
+	# it only on its own exit.
+	if [ "${mute,,}" != "no" ] && [ -f "${f}" ]; then
+		cur=$(xxd -p -c1 "${f}" 2>/dev/null | head -1)
+		if [ -n "${cur}" ] && (( (0x${cur} & 0x10) != 0 )); then
+			echo " Unmuting (the old engine's mute)..."
+			write_byte "${f}" "$(printf '%02x' $((0x${cur} & 0x0F)))"
+			echo "volume unmute" > /dev/MiSTer_cmd 2>/dev/null
+		fi
+	fi
+	return 0
+}
+
 function sam_update() { # sam_update (next command)
 	declare -g raw_base="https://raw.githubusercontent.com/mrchrisster/MiSTer_SAM/${branch}"
 
@@ -3362,6 +3386,8 @@ function sam_update() { # sam_update (next command)
 			tmux kill-session -t MCP &>/dev/null
 			killall -q MiSTer_SAM_MCP MiSTer_SAM_joy.py MiSTer_SAM_keyboard.py MiSTer_SAM_mouse.py 2>/dev/null
 			ps -o pid,args | grep -E "MiSTer_SAM_on.sh (loop_core|initial_start)" | grep -v grep | awk '{print $1}' | xargs -r kill 2>/dev/null
+			killall -q mplayer 2>/dev/null
+			old_engine_cleanup
 		fi
 		cp --force "/tmp/MiSTer_SAM_on.sh" "/media/fat/Scripts/MiSTer_SAM_on.sh"
 
