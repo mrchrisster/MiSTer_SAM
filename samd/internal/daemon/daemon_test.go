@@ -255,3 +255,34 @@ func TestRouletteOverlay(t *testing.T) {
 	r.call(t, "stop", "")
 	r.waitFor(t, "stop", func() bool { return !r.status(t).Active })
 }
+
+func TestM82Kiosk(t *testing.T) {
+	r := newRig(t, baseIni+"m82=\"Yes\"\nm82_muted=\"Yes\"\nm82_game_timer=\"300\"\n")
+	defer r.shutdown(t)
+	put(t, r.root, "/media/fat/games/NES/M82 Game Selectable Working Product Display (USA).nes", "x")
+	put(t, r.root, Gamelists+"/m82_list.txt", "Zelda\nMario\n")
+	if rep := r.call(t, "start", ""); !rep.OK {
+		t.Fatal(rep.Error)
+	}
+	r.waitFor(t, "the M82 menu", func() bool { return strings.Contains(r.status(t).Path, "M82 Game") })
+	if rem := r.status(t).Remaining; rem > 21 {
+		t.Fatalf("menu shows for %d s", rem)
+	}
+	vol := r.root + ConfigDir + "/Volume.dat"
+	if !r.m.Mounted(vol) {
+		t.Fatal("m82_muted did not mute")
+	}
+	r.call(t, "next", "")
+	r.waitFor(t, "Zelda", func() bool { return strings.Contains(r.status(t).Path, "Zelda") })
+	time.Sleep(50 * time.Millisecond)
+	put(t, r.root, TmpDir+"/SAM_Joy_Activity", "Button pushed")
+	r.waitFor(t, "hand-over", func() bool { return r.status(t).Remaining > 250 })
+	if r.m.Mounted(vol) {
+		t.Fatal("still muted after the player took over")
+	}
+	if !r.status(t).Active || !strings.Contains(r.status(t).Path, "Zelda") {
+		t.Fatal("the button ended the kiosk")
+	}
+	r.call(t, "stop", "")
+	r.waitFor(t, "stop", func() bool { return !r.status(t).Active })
+}

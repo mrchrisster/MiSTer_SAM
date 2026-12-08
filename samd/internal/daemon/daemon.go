@@ -21,7 +21,9 @@ import (
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/index"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/ini"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/launch"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/lists"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/mister"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/modes"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/mounts"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/picker"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/session"
@@ -286,10 +288,29 @@ func (d *Daemon) build() (*session.Session, error) {
 	}
 	state := StateFile{Path: d.j("/tmp/SAM_state")}
 	gameTimer := time.Duration(v.Int("gametimer", 120)) * time.Second
+	var sp session.Picker = pk
+	var extend func(session.Event, launch.Game) (time.Duration, bool)
+	listenJoy := v.Bool("listenjoy", true)
+	if v.Bool("m82", false) {
+		m, err := d.m82(v, b, pk)
+		if err != nil {
+			return nil, err
+		}
+		mode, sp, extend, gameTimer = "m82", m, m.Extend, m.Show
+		muteMode = audio.Off
+		if v.Bool("m82_muted", false) {
+			muteMode = audio.Global
+			m.Unmute = a.RestoreGlobal
+		}
+		l.Mute = muteMode
+		// main turns listenjoy off here, which leaves its M82 button code
+		// unreachable; buttons are what make a kiosk playable, so keep them.
+		listenJoy = true
+	}
 	hideBoot := v.Bool("disablebootrom", true)
 	return session.New(session.Config{
-		Picker: pk, Launcher: l, Cmd: d.o.Cmd, GameTimer: gameTimer, Mode: mode,
-		ListenJoy:      v.Bool("listenjoy", true),
+		Picker: sp, Launcher: l, Cmd: d.o.Cmd, Extend: extend, GameTimer: gameTimer, Mode: mode,
+		ListenJoy:      listenJoy,
 		ListenKeyboard: v.Bool("listenkeyboard", true),
 		ListenMouse:    v.Bool("listenmouse", true),
 		PlayCurrent:    v.Bool("playcurrentgame", false),
@@ -319,6 +340,31 @@ func (d *Daemon) build() (*session.Session, error) {
 		MenuWait: d.o.MenuWait,
 		Log:      d.o.Log,
 	}), nil
+}
+
+// m82 builds the kiosk sequence from the full NES list and m82_list.txt.
+func (d *Daemon) m82(v ini.Values, b picker.Builder, pk *picker.Picker) (*modes.M82, error) {
+	store := picker.FileStore{Dir: d.o.Gamelists, Sources: b.Sources}
+	nes, ok := store.Load("nes")
+	if !ok {
+		var err error
+		if nes, err = b.Build("nes"); err != nil && len(nes) == 0 {
+			return nil, err
+		}
+		if err == nil && len(nes) > 0 {
+			store.Save("nes", nes)
+		}
+	}
+	titles := lists.ReadLines(filepath.Join(d.o.Gamelists, "m82_list.txt"))
+	if titles == nil {
+		titles = lists.ReadLines(d.j(Gamelists + "/m82_list.txt"))
+	}
+	m, err := modes.BuildM82(nes, titles)
+	if err != nil {
+		return nil, err
+	}
+	m.PlayTime = time.Duration(v.Int("m82_game_timer", 180)) * time.Second
+	return m, nil
 }
 
 // minimig finds the Minimig core, as main's find /media/fat/_Computer

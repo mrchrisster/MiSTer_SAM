@@ -95,6 +95,12 @@ type Config struct {
 	OnLaunch      func(launch.Game)         // hooks: tty2oled, SAM_state, the monitor
 	OnEnd         func(Ending, launch.Game) // hooks: tty2oled, BGM, SAM_state
 
+	// Extend lets a mode keep the game on input that would otherwise end
+	// the session (M82: a button press on a game gives the player
+	// m82_game_timer to play it). It returns true to keep counting down,
+	// with the new time left, or 0 to leave the timer as it is.
+	Extend func(ev Event, g launch.Game) (time.Duration, bool)
+
 	MenuPath     string        // default /media/fat/menu.rbf
 	CoreName     func() string // default reads /tmp/CORENAME
 	MenuWait     time.Duration // per menu load attempt; default 2s
@@ -214,7 +220,7 @@ func (s *Session) Run(ctx context.Context, events <-chan Event, first string) (E
 		if s.stopped() {
 			ev, ok = Event{Kind: CmdStop}, true
 		} else if !ok {
-			ev, ok = s.countdown(gameCtx, events)
+			ev, ok = s.countdown(gameCtx, events, game)
 		}
 		cancelGame()
 		s.cfg.Launcher.Wait()
@@ -287,7 +293,7 @@ func (s *Session) launchNext(ctx context.Context, core string) (launch.Game, con
 
 // countdown waits for the game's time to run out (ok false) or for an event
 // that matters (ok true). Input the user turned off in the ini is ignored.
-func (s *Session) countdown(ctx context.Context, events <-chan Event) (Event, bool) {
+func (s *Session) countdown(ctx context.Context, events <-chan Event, g launch.Game) (Event, bool) {
 	t := time.NewTimer(s.cfg.GameTimer)
 	defer t.Stop()
 	for {
@@ -304,9 +310,28 @@ func (s *Session) countdown(ctx context.Context, events <-chan Event) (Event, bo
 		case <-t.C:
 			return Event{}, false
 		case ev := <-events:
-			if s.listening(ev.Kind) {
-				return ev, true
+			if !s.listening(ev.Kind) {
+				continue
 			}
+			if s.cfg.Extend != nil && (ev.Kind == InputOther || ev.Kind == InputKeyboard || ev.Kind == InputMouse) {
+				if left, keep := s.cfg.Extend(ev, g); keep {
+					if left <= 0 {
+						continue // input that changes nothing
+					}
+					if !t.Stop() {
+						select {
+						case <-t.C:
+						default:
+						}
+					}
+					t.Reset(left)
+					s.mu.Lock()
+					s.status.StartedAt, s.status.Timer = s.cfg.Now(), left
+					s.mu.Unlock()
+					continue
+				}
+			}
+			return ev, true
 		}
 	}
 }
