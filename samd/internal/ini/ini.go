@@ -65,6 +65,12 @@ func value(raw string) string {
 	if raw == "" {
 		return ""
 	}
+	if raw[0] == '(' {
+		// A bash array, such as exclude=( readme unsupported bios ).
+		if end := strings.IndexByte(raw, ')'); end > 0 {
+			return "(" + strings.TrimSpace(raw[1:end]) + ")"
+		}
+	}
 	if q := raw[0]; q == '"' || q == '\'' {
 		if end := strings.IndexByte(raw[1:], q); end >= 0 {
 			return raw[1 : end+1]
@@ -99,4 +105,35 @@ func (v Values) Int(key string, def int) int {
 		return def
 	}
 	return n
+}
+
+// List returns a bash array value "( a b c )" as its words, or a quoted
+// comma list "a,b,c" as its items. Empty items are dropped.
+func (v Values) List(key string) []string {
+	s := strings.TrimSpace(v[key])
+	var parts []string
+	if strings.HasPrefix(s, "(") && strings.HasSuffix(s, ")") {
+		parts = strings.Fields(s[1 : len(s)-1])
+		for i, p := range parts {
+			parts[i] = strings.Trim(p, `"'`)
+		}
+	} else {
+		parts = strings.Split(s, ",")
+	}
+	var out []string
+	for _, p := range parts {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// Lower returns the value in lower case, as bash's declare -l would.
+func (v Values) Lower(key, def string) string {
+	s, ok := v[key]
+	if !ok {
+		return def
+	}
+	return strings.ToLower(s)
 }

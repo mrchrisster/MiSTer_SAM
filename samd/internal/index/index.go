@@ -15,6 +15,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -170,8 +171,13 @@ func (sc Scanner) Folders(s System, active bool) []string {
 	return out
 }
 
+// bootROM matches the BIOS files some cores keep next to their games,
+// such as Intellivision's boot0.rom and Vectrex's boot2.rom.
+var bootROM = regexp.MustCompile(`(?i)^boot[0-9]*\.rom$`)
+
 func (s System) match(path string) bool {
-	if strings.HasPrefix(filepath.Base(path), ".") {
+	base := filepath.Base(path)
+	if strings.HasPrefix(base, ".") || bootROM.MatchString(base) {
 		return false
 	}
 	lower := strings.ToLower(path)

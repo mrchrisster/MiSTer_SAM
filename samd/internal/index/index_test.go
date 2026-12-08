@@ -125,6 +125,7 @@ func TestFiles(t *testing.T) {
 	tr.file("media/fat/games/NES/Mario.nes")
 	tr.file("media/fat/games/NES/Sub/Zelda.NES")
 	tr.file("media/fat/games/NES/readme.txt")
+	tr.file("media/fat/games/NES/boot1.rom")
 	tr.file("media/fat/games/NES/.hidden.nes")
 	tr.file("media/fat/games/NES/.Trash/old.nes")
 	tr.zip("media/fat/games/NES/Pack.zip", "1/Contra.nes", "notes.txt", "dir/")
@@ -233,5 +234,20 @@ func TestMainFailure(t *testing.T) {
 	code, _, stderr := run(sc, "-q", "-s", "nes", "-o", filepath.Join(tr.root, "media/fat/games/NES/Mario.nes"))
 	if code != ExitFailed || stderr == "" {
 		t.Errorf("unwritable output: exit %d, %q", code, stderr)
+	}
+}
+
+func TestBootROMsAreNotGames(t *testing.T) {
+	tr, sc := newTree(t)
+	tr.file("media/fat/games/Intellivision/boot0.rom")
+	tr.file("media/fat/games/Intellivision/BOOT3.ROM")
+	tr.file("media/fat/games/Intellivision/Astrosmash (1981).int")
+	tr.file("media/fat/games/Intellivision/Space Spartans.rom")
+	tr.zip("media/fat/games/Intellivision/Pack.zip", "x/boot1.rom", "x/Demo.rom")
+	s, _ := Lookup("intellivision")
+	got, _ := sc.Files(s, sc.Folders(s, true)[0])
+	want := "/media/fat/games/Intellivision/Astrosmash (1981).int|/media/fat/games/Intellivision/Pack.zip/x/Demo.rom|/media/fat/games/Intellivision/Space Spartans.rom"
+	if strings.Join(got, "|") != want {
+		t.Errorf("got %v", got)
 	}
 }

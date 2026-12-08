@@ -42,3 +42,20 @@ func TestLoadMissing(t *testing.T) {
 		t.Fatal(v, err)
 	}
 }
+
+func TestLists(t *testing.T) {
+	src := "exclude=( readme \"unsupported\" bios )\ncorelist=\"arcade, nes,,snes\"\nnone=\n"
+	v := Parse(bufio.NewScanner(strings.NewReader(src)))
+	if got := strings.Join(v.List("exclude"), "|"); got != "readme|unsupported|bios" {
+		t.Errorf("exclude %q", got)
+	}
+	if got := strings.Join(v.List("corelist"), "|"); got != "arcade|nes|snes" {
+		t.Errorf("corelist %q", got)
+	}
+	if len(v.List("none")) != 0 || len(v.List("missing")) != 0 {
+		t.Error("empty lists")
+	}
+	if v.Lower("corelist", "") != "arcade, nes,,snes" || v.Lower("missing", "x") != "x" {
+		t.Error("Lower")
+	}
+}

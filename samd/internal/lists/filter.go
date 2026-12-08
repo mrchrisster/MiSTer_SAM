@@ -1,0 +1,243 @@
+// Package lists builds the shuffle list SAM picks games from: the full game
+// list of a core, narrowed by the user's filters in the order main applies
+// them in filter_list.
+package lists
+
+import (
+	"bufio"
+	"os"
+	"path"
+	"regexp"
+	"strings"
+)
+
+// Filters are the ini settings and list files that narrow a core's games.
+type Filters struct {
+	PathFilter      string   // <core>pathfilter: keep paths containing this text
+	ArcadeOrient    string   // arcadeorient: horizontal or vertical (arcade only)
+	DupeMode        string   // dupe_mode: normal (same file name) or strict (same title)
+	Exclude         []string // exclude=( ... ): drop paths with these whole words
+	CategoryExclude []string // <core>_gamelist_exclude.txt: exact lines to drop
+	UserExclude     []string // <core>_excludelist.txt: games the user ignored
+	Rating          string   // rating: no, kids or mature
+	Rated           []string // SAM_Rated/<core>_rated.txt or _mature.txt
+	Blacklist       []string // <core>_blacklist.txt: file names without extension
+	DiscCore        bool     // CD cores never load from zips
+	Arcade          bool
+}
+
+// Result says what the filters did, for the log.
+type Result struct {
+	Games []string
+	Notes []string
+}
+
+// Apply runs every filter in main's order. A filter that would leave an
+// arcade orientation or blacklist list empty is skipped, as main does.
+func Apply(games []string, f Filters) Result {
+	r := Result{Games: nonBlank(games)}
+	note := func(s string) { r.Notes = append(r.Notes, s) }
+
+	if f.PathFilter != "" {
+		r.Games = keep(r.Games, func(g string) bool { return strings.Contains(g, f.PathFilter) })
+		note("path filter " + f.PathFilter)
+	}
+	if f.DiscCore {
+		r.Games = keep(r.Games, func(g string) bool { return !strings.Contains(strings.ToLower(g), ".zip") })
+	}
+	if f.Arcade && f.ArcadeOrient != "" {
+		o := strings.ToLower(f.ArcadeOrient)
+		if out := keep(r.Games, func(g string) bool { return strings.Contains(strings.ToLower(g), o) }); len(out) > 0 {
+			r.Games = out
+			note("arcade orientation " + f.ArcadeOrient)
+		} else {
+			note("arcade orientation " + f.ArcadeOrient + " matched nothing, ignored")
+		}
+	}
+	if strings.EqualFold(f.DupeMode, "strict") {
+		r.Games = dedupeStrict(r.Games)
+	} else {
+		r.Games = dedupeByFileName(r.Games)
+	}
+	if len(f.CategoryExclude) > 0 {
+		drop := set(f.CategoryExclude)
+		r.Games = keep(r.Games, func(g string) bool { return !drop[g] })
+		note("category exclusions")
+	}
+	if len(f.UserExclude) > 0 {
+		raw := set(f.UserExclude)
+		names := map[string]bool{}
+		for _, e := range f.UserExclude {
+			names[stem(e)] = true
+		}
+		r.Games = keep(r.Games, func(g string) bool { return !raw[g] && !names[stem(g)] })
+		note("ignored games")
+	}
+	switch strings.ToLower(f.Rating) {
+	case "kids":
+		r.Games = kidsFilter(r.Games, f.Rated)
+		note("kids-safe ratings")
+	case "mature":
+		if f.Rated != nil {
+			r.Games = matureFilter(r.Games, f.Rated)
+			note("mature ratings")
+		}
+	}
+	for _, w := range f.Exclude {
+		re := wordRegexp(w)
+		r.Games = keep(r.Games, func(g string) bool { return !re.MatchString(g) })
+	}
+	if len(f.Blacklist) > 0 {
+		bl := set(f.Blacklist)
+		if out := keep(r.Games, func(g string) bool { return !bl[stem(g)] }); len(out) > 0 {
+			r.Games = out
+			note("static screen blacklist")
+		}
+	}
+	return r
+}
+
+func keep(in []string, ok func(string) bool) []string {
+	out := in[:0:0]
+	for _, s := range in {
+		if ok(s) {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func nonBlank(in []string) []string {
+	return keep(in, func(s string) bool { return strings.TrimSpace(s) != "" })
+}
+
+func set(lines []string) map[string]bool {
+	m := make(map[string]bool, len(lines))
+	for _, l := range lines {
+		m[l] = true
+	}
+	return m
+}
+
+// stem is the file name without folder and extension.
+func stem(p string) string {
+	b := path.Base(p)
+	if i := strings.LastIndexByte(b, '.'); i >= 0 {
+		b = b[:i]
+	}
+	return b
+}
+
+func dedupeByFileName(in []string) []string {
+	seen := map[string]bool{}
+	return keep(in, func(g string) bool {
+		b := path.Base(g)
+		if seen[b] {
+			return false
+		}
+		seen[b] = true
+		return true
+	})
+}
+
+var (
+	strictDirTag  = regexp.MustCompile(`/[^/]*(hack|beta|proto)[^/]*/`)
+	strictNameTag = regexp.MustCompile(`\([^)]*(hack|beta|proto)[^)]*\)`)
+	strictParen   = regexp.MustCompile(`\s*\(.*`)
+	strictDate    = regexp.MustCompile(`^([0-9]{4}(-[0-9]{2}(-[0-9]{2})?)?|[0-9]+)[^[:alnum:]]*`)
+)
+
+// dedupeStrict is main's strict mode: drop hacks, betas and prototypes, then
+// keep one file per title (the name before the first bracket).
+func dedupeStrict(in []string) []string {
+	seen := map[string]bool{}
+	return keep(in, func(g string) bool {
+		if strictDirTag.MatchString(strings.ToLower(g)) {
+			return false
+		}
+		name := path.Base(g)
+		if strictNameTag.MatchString(strings.ToLower(name)) {
+			return false
+		}
+		if i := strings.LastIndexByte(name, '.'); i >= 0 {
+			name = name[:i]
+		}
+		name = strictParen.ReplaceAllString(name, "")
+		name = strictDate.ReplaceAllString(name, "")
+		key := strings.ToLower(strings.TrimSpace(name))
+		if seen[key] {
+			return false
+		}
+		seen[key] = true
+		return true
+	})
+}
+
+// kidsFilter keeps games whose path contains a line of the rated list, one
+// per title (the file name before " (").
+func kidsFilter(in, rated []string) []string {
+	rated = nonBlank(rated)
+	seen := map[string]bool{}
+	return keep(in, func(g string) bool {
+		match := false
+		for _, r := range rated {
+			if strings.Contains(g, r) {
+				match = true
+				break
+			}
+		}
+		if !match {
+			return false
+		}
+		title, _, _ := strings.Cut(path.Base(g), " (")
+		if seen[title] {
+			return false
+		}
+		seen[title] = true
+		return true
+	})
+}
+
+// matureFilter keeps games whose name contains a mature-list entry, ignoring
+// case, one per name.
+func matureFilter(in, rated []string) []string {
+	var lower []string
+	for _, r := range nonBlank(rated) {
+		lower = append(lower, strings.ToLower(r))
+	}
+	seen := map[string]bool{}
+	return keep(in, func(g string) bool {
+		n := strings.ToLower(stem(g))
+		for _, r := range lower {
+			if strings.Contains(n, r) {
+				if seen[n] {
+					return false
+				}
+				seen[n] = true
+				return true
+			}
+		}
+		return false
+	})
+}
+
+// wordRegexp matches w as a whole word, ignoring case, like grep -iw.
+func wordRegexp(w string) *regexp.Regexp {
+	return regexp.MustCompile(`(?i)(^|[^[:alnum:]_])` + regexp.QuoteMeta(w) + `($|[^[:alnum:]_])`)
+}
+
+// ReadLines reads a list file; a missing file is an empty list.
+func ReadLines(file string) []string {
+	f, err := os.Open(file)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	var out []string
+	s := bufio.NewScanner(f)
+	s.Buffer(make([]byte, 64*1024), 1024*1024)
+	for s.Scan() {
+		out = append(out, strings.TrimRight(s.Text(), "\r"))
+	}
+	return out
+}
