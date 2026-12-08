@@ -3984,7 +3984,8 @@ function tty_start() {
 function tty_exit() {
 	if [ "${ttyenable}" == "yes" ]; then
 		echo -n "Stopping tty2oled... "
-		[[ -p ${TTY_cmd_pipe} ]] && echo "stop" >${TTY_cmd_pipe} &
+		# Bounded write: tty2oled may already be gone, with nobody to read it.
+		write_to_TTY_cmd_pipe "stop" &
 		tmux kill-session -t OLED &>/dev/null
 		rm "${tty_sleepfile}" &>/dev/null
 		#/media/fat/tty2oled/S60tty2oled restart 
@@ -3995,7 +3996,9 @@ function tty_exit() {
 }
 
 function write_to_TTY_cmd_pipe() {
-	[[ -p ${TTY_cmd_pipe} ]] && echo "${@}" >${TTY_cmd_pipe}
+	# A write to a pipe waits until tty2oled reads it, so give up after 1 s
+	# instead of leaving the process stuck when tty2oled isn't running.
+	[[ -p ${TTY_cmd_pipe} ]] && timeout 1 sh -c 'echo "$1" > "$2"' _ "${*}" "${TTY_cmd_pipe}"
 }
 
 # --- Function to modify MiSTer.ini for SAM Video ---

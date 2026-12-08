@@ -254,7 +254,8 @@ function samdebug() {
 
 
 function write_to_TTY_cmd_pipe() {
-	[[ -p ${TTY_cmd_pipe} ]] && echo "${@}" >${TTY_cmd_pipe}
+	# Give up after 1 s so a write never waits forever for a reader.
+	[[ -p ${TTY_cmd_pipe} ]] && timeout 1 sh -c 'echo "$1" > "$2"' _ "${*}" "${TTY_cmd_pipe}"
 }
 
 
