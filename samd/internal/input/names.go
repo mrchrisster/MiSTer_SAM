@@ -4,6 +4,8 @@ import (
 	"encoding/binary"
 	"fmt"
 	"os"
+	"path/filepath"
+	"strconv"
 	"syscall"
 	"unsafe"
 )
@@ -127,11 +129,26 @@ var misterSlots = []string{"Right", "Left", "Down", "Up", "A", "B", "X", "Y", "L
 // global v3 map Main writes when the controller is defined in its menu):
 // input_<vendor>_<product>_v3.map under config/inputs, then config. The
 // slots hold Linux codes; nil when there is no such map.
+//
+// As the MCP on test does, it does not guess when Main may be using another
+// definition: a pad with alternate maps (input_<vid>_<pid>*_v3.map: unique
+// or alternate modes), adapters with special identities (Arduino, Teensy
+// and a few others Main treats apart), or a map that is not 128 bytes.
 func MisterLabels(root, vendor, product string) map[uint32]string {
+	if specialIdentity(vendor, product) {
+		return nil
+	}
 	for _, dir := range []string{"/media/fat/config/inputs/", "/media/fat/config/"} {
-		b, err := os.ReadFile(root + dir + "input_" + vendor + "_" + product + "_v3.map")
-		if err != nil || len(b) < 4*len(misterSlots) {
+		base := root + dir + "input_" + vendor + "_" + product
+		if alt, _ := filepath.Glob(base + "*_v3.map"); len(alt) > 1 {
+			return nil
+		}
+		b, err := os.ReadFile(base + "_v3.map")
+		if err != nil {
 			continue
+		}
+		if len(b) != 128 {
+			return nil
 		}
 		m := map[uint32]string{}
 		for i, name := range misterSlots {
@@ -212,4 +229,25 @@ func usageName(u byte) string {
 		return s
 	}
 	return fmt.Sprintf("key 0x%02x", u)
+}
+
+// specialIdentity: adapters whose definition Main picks by more than the
+// vendor and product (the MCP's list).
+func specialIdentity(vendor, product string) bool {
+	v, err1 := strconv.ParseUint(vendor, 16, 16)
+	p, err2 := strconv.ParseUint(product, 16, 16)
+	if err1 != nil || err2 != nil {
+		return false
+	}
+	switch {
+	case v == 0x2341:
+		return true
+	case v == 0x16c0 && p>>8 == 4:
+		return true
+	case v == 0x16d0 && (p == 0x127e || p == 0x1460):
+		return true
+	case v == 0x1209 && (p == 0x595a || p == 0xface || p == 0xfaca):
+		return true
+	}
+	return false
 }

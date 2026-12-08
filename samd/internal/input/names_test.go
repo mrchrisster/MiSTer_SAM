@@ -37,6 +37,14 @@ func TestButtonNames(t *testing.T) {
 			t.Errorf("%+v %d: %q, want %q", c.c, c.v, got, c.want)
 		}
 	}
+	os.WriteFile(filepath.Join(root, "media/fat/config/inputs/input_2341_8036_v3.map"), m, 0o644)
+	if MisterLabels(root, "2341", "8036") != nil {
+		t.Error("an Arduino adapter named from its map")
+	}
+	os.WriteFile(filepath.Join(root, "media/fat/config/inputs/input_054c_0268_abcd_v3.map"), m, 0o644)
+	if MisterLabels(root, "054c", "0268") != nil {
+		t.Error("named although an alternate map exists")
+	}
 	if MisterLabels(root, "dead", "beef") != nil {
 		t.Error("a map for a pad that has none")
 	}
