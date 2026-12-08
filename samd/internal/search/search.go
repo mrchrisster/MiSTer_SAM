@@ -222,7 +222,7 @@ func Title(name string) string {
 // flawWords in a tag mark a release that isn't the original game:
 // "(Hack)", "(Zelda Hack)", "(Ponpoko bootleg with Mario)", "(Debug)",
 // "(MSU1)" and so on.
-var flawWords = map[string]bool{"hack": true, "hacked": true, "beta": true, "demo": true, "proto": true, "prototype": true, "debug": true, "sample": true, "pirate": true, "bootleg": true, "unl": true, "unlicensed": true, "pd": true, "bios": true, "msu1": true, "msu": true, "aftermarket": true, "homebrew": true, "translation": true, "translated": true, "kiosk": true}
+var flawWords = map[string]bool{"hack": true, "hacked": true, "beta": true, "demo": true, "proto": true, "prototype": true, "debug": true, "sample": true, "pirate": true, "bootleg": true, "unl": true, "unlicensed": true, "pd": true, "bios": true, "msu1": true, "msu": true, "aftermarket": true, "homebrew": true, "translation": true, "translated": true, "kiosk": true, "pc10": true}
 
 // Flawed counts a name's tags that mark it as other than the original:
 // any tag holding one of flawWords, and GoodTools' [T+..], [h..], [b..],
