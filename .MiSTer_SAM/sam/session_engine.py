@@ -104,6 +104,8 @@ class SessionEngine:
         self.stop_receipts = []
         self.stop_signalled = False
         self.adapter_finishing = False
+        trace = os.environ.get('SAM_ENGINE_TRACE')
+        self.trace_file = open(trace, 'a', encoding='utf-8') if trace else None
 
     def start_adapter(self):
         environment = dict(os.environ, SAM_ENGINE_OWNER_PID=str(self.pid),
@@ -182,6 +184,7 @@ class SessionEngine:
             # Bind selection input to the launch the gateway observed, including
             # preparing/loading requests. A successor never inherits old input.
             if valid and request['action'] in ('stop', 'exit_to_menu'):
+                self.trace('request', request['action'], True)
                 self.stop_receipts.append(('direct', path, request))
                 if self.adapter.poll() is None and process_start(self.adapter.pid) == self.adapter_start:
                     os.kill(self.adapter.pid, signal.SIGUSR1)
@@ -191,6 +194,7 @@ class SessionEngine:
             if valid and request['action'] == 'm82_play':
                 valid = self.reply.mode == 'm82' and self.reply.phase == 'playing'
             self.claimed.add(path.name)
+            self.trace('request', request.get('action') if isinstance(request, dict) else '?', valid)
             if valid and len(self.queued) < 256:
                 self.queued.append(('key', KEYS[request['action']], ('direct', path, request)))
             else:
@@ -223,6 +227,11 @@ class SessionEngine:
             if len(self.queued) < 256:
                 self.queued.append(('key', navigation, None))
 
+    def trace(self, *fields):
+        if self.trace_file is not None:
+            self.trace_file.write('{:.3f} {}\n'.format(time.time(), ' '.join(map(str, fields))))
+            self.trace_file.flush()
+
     def send(self, action, argument='', receipt=None):
         if action not in ACTIONS or argument not in ('', 'n', 'p', 'm', 'y', 'pause', 'resume', 'ignore', 'next', 'play'):
             raise ValueError('Invalid adapter operation')
@@ -232,6 +241,7 @@ class SessionEngine:
                 self.acknowledge(receipt, False)
                 return
         self.sequence += 1
+        self.trace('send', self.sequence, action, argument, 'direct' if receipt and receipt[0] == 'direct' else '')
         self.adapter.stdin.write('{}\t{}\t{}\n'.format(self.sequence, action, argument).encode('ascii'))
         self.outstanding = (str(self.sequence), action, receipt)
 
@@ -261,6 +271,7 @@ class SessionEngine:
             raise RuntimeError('Unexpected adapter response')
         _, operation, receipt = self.outstanding
         self.outstanding, self.reply = None, reply
+        self.trace('reply', reply.serial, operation, reply.code, reply.phase, reply.action)
         applied = reply.code == 0 or (reply.code == 1 and operation in ('key', 'control')
                                      and reply.action in ('next', 'previous'))
         self.acknowledge(receipt, applied)

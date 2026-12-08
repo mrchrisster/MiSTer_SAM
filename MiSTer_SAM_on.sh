@@ -18,6 +18,12 @@ if [[ "${1:-}" == --engine-adapter ]]; then
     sam_engine_parent_valid || { echo 'SAM: invalid session adapter owner.' >&2; exit 64; }
     exec 3>&1
     exec 1>&2
+    if [[ -n "${SAM_ADAPTER_XTRACE:-}" ]]; then
+        # Developer profiling only: timestamped trace of the resident adapter.
+        exec {sam_xtrace_fd}>>"$SAM_ADAPTER_XTRACE" && BASH_XTRACEFD=$sam_xtrace_fd
+        PS4='+ $EPOCHREALTIME ${BASH_SOURCE[0]##*/}:${LINENO} '
+        set -x
+    fi
     trap 'sam_engine_stop_pending=1' USR1
     shift
     source "$sam_root/lib/runtime.sh" || exit 1
