@@ -4975,7 +4975,7 @@ function sam_update() { # sam_update (next command)
 		get_inputmap
 		get_blacklist
 		# The game modes' own lists (GOAT, M82).
-		for f in sam_goat_list.txt m82_list.txt; do
+		for f in sam_goat_list.txt m82_list.txt arcade_orientation.txt; do
 			check_and_update "${raw_base}/.MiSTer_SAM/SAM_Gamelists/${f}" "/tmp/${f}" "${gamelistpath}/${f}" "${f}"
 		done
 		get_ratedlist

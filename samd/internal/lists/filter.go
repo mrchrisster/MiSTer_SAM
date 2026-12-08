@@ -54,8 +54,9 @@ func Apply(games []string, f Filters) Result {
 					return got == o
 				}
 			}
-			// Without a <rotation> tag, the path decides, as in main
-			// (the arcade organizer's _Horizontal and _Vertical folders).
+			// Not known (yet: the table reads it in the background) or
+			// without a <rotation> tag: the path decides, as in main (the
+			// arcade organizer's _Horizontal and _Vertical folders).
 			return strings.Contains(strings.ToLower(g), o)
 		}
 		if out := keep(r.Games, match); len(out) > 0 {
