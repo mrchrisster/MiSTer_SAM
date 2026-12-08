@@ -16,8 +16,15 @@ import (
 // Sources is set, was built from the folders that exist now: the hidden
 // .<core>_gamelist.src beside it records them. A list cut off by a power
 // cut, or built before a USB drive was mounted, is rebuilt.
+//
+// The description also lists every folder the games are in (and their
+// parents up to the source folder) and every zip they come from, with its
+// time stamp. Adding, removing or renaming a game changes its folder's time
+// stamp, so Load notices new games with a few hundred stat calls instead of
+// a rescan, and only that core is scanned again.
 type FileStore struct {
 	Dir     string
+	Root    string // prefix for the paths stamped (tests)
 	Sources func(core string) string
 }
 
@@ -34,7 +41,11 @@ func (s FileStore) Load(core string) ([]string, bool) {
 	if s.Sources != nil {
 		want := s.Sources(core)
 		got, err := os.ReadFile(s.src(core))
-		if err != nil || !bytes.Equal(got, []byte(want)) {
+		if err != nil {
+			return nil, false
+		}
+		head, stamps, ok := bytes.Cut(got, []byte(index.StampSep))
+		if !ok || !bytes.Equal(head, []byte(want)) || !index.StampsHold(s.Root, string(stamps)) {
 			return nil, false
 		}
 	}
@@ -55,7 +66,7 @@ func (s FileStore) Save(core string, games []string) error {
 	}
 	// Written after the list: a power cut in between leaves an old or
 	// missing description, which only causes one more rebuild.
-	return index.WriteFileAtomic(s.src(core), []byte(s.Sources(core)))
+	return index.WriteFileAtomic(s.src(core), []byte(index.SourcesWithStamps(s.Root, s.Sources(core), games)))
 }
 
 func rmMissingOK(p string) error {

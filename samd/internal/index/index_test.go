@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // mainCorelist is the default corelist in main's MiSTer_SAM.ini.
@@ -249,5 +250,25 @@ func TestBootROMsAreNotGames(t *testing.T) {
 	want := "/media/fat/games/Intellivision/Astrosmash (1981).int|/media/fat/games/Intellivision/Pack.zip/x/Demo.rom|/media/fat/games/Intellivision/Space Spartans.rom"
 	if strings.Join(got, "|") != want {
 		t.Errorf("got %v", got)
+	}
+}
+
+// A change is a different time stamp, even an older one (a MiSTer without
+// a clock starts in 1970).
+func TestStampsCompareForEquality(t *testing.T) {
+	root := t.TempDir()
+	d := filepath.Join(root, "games", "NES")
+	os.MkdirAll(d, 0o755)
+	now := time.Now()
+	os.Chtimes(d, now, now)
+	src := SourcesWithStamps(root, "/games/NES\n", []string{"/games/NES/a.nes"})
+	_, stamps, _ := strings.Cut(src, StampSep)
+	if !StampsHold(root, stamps) {
+		t.Fatal("unchanged folder seen as changed")
+	}
+	old := time.Unix(83, 0) // a write after a boot in 1970
+	os.Chtimes(d, old, old)
+	if StampsHold(root, stamps) {
+		t.Fatal("folder changed with an older time stamp not seen")
 	}
 }

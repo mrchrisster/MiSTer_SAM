@@ -140,7 +140,7 @@ func Main(args []string, stdout, stderr io.Writer, sc Scanner, version string) i
 		if !incomplete && !*noDupes {
 			// Lets SAM trust this list without scanning again.
 			src := filepath.Join(*out, SourcesFile(s.ListName()))
-			if err := WriteFileAtomic(src, []byte(SourcesText(sc.Folders(s, false)))); err != nil {
+			if err := WriteFileAtomic(src, []byte(SourcesWithStamps(sc.Root, SourcesText(sc.Folders(s, false)), files))); err != nil {
 				fmt.Fprintf(stderr, "samindex: %v\n", err)
 			}
 		}

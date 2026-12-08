@@ -90,7 +90,7 @@ func (d *Daemon) withVideo(v ini.Values, inner session.Picker, cores []string, m
 	}
 	play := func(ctx context.Context, file string) error {
 		err := p.Play(ctx, file)
-		if err != nil && strings.Contains(err.Error(), "larger than") {
+		if err != nil && (strings.Contains(err.Error(), "cannot play") || strings.Contains(err.Error(), "larger than")) {
 			vp.Unplayable(file)
 		}
 		return err

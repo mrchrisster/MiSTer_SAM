@@ -22,7 +22,7 @@ func touch(t *testing.T, root, rel string) {
 func storageRig(t *testing.T) (string, Builder, FileStore) {
 	root := t.TempDir()
 	b := Builder{Root: root, Scanner: index.Scanner{Root: root, Roots: []string{"/media/usb0/games", "/media/fat/games"}, Backoff: time.Millisecond}}
-	fsStore := FileStore{Dir: filepath.Join(root, "lists"), Sources: b.Sources}
+	fsStore := FileStore{Dir: filepath.Join(root, "lists"), Root: root, Sources: b.Sources}
 	return root, b, fsStore
 }
 
@@ -153,5 +153,50 @@ func TestSamindexListIsTrusted(t *testing.T) {
 	}
 	if l, ok := store.Load("nes"); !ok || len(l) != 2 {
 		t.Fatalf("%v %v", l, ok)
+	}
+}
+
+// New games are noticed from folder time stamps, without a rescan when
+// nothing changed.
+func TestNewGamesNoticedByStamps(t *testing.T) {
+	root, b, store := storageRig(t)
+	touch(t, root, "media/fat/games/NES/USA/A.nes")
+	touch(t, root, "media/fat/games/NES/B.zip")
+	os.MkdirAll(filepath.Join(root, "media/fat/games/NES/Empty"), 0o755)
+	scans := 0
+	build := func(core string) ([]string, error) { scans++; return b.Build(core) }
+	load := func() []string {
+		if l, ok := store.Load("nes"); ok {
+			return l
+		}
+		l, err := build("nes")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := store.Save("nes", l); err != nil {
+			t.Fatal(err)
+		}
+		return l
+	}
+	old := time.Now().Add(-time.Hour)
+	settle := func() { // file systems keep coarse times: push every stamp into the past
+		filepath.Walk(filepath.Join(root, "media"), func(p string, _ os.FileInfo, _ error) error { return os.Chtimes(p, old, old) })
+	}
+	settle()
+	n := len(load())
+	if len(load()) != n || scans != 1 {
+		t.Fatalf("unchanged folders rescanned: %d scans", scans)
+	}
+	touch(t, root, "media/fat/games/NES/USA/C.nes") // a game in a known folder
+	if len(load()) != n+1 || scans != 2 {
+		t.Fatalf("new game missed: %d scans", scans)
+	}
+	settle()
+	load()
+	scans = 0
+	touch(t, root, "media/fat/games/NES/Empty/D.nes") // a folder that had no games
+	load()
+	if scans != 1 {
+		t.Fatalf("game in a folder that was empty missed: %d scans", scans)
 	}
 }
