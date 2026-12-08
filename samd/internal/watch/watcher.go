@@ -32,6 +32,7 @@ type Config struct {
 	Activity   Activity
 	Log        func(format string, args ...any)
 	StartSAM   func(ctx context.Context) error // default runs OnScript start
+	Running    func() bool                     // SAM is running or starting: not idle
 	MouseInput bool                            // watch /dev/input/mice
 	Main       func() mister.MainState         // default <Root>/proc
 }
@@ -345,7 +346,7 @@ func (w *Watcher) idleLoop(ctx context.Context) {
 		w.mu.Lock()
 		busy := w.starting
 		w.mu.Unlock()
-		if busy {
+		if busy || w.cfg.Running != nil && w.cfg.Running() {
 			continue
 		}
 		if w.cfg.DryRun {

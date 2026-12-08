@@ -30,6 +30,10 @@ type Commander interface {
 type Cmd struct {
 	Path    string        // default DefaultCmdPath
 	Timeout time.Duration // default 1s
+	// ReaderWait is how long to wait for a reader: while Main restarts
+	// into a core (a big arcade set loads for seconds) there is none.
+	// Default 20s; negative means Timeout.
+	ReaderWait time.Duration
 }
 
 func (c Cmd) path() string {
@@ -48,14 +52,24 @@ func (c Cmd) Send(cmd string) error {
 	if timeout <= 0 {
 		timeout = time.Second
 	}
-	deadline := time.Now().Add(timeout)
+	readerWait := c.ReaderWait
+	if readerWait == 0 {
+		readerWait = 20 * time.Second
+	} else if readerWait < 0 {
+		readerWait = timeout
+	}
+	start := time.Now()
 	line := []byte(cmd + "\n")
 	for {
 		err := c.write(line)
 		if err == nil {
 			return nil
 		}
-		if !errors.Is(err, ErrNoReader) && !errors.Is(err, syscall.EAGAIN) || time.Now().After(deadline) {
+		limit := timeout
+		if errors.Is(err, ErrNoReader) {
+			limit = readerWait
+		}
+		if !errors.Is(err, ErrNoReader) && !errors.Is(err, syscall.EAGAIN) || time.Since(start) > limit {
 			return fmt.Errorf("mister cmd %q: %w", cmd, err)
 		}
 		time.Sleep(50 * time.Millisecond)

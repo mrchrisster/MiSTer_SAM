@@ -16,8 +16,8 @@ func TestSendFIFO(t *testing.T) {
 	}
 	// No reader: an error after the timeout, never a hang.
 	start := time.Now()
-	err := Cmd{Path: p, Timeout: 200 * time.Millisecond}.Send("load_core /x")
-	if err == nil || time.Since(start) > time.Second {
+	err := Cmd{Path: p, Timeout: 200 * time.Millisecond, ReaderWait: 400 * time.Millisecond}.Send("load_core /x")
+	if err == nil || time.Since(start) > time.Second || time.Since(start) < 400*time.Millisecond {
 		t.Fatalf("no reader: err=%v after %v", err, time.Since(start))
 	}
 	// With a reader the line arrives whole.
@@ -114,5 +114,32 @@ func TestReplacedFIFO(t *testing.T) {
 	defer nf.Close()
 	if !c.Replaced() {
 		t.Fatal("new FIFO not noticed")
+	}
+}
+
+// While Main restarts into a core there is no reader for a while: the
+// command waits for the next Main instead of failing.
+func TestSendWaitsForReader(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "cmd")
+	if err := syscall.Mkfifo(p, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := make(chan string, 1)
+	go func() {
+		time.Sleep(1500 * time.Millisecond) // Main loading a big arcade set
+		f, err := os.OpenFile(p, os.O_RDONLY, 0)
+		if err != nil {
+			got <- err.Error()
+			return
+		}
+		defer f.Close()
+		l, _ := bufio.NewReader(f).ReadString('\n')
+		got <- l
+	}()
+	if err := (Cmd{Path: p}).Send("load_core /next.mgl"); err != nil {
+		t.Fatal(err)
+	}
+	if l := <-got; l != "load_core /next.mgl\n" {
+		t.Fatalf("got %q", l)
 	}
 }

@@ -235,6 +235,11 @@ func (d *Daemon) startWatcher(ctx context.Context) error {
 		MouseInput: mouse,
 		Activity:   &watch.Files{Dir: d.j(TmpDir)},
 		Log:        d.o.Log,
+		Running: func() bool {
+			d.mu.Lock()
+			defer d.mu.Unlock()
+			return d.cur != nil
+		},
 		StartSAM: func(context.Context) error {
 			err := d.startGame("", "", true)
 			if errors.Is(err, errRunning) {
