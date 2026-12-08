@@ -120,7 +120,7 @@ func (t *OrientTable) scan() {
 	t.mu.Lock()
 	idle := t.idle
 	t.mu.Unlock()
-	defer close(idle) // after the save: Wait means written
+	defer close(idle)            // after the save: Wait means written
 	found := map[string]string{} // file name (as on the card) -> H, V or -
 	for {
 		t.mu.Lock()

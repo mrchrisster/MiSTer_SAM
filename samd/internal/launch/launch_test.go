@@ -352,9 +352,16 @@ func TestWaitReadyForTheLoad(t *testing.T) {
 	ticks := int64(0)
 	busy := true
 	l := &Launcher{
-		FIFO:      fifo,
-		Main:      func() mister.MainState { return mister.MainState{PID: 7, Count: 1} },
-		CPU:       func(int) (int64, bool) { mu.Lock(); defer mu.Unlock(); if busy { ticks += 50 }; return ticks, true },
+		FIFO: fifo,
+		Main: func() mister.MainState { return mister.MainState{PID: 7, Count: 1} },
+		CPU: func(int) (int64, bool) {
+			mu.Lock()
+			defer mu.Unlock()
+			if busy {
+				ticks += 50
+			}
+			return ticks, true
+		},
 		ReadyWait: 10 * time.Second,
 		Sleep:     func(ctx context.Context, d time.Duration) bool { time.Sleep(d / 20); return ctx.Err() == nil },
 	}
