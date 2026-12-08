@@ -1191,7 +1191,7 @@ function parse_cmd() {
   # 4) Built-in commands (now with explicit menu handling)
   case "$first" in
     start|restart)      sam_start "$@" ;;
-    startmonitor|sm)    sam_start "$@"; sleep 1; sam_monitor ;;
+    startmonitor|sm)    sam_startmonitor "$@" ;;
     skip|next)          echo "Skipping…"; tmux send-keys -t SAM C-c ENTER ;;
     stop|kill)          tmp_reset; parse_cmd juststop ;;
     update)             sam_update ;;
@@ -3168,8 +3168,26 @@ function sam_cleanup() {
 }
 
 function sam_monitor() {
+	if ! tmux has-session -t SAM 2>/dev/null; then
+		echo "SAM isn't running. Start it and watch its output with:"
+		echo "  /media/fat/Scripts/MiSTer_SAM_on.sh startmonitor"
+		return 1
+	fi
+	tmux attach-session -t SAM
+}
 
-    tmux attach-session -t SAM
+# Watch SAM's output, starting SAM first only when it isn't running already
+# (sam_start would otherwise restart a running SAM on a new game).
+function sam_startmonitor() {
+	if ! tmux has-session -t SAM 2>/dev/null; then
+		sam_start "$@"
+		local i
+		for i in {1..5}; do # the session starts in the background
+			tmux has-session -t SAM 2>/dev/null && break
+			sleep 1
+		done
+	fi
+	sam_monitor
 }
 
 function sam_enable() { # Enable autoplay
