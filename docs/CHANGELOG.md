@@ -1,5 +1,11 @@
 # Recent changes
 
+## 2026-12-08 — Flat main menu on test
+
+- Return to main's flat main menu layout: playback actions, a separator, then
+  each configuration screen. Start + Monitor (SSH) is a main-menu entry.
+  Settings holds timer, autoplay, mute, advanced settings and diagnostics.
+
 ## 2026-12-07 — Easier SSH monitoring on test
 
 - Add **Watch SAM output** to the main menu. It attaches to the running

@@ -193,23 +193,35 @@ function sam_menu_body() {
            --ok-label "Select" --cancel-label "Exit" \
            --backtitle "Super Attract Mode" --title "[ Main Menu ]" \
            --menu "Use arrow keys or d-pad to navigate" 0 0 0 \
-              start "Start SAM now" \
-              monitor "Watch SAM output (starts SAM if idle)" \
-              stop "Stop and return to MiSTer menu" \
-              next "Next game" \
-              play "Keep playing current game" \
-              ignore "Exclude current game" \
-              menu_presets "Game modes and presets" \
-              menu_games "Games, filters and controller" \
-              menu_settings "Settings: timing, sound and artwork" \
+              start              "Start SAM" \
+              monitor            "Start + Monitor (SSH)" \
+              stop               "Stop SAM" \
+              next               "Skip Game" \
+              play               "Keep Playing Current Game" \
+              ignore             "Ignore Current Game" \
+              update             "Update to Latest" \
+              separator          "-----------------------------" \
+              menu_presets       "Presets & Game Modes" \
+              menu_coreconfig    "Configure Core List" \
+              menu_exitbehavior  "Configure Exit Behavior" \
+              menu_controller    "Configure Gamepad" \
+              menu_filters       "Filters" \
+              menu_artwork       "Artwork" \
+              menu_addons        "Add-ons" \
+              menu_inieditor     "MiSTer_SAM.ini Editor" \
+              menu_settings      "Settings" \
+              menu_reset         "Reset or Uninstall SAM" \
               2> "${sam_menu_file}"
 
     local rc=$? choice=$(<"${sam_menu_file}")
     clear
     (( rc != 0 )) && break
 
+    # Allowlist: the separator and unknown tags redisplay the menu.
     case "$choice" in
-      start|monitor|stop|next|play|ignore|menu_presets|menu_games|menu_settings) ;;
+      start|monitor|stop|next|play|ignore|update) ;;
+      menu_presets|menu_coreconfig|menu_exitbehavior|menu_controller|menu_filters) ;;
+      menu_artwork|menu_addons|menu_inieditor|menu_settings|menu_reset) ;;
       *) continue ;;
     esac
     if [[ "$choice" == monitor ]]; then
@@ -221,6 +233,7 @@ function sam_menu_body() {
     fi
     case "$choice" in
       start|stop|next|play|ignore) sam_menu_detach_for_action || return ;;
+      update) sam_menu_release_for_exec || return ;; # installer stops sessions
     esac
     parse_cmd "$choice"
 
