@@ -387,3 +387,29 @@ func TestFindAndLaunch(t *testing.T) {
 	}
 	r.call(t, "stop", "")
 }
+
+func TestPauseFreezesTheTimer(t *testing.T) {
+	r := newRig(t, strings.Replace(baseIni, `gametimer="120"`, `gametimer="2"`, 1))
+	defer r.shutdown(t)
+	r.call(t, "start", "nes")
+	r.waitFor(t, "a game", func() bool { return r.status(t).Path != "" })
+	first := r.status(t).Path
+	if rep := r.call(t, "pause", ""); !rep.OK {
+		t.Fatal(rep.Error)
+	}
+	r.waitFor(t, "paused", func() bool { return r.status(t).Paused })
+	time.Sleep(2500 * time.Millisecond) // longer than the game timer
+	if s := r.status(t); s.Path != first || !s.Paused {
+		t.Fatalf("the timer ran while paused: %+v", s)
+	}
+	r.call(t, "pause", "") // resume
+	r.waitFor(t, "resumed", func() bool { return !r.status(t).Paused })
+	deadline := time.Now().Add(4 * time.Second)
+	for r.status(t).Path == first && time.Now().Before(deadline) {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if r.status(t).Path == first {
+		t.Fatal("the timer did not run again after resuming")
+	}
+	r.call(t, "stop", "")
+}

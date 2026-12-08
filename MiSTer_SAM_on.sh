@@ -1305,6 +1305,7 @@ function parse_cmd() {
     enable)             env_check enable; sam_enable ;;
     disable)            sam_cleanup; sam_disable ;;
     ignore)             if use_samd; then samd_cmd ignore; else ignoregame; fi ;;
+    pause)              if use_samd; then samd_cmd pause; else echo "pause needs samd" >&2; fi ;;
     
     default)            sam_update autoconfig ;;
     autoconfig|defaultb)

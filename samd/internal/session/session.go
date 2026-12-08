@@ -39,11 +39,12 @@ const (
 	CmdPlay   // keep playing this game and end SAM
 	CmdStop   // end SAM and go to the menu
 	CmdIgnore // never show this game again, then skip
+	CmdPause  // stop or restart the game timer (the controller's space)
 )
 
 func (k EventKind) String() string {
 	return [...]string{"start button", "next button", "controller", "keyboard", "mouse", "zaparoo",
-		"next", "play", "stop", "ignore"}[k]
+		"next", "play", "stop", "ignore", "pause"}[k]
 }
 
 // Ending says how a session ended.
@@ -122,6 +123,8 @@ type Status struct {
 	Game      launch.Game
 	StartedAt time.Time
 	Timer     time.Duration
+	Paused    bool          // the timer is stopped; Left is what remains
+	Left      time.Duration // with Paused
 }
 
 // Session runs one attract session.
@@ -375,7 +378,7 @@ wait:
 		case <-ctx.Done():
 			break wait
 		case e := <-events:
-			if s.listening(e.Kind) {
+			if s.listening(e.Kind) && e.Kind != CmdPause {
 				ev, ok = e, true
 				break wait
 			}
@@ -406,6 +409,30 @@ func (s *Session) countdown(ctx context.Context, events <-chan Event, g launch.G
 			return Event{}, false
 		case ev := <-events:
 			if !s.listening(ev.Kind) {
+				continue
+			}
+			if ev.Kind == CmdPause {
+				s.mu.Lock()
+				st := s.status
+				if st.Paused {
+					// Resume with what was left.
+					st.Paused, st.StartedAt, st.Timer = false, s.cfg.Now(), st.Left
+					t.Reset(st.Left)
+				} else {
+					left := st.Timer - s.cfg.Now().Sub(st.StartedAt)
+					if left < time.Second {
+						left = time.Second
+					}
+					if !t.Stop() {
+						select {
+						case <-t.C:
+						default:
+						}
+					}
+					st.Paused, st.Left = true, left
+				}
+				s.status = st
+				s.mu.Unlock()
 				continue
 			}
 			if s.cfg.Extend != nil && (ev.Kind == InputOther || ev.Kind == InputKeyboard || ev.Kind == InputMouse) {
@@ -536,7 +563,7 @@ func dropInput(events <-chan Event) (Event, bool) {
 	for {
 		select {
 		case ev := <-events:
-			if ev.Kind >= CmdNext {
+			if ev.Kind >= CmdNext && ev.Kind != CmdPause {
 				return ev, true
 			}
 		default:

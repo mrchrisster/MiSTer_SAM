@@ -65,6 +65,8 @@ Build the ARM binary:
       memory; empty = the old switches. samd_migrate_mode fills it once from the old switches (`samd
       legacy-mode`), backing the ini up to MiSTer_SAM.ini.before-mode. Presets, Add-ons video switches and
       Settings write mode=; choosing video/commercials installs the H264 player first
+- [x] pause: `samd pause` / `m pause` / controller space stops and restarts the game timer (status shows
+      paused and the seconds left); ignored outside a game's countdown
 - [x] Hardware: watcher dry run + samindex comparison (Dec 8)
 
 ## In progress / next
@@ -74,7 +76,7 @@ Build the ARM binary:
       match the MP4 item's names; the full Add-ons > Video settings page from the layout doc
 - [ ] bgm/tty2oled install from the menu, and a device run with both on
 - [ ] bash: menu items that call bash-engine internals directly (roulette, presets) checked one by one
-- [ ] controller: pause and mute keys; physical keyboard search on the TV (after controller search)
+- [ ] controller: mute key; physical keyboard search on the TV (after controller search)
 - [ ] static screen: verify the /dev/mem scaler read on the device and tune Delta/Changed on real games
 - [ ] cfgcore_subfolder for core volume.cfg (main reads it from MiSTer.ini)
 

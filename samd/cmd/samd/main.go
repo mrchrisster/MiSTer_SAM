@@ -55,7 +55,7 @@ func main() {
 	switch os.Args[1] {
 	case "daemon":
 		err = cmdDaemon(os.Args[2:])
-	case "start", "stop", "next", "skip", "play", "playcurrent", "ignore", "status", "ping":
+	case "start", "stop", "next", "skip", "play", "playcurrent", "ignore", "pause", "status", "ping":
 		os.Exit(cmdClient(os.Args[1], os.Args[2:]))
 	case "find":
 		os.Exit(cmdFind(strings.Join(os.Args[2:], " ")))

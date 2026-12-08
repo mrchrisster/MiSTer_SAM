@@ -501,6 +501,7 @@ type StatusData struct {
 	Path      string `json:"path,omitempty"`
 	Started   int64  `json:"started,omitempty"`
 	Remaining int    `json:"remaining,omitempty"`
+	Paused    bool   `json:"paused,omitempty"`
 	Version   string `json:"version"`
 }
 
@@ -518,6 +519,9 @@ func (d *Daemon) status() StatusData {
 		out.Core, out.Game, out.Path = st.Game.Core, st.Game.Name, st.Game.Path
 		out.Started = st.StartedAt.Unix()
 		out.Remaining = int(time.Until(st.StartedAt.Add(st.Timer)).Seconds())
+		if st.Paused {
+			out.Paused, out.Remaining = true, int(st.Left.Seconds())
+		}
 	}
 	return out
 }
@@ -561,9 +565,10 @@ func (d *Daemon) handle(r control.Request) control.Reply {
 			}
 		}
 		return control.OK(nil)
-	case "next", "skip", "play", "playcurrent", "ignore":
+	case "next", "skip", "play", "playcurrent", "ignore", "pause":
 		kind := map[string]session.EventKind{"next": session.CmdNext, "skip": session.CmdNext,
-			"play": session.CmdPlay, "playcurrent": session.CmdPlay, "ignore": session.CmdIgnore}[r.Cmd]
+			"play": session.CmdPlay, "playcurrent": session.CmdPlay, "ignore": session.CmdIgnore,
+			"pause": session.CmdPause}[r.Cmd]
 		if !d.deliver(session.Event{Kind: kind, Core: r.Core}) {
 			return control.Fail("SAM is not running")
 		}

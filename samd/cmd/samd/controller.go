@@ -121,6 +121,8 @@ func (c *ctrl) key(k string) {
 		c.do("stop")
 	case "s":
 		c.do("start")
+	case " ":
+		c.do("pause")
 	case "/":
 		c.searching, c.query, c.results, c.sel = true, "", nil, 0
 	case "q", "\x03":
@@ -140,6 +142,8 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 	switch {
 	case !c.running:
 		line(" SAM  samd is not running")
+	case c.status.Active && c.status.Paused:
+		line(fmt.Sprintf(" SAM  paused   %s  %s    %d s left (space resumes)", strings.ToUpper(c.status.Core), c.status.Game, c.status.Remaining))
 	case c.status.Active:
 		line(fmt.Sprintf(" SAM  playing  %s  %s    next in %d s", strings.ToUpper(c.status.Core), c.status.Game, c.status.Remaining))
 	default:
@@ -185,7 +189,7 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 	if c.searching {
 		line(" type to search  up/down choose  Enter play now  Esc back")
 	} else {
-		help := " n next  p play this  i ignore  / search  x stop  s start  q quit"
+		help := " n next  p play this  space pause  i ignore  / search  x stop  s start  q quit"
 		if c.note != "" {
 			help += "   [" + c.note + "]"
 		}
