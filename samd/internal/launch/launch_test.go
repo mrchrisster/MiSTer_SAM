@@ -1,0 +1,272 @@
+package launch
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/audio"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/cores"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/mister"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/mounts"
+)
+
+type keyLog struct {
+	mu   sync.Mutex
+	keys []byte
+}
+
+func (k *keyLog) Press(ctx context.Context, c byte) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.keys = append(k.keys, c)
+	return nil
+}
+
+func (k *keyLog) got() []byte {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return append([]byte(nil), k.keys...)
+}
+
+func put(t *testing.T, root, p string, data string) {
+	t.Helper()
+	full := root + p
+	os.MkdirAll(filepath.Dir(full), 0o755)
+	if err := os.WriteFile(full, []byte(data), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func read(t *testing.T, p string) string {
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func newLauncher(t *testing.T) (*Launcher, *mister.Recorder, *keyLog) {
+	root := t.TempDir()
+	cmd := &mister.Recorder{}
+	keys := &keyLog{}
+	l := &Launcher{
+		Root: root, StateDir: "/tmp", Cmd: cmd, Keys: keys,
+		SkipBIOS: true, SkipTime: 10 * time.Second,
+		Now:   func() time.Time { return time.Date(2026, 12, 8, 7, 5, 9, 0, time.UTC) },
+		Sleep: func(ctx context.Context, d time.Duration) bool { return ctx.Err() == nil },
+	}
+	os.MkdirAll(root+"/tmp", 0o755)
+	return l, cmd, keys
+}
+
+func TestLaunchROM(t *testing.T) {
+	l, cmd, keys := newLauncher(t)
+	rom := "/media/fat/games/NES/Super & Co.nes"
+	put(t, l.Root, l.StateDir+"/SAM_Game.mgl", "old")
+	g, err := l.Launch(context.Background(), "nes", rom)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.Wait()
+	nes, _ := cores.Get("nes")
+	if read(t, l.Root+"/tmp/SAM_Game.mgl") != nes.MGL(rom) {
+		t.Fatal("MGL differs from the core table's")
+	}
+	if read(t, l.Root+"/tmp/SAM_game.previous.mgl") != "old" {
+		t.Fatal("previous MGL not kept")
+	}
+	if strings.Join(cmd.Cmds, "|") != "load_core /tmp/SAM_Game.mgl" {
+		t.Fatal(cmd.Cmds)
+	}
+	if g.Name != "Super & Co" || g.MuteTarget != "NES" {
+		t.Fatalf("%+v", g)
+	}
+	if read(t, l.Root+"/tmp/SAM_Games.log") != "07:05:09 - nes - "+rom+"\n" ||
+		read(t, l.Root+"/tmp/SAM_Game.txt") != "Super & Co (nes)\n" ||
+		read(t, l.Root+"/tmp/ACTIVEGAME") != rom+"\n" {
+		t.Fatal("state files")
+	}
+	if nes.SkipBIOS {
+		if string(keys.got()) != string(seqDefault) {
+			t.Fatalf("keys %x", keys.got())
+		}
+	} else if len(keys.got()) != 0 {
+		t.Fatalf("keys %x", keys.got())
+	}
+}
+
+func TestSkipSequences(t *testing.T) {
+	l, _, _ := newLauncher(t)
+	cases := map[string][]byte{"intellivision": seqIntellivision, "ao486": seqAO486, "amigacd32": seqCD32}
+	for core, want := range cases {
+		c, _ := cores.Get(core)
+		_, seq := l.Skip(Game{Core: core})
+		if core == "intellivision" && !c.SkipBIOS {
+			continue
+		}
+		if string(seq) != string(want) {
+			t.Errorf("%s: %x", core, seq)
+		}
+	}
+	l.SkipBIOS = false
+	if _, seq := l.Skip(Game{Core: "intellivision"}); seq != nil {
+		t.Fatal("skipmessage=no still pressed keys")
+	}
+	if _, seq := l.Skip(Game{Core: "ao486"}); seq == nil {
+		t.Fatal("ao486 menu keys are always sent, as on main")
+	}
+}
+
+func TestSkipCancelled(t *testing.T) {
+	l, _, keys := newLauncher(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	l.Sleep = nil // real timers
+	l.SkipTime = time.Hour
+	if _, err := l.Launch(ctx, "ao486", mkMGL(t, l, "/media/fat/_DOS Games/Doom_II.mgl")); err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	l.Wait()
+	if len(keys.got()) != 0 {
+		t.Fatal("keys pressed after cancel")
+	}
+}
+
+func mkMGL(t *testing.T, l *Launcher, p string) string {
+	put(t, l.Root, p, "<mistergamedescription><rbf>_Computer/ao486</rbf></mistergamedescription>")
+	return p
+}
+
+func TestLaunchOwnMGL(t *testing.T) {
+	l, cmd, _ := newLauncher(t)
+	g, err := l.Launch(context.Background(), "ao486", mkMGL(t, l, "/media/fat/_DOS Games/Doom_II.mgl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.Wait()
+	if g.Name != "Doom II" || cmd.Cmds[0] != "load_core /media/fat/_DOS Games/Doom_II.mgl" {
+		t.Fatalf("%+v %v", g, cmd.Cmds)
+	}
+	p := "/media/fat/_MGL/Sonic.mgl"
+	put(t, l.Root, p, "<mistergamedescription>\n <rbf>_Console/Genesis_20240101.rbf</rbf>\n</mistergamedescription>")
+	g, err = l.Launch(context.Background(), "mgls", p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g.TTYCore != "Genesis_20240101" || read(t, l.Root+"/tmp/SAM_Game.mgl") != read(t, l.Root+p) {
+		t.Fatalf("%+v", g)
+	}
+	if _, err := l.Launch(context.Background(), "x68k", "/nope.mgl"); err == nil {
+		t.Fatal("missing MGL launched")
+	}
+}
+
+func TestLaunchArcade(t *testing.T) {
+	l, cmd, _ := newLauncher(t)
+	p := "/media/fat/_Arcade/Pac-Man (Midway).mra"
+	put(t, l.Root, p, "<misterromdescription>\n  <setname>pac-man</setname>\n</misterromdescription>")
+	g, err := l.Launch(context.Background(), "arcade", p+"\r")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g.Name != "Pac-Man (Midway)" || g.TTYCore != "pacman" || g.MuteTarget != "pacman" || cmd.Cmds[0] != "load_core "+p {
+		t.Fatalf("%+v %v", g, cmd.Cmds)
+	}
+}
+
+func TestLaunchAmiga(t *testing.T) {
+	l, cmd, _ := newLauncher(t)
+	l.AmigaPath = "/media/fat/games/Amiga"
+	if _, err := l.Prepare("amiga", "Lotus"); err == nil {
+		t.Fatal("launched without MegaAGS")
+	}
+	put(t, l.Root, l.AmigaPath+"/MegaAGS.hdf", "")
+	put(t, l.Root, "/media/fat/_Computer/Amiga.mgl", "")
+	g, err := l.Launch(context.Background(), "amiga", "Demo: State of the Art")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if read(t, l.Root+l.AmigaPath+"/shared/ags_boot") != "State of the Art\n" ||
+		cmd.Cmds[0] != "load_core /media/fat/_Computer/Amiga.mgl" || g.MuteTarget != "Amiga" ||
+		read(t, l.Root+"/tmp/ACTIVEGAME") != "Demo: State of the Art\n" {
+		t.Fatalf("%+v %v", g, cmd.Cmds)
+	}
+	os.Remove(l.Root + l.AmigaPath + "/shared/ags_boot")
+	if err := l.Relaunch(g); err != nil || read(t, l.Root+l.AmigaPath+"/shared/ags_boot") != "State of the Art\n" {
+		t.Fatal("relaunch did not rewrite ags_boot", err)
+	}
+}
+
+func TestLaunchCD32(t *testing.T) {
+	l, cmd, keys := newLauncher(t)
+	put(t, l.Root, "/media/fat/_Console/Amiga CD32.mgl", "")
+	cfg := strings.Repeat("x", 4000)
+	put(t, l.Root, amigaCD32Cfg, cfg)
+	rom := "/media/fat/games/AmigaCD32/Chaos Engine.chd"
+	if _, err := l.Launch(context.Background(), "amigacd32", rom); err != nil {
+		t.Fatal(err)
+	}
+	l.Wait()
+	got := read(t, l.Root+amigaCD32Cfg)
+	want := "../fat/games/AmigaCD32/Chaos Engine.chd"
+	field := want + strings.Repeat("\x00", 108-len(want))
+	if len(got) != 4000 || got[3100:3208] != field || got[:3100] != cfg[:3100] || got[3208:] != cfg[3208:] {
+		t.Fatal("cfg patch wrong")
+	}
+	if cmd.Cmds[0] != "load_core /media/fat/_Console/Amiga CD32.mgl" || string(keys.got()) != string(seqCD32) {
+		t.Fatal(cmd.Cmds, keys.got())
+	}
+}
+
+func TestNeoGeoTitle(t *testing.T) {
+	if NeoGeoTitle("/media/fat/games/NeoGeo/2020bba.neo") != "2020 Super Baseball (set 2)" {
+		t.Fatal(NeoGeoTitle("/media/fat/games/NeoGeo/2020bba.neo"))
+	}
+	if NeoGeoTitle("/media/fat/games/NeoGeo/zip/2020bbh.zip/x.neo") != "2020 Super Baseball (set 3)" {
+		t.Fatal("longest match")
+	}
+	l, _, _ := newLauncher(t)
+	l.NeoGeoName = true
+	g, _ := l.Prepare("neogeo", "/media/fat/games/NeoGeo/alpham2.neo")
+	if g.Name != "Alpha Mission II" {
+		t.Fatal(g.Name)
+	}
+}
+
+func TestLaunchMutes(t *testing.T) {
+	l, cmd, _ := newLauncher(t)
+	cfg := filepath.Join(l.Root, "config")
+	os.MkdirAll(cfg, 0o755)
+	os.WriteFile(filepath.Join(cfg, "Volume.dat"), []byte{0x05}, 0o644)
+	m := mounts.NewFake()
+	l.Audio = &audio.Audio{ConfigDir: cfg, TmpDir: filepath.Join(l.Root, "samtmp"), Cmd: cmd, Mount: m}
+	l.Mute = audio.Core
+	if _, err := l.Launch(context.Background(), "snes", "/media/fat/games/SNES/a.sfc"); err != nil {
+		t.Fatal(err)
+	}
+	if !m.Mounted(filepath.Join(cfg, "SNES_volume.cfg")) {
+		t.Fatal(m.Binds)
+	}
+	l.Mute = audio.Global
+	cmd.Cmds = nil
+	l.Launch(context.Background(), "snes", "/media/fat/games/SNES/b.sfc")
+	if !m.Mounted(filepath.Join(cfg, "Volume.dat")) {
+		t.Fatal(m.Binds)
+	}
+	// The mute goes out before load_core, so the game never starts loud.
+	if strings.Join(cmd.Cmds, "|") != "volume mute|load_core /tmp/SAM_Game.mgl" {
+		t.Fatal(cmd.Cmds)
+	}
+}
+
+func TestUnknownCore(t *testing.T) {
+	l, _, _ := newLauncher(t)
+	if _, err := l.Launch(context.Background(), "nope", "/x"); err == nil {
+		t.Fatal("unknown core")
+	}
+}
