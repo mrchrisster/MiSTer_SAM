@@ -161,7 +161,9 @@ def start_sam():
     print("Idle timeout reached. Starting SAM...")
     # Use Popen for non-blocking execution so the input watcher (MCP) 
     # stays responsive while SAM initializes in the background.
-    subprocess.Popen([SAM_ON_SCRIPT, "start"])
+    # SAM_AUTOSTART lets SAM skip the start when it found no playable games
+    # last time and the settings and game lists haven't changed since.
+    subprocess.Popen([SAM_ON_SCRIPT, "start"], env=dict(os.environ, SAM_AUTOSTART="1"))
 
 async def exit_to_menu_with_retry(state, max_wait=15):
     """

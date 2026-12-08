@@ -70,7 +70,7 @@ function sam_trigger() {
 	input_clear
 		if [ "$(ps aux | grep -ice "[M]iSTer_SAM_on")" == "0" ] && [ "$(ps aux | grep -ice [u]pdate)" == "0" ]; then
 			echo " No activity detected for ${samtimeout} minutes. SAM starting..."
-			/media/fat/Scripts/MiSTer_SAM_on.sh start
+			SAM_AUTOSTART=1 /media/fat/Scripts/MiSTer_SAM_on.sh start
 			echo " Returned from SAM."
 		fi
 	input_clear
