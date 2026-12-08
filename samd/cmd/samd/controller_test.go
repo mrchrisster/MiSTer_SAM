@@ -115,7 +115,7 @@ func TestControllerSimpleView(t *testing.T) {
 	var b strings.Builder
 	c.render(&b, 24, 80, log)
 	out := b.String()
-	for _, want := range []string{"Now playing   Zelda", "Next game in  0:41", "10:00:03  Nintendo NES", "Metroid", "SAM started"} {
+	for _, want := range []string{"Now playing   Zelda", "Next game in  0:41", "10:00:03  Metroid - Nintendo NES", "SAM started"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in\n%s", want, out)
 		}
