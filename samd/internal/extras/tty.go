@@ -1,6 +1,7 @@
 package extras
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -83,7 +84,17 @@ func (t *TTY) Show(corePretty, name, core string, timer time.Duration, bgmTitle 
 // command writes one line to the helper's pipe without blocking when no
 // helper is reading.
 func (t *TTY) command(line string) error {
-	f, err := os.OpenFile(t.Pipe, os.O_WRONLY|syscall.O_NONBLOCK, 0)
+	// The helper reopens its pipe for every line, so there is a moment
+	// between lines with no reader; retry for half a second.
+	var f *os.File
+	var err error
+	for i := 0; i < 25; i++ {
+		f, err = os.OpenFile(t.Pipe, os.O_WRONLY|syscall.O_NONBLOCK, 0)
+		if !errors.Is(err, syscall.ENXIO) {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 	if err != nil {
 		return err
 	}
