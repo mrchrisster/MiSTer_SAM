@@ -74,7 +74,7 @@ func TestControllerSearchAndLaunch(t *testing.T) {
 
 func TestControllerRender(t *testing.T) {
 	var sent []control.Request
-	c := &ctrl{call: fakeDaemon(&sent)}
+	c := &ctrl{call: fakeDaemon(&sent), debug: true}
 	c.refresh()
 	var b strings.Builder
 	c.render(&b, 12, 60, []string{"08:00:01 playing Zelda", "08:00:00 SAM started"})
@@ -94,4 +94,38 @@ func TestControllerRender(t *testing.T) {
 		t.Fatal(b.String())
 	}
 
+}
+
+// Outside debug the controller shows the game, the system, the time left,
+// what played before and the last start or stop; no raw log.
+func TestControllerSimpleView(t *testing.T) {
+	var sent []control.Request
+	c := &ctrl{call: fakeDaemon(&sent)}
+	c.refresh()
+	log := []string{
+		"10:00:01 SAM started",
+		"10:00:02 nes: 812 games in the shuffle list",
+		"10:00:03 playing Nintendo NES: Metroid",
+		"10:00:40 launch core: /media/fat/_Console/NES.rbf",
+		"10:00:41 playing Nintendo NES: Zelda",
+	}
+	var b strings.Builder
+	c.render(&b, 24, 80, log)
+	out := b.String()
+	for _, want := range []string{"Now playing   Zelda", "Next game in  0:41", "10:00:03  Nintendo NES", "Metroid", "SAM started"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in\n%s", want, out)
+		}
+	}
+	for _, not := range []string{"shuffle list", "launch core"} {
+		if strings.Contains(out, not) {
+			t.Errorf("debug line %q shown", not)
+		}
+	}
+	c.key("d")
+	b.Reset()
+	c.render(&b, 24, 80, log)
+	if !strings.Contains(b.String(), "launch core") {
+		t.Error("d did not show the log")
+	}
 }

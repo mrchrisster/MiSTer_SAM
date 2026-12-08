@@ -13,6 +13,7 @@ import (
 
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/control"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/daemon"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/ini"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/search"
 )
 
@@ -35,6 +36,7 @@ type ctrl struct {
 	results   []search.Result
 	sel       int
 	quit      bool
+	debug     bool // the full samd log (samdebug=yes, or the d key)
 }
 
 func (c *ctrl) refresh() {
@@ -125,9 +127,44 @@ func (c *ctrl) key(k string) {
 		c.do("pause")
 	case "/":
 		c.searching, c.query, c.results, c.sel = true, "", nil, 0
+	case "d":
+		c.debug = !c.debug
 	case "q", "\x03":
 		c.quit = true
 	}
+}
+
+// played is one "playing" line of the log.
+type played struct{ at, system, game string }
+
+// summary picks from the log what a viewer wants: the games played (the
+// last one is the current game) and the last start, stop or failure.
+func summary(log []string) (games []played, event string) {
+	for _, l := range log {
+		at, msg, ok := strings.Cut(l, " ")
+		if !ok || len(at) != 8 || at[2] != ':' {
+			continue
+		}
+		switch {
+		case strings.HasPrefix(msg, "playing video "):
+			games = append(games, played{at, "Video", strings.TrimPrefix(msg, "playing video ")})
+		case strings.HasPrefix(msg, "playing "):
+			sys, game, _ := strings.Cut(strings.TrimPrefix(msg, "playing "), ": ")
+			games = append(games, played{at, sys, game})
+		case strings.HasPrefix(msg, "SAM started"), strings.HasPrefix(msg, "SAM stopped"),
+			strings.HasPrefix(msg, "no activity for"), strings.Contains(msg, "taken over"),
+			strings.Contains(msg, "did not load"), strings.Contains(msg, "launches failed"):
+			event = at + "  " + msg
+		}
+	}
+	return games, event
+}
+
+func clock(sec int) string {
+	if sec < 0 {
+		sec = 0
+	}
+	return fmt.Sprintf("%d:%02d", sec/60, sec%60)
 }
 
 func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
@@ -140,6 +177,17 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 		b.WriteString(s + "\r\n")
 	}
 	switch {
+	case !c.debug:
+		state := "stopped (attract mode starts when the MiSTer is idle)"
+		switch {
+		case !c.running:
+			state = "samd is not running"
+		case c.status.Active && c.status.Paused:
+			state = "paused"
+		case c.status.Active:
+			state = "running"
+		}
+		line(" Super Attract Mode   " + state)
 	case !c.running:
 		line(" SAM  samd is not running")
 	case c.status.Active && c.status.Paused:
@@ -169,6 +217,46 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 			line("   no game matches")
 			used++
 		}
+	} else if !c.debug {
+		games, event := summary(logLines)
+		line("")
+		used++
+		if c.running && c.status.Active && c.status.Game != "" {
+			sys := c.status.System
+			if sys == "" {
+				sys = strings.ToUpper(c.status.Core)
+			}
+			line("   Now playing   " + c.status.Game)
+			line("   System        " + sys)
+			if c.status.Paused {
+				line("   Paused        " + clock(c.status.Remaining) + " left (space resumes)")
+			} else {
+				line("   Next game in  " + clock(c.status.Remaining))
+			}
+			used += 3
+			if len(games) > 0 {
+				games = games[:len(games)-1] // the current game
+			}
+		} else if c.running && c.status.Active {
+			line("   Starting: picking and loading a game...")
+			used++
+		}
+		if len(games) > 0 {
+			line("")
+			line("   Earlier")
+			used += 2
+			room := rows - used - 6
+			for i := len(games) - 1; i >= 0 && room > 0; i, room = i-1, room-1 {
+				g := games[i]
+				line(fmt.Sprintf("     %s  %-22s %s", g.at, g.system, g.game))
+				used++
+			}
+		}
+		if event != "" {
+			line("")
+			line("   " + event)
+			used += 2
+		}
 	} else {
 		n := rows - used - 3
 		if n < 0 {
@@ -189,7 +277,7 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 	if c.searching {
 		line(" type to search  up/down choose  Enter play now  Esc back")
 	} else {
-		help := " n next  p play this  space pause  i ignore  / search  x stop  s start  q quit"
+		help := " n next  p play this  space pause  i ignore  / search  x stop  s start  d log  q quit"
 		if c.note != "" {
 			help += "   [" + c.note + "]"
 		}
@@ -267,12 +355,16 @@ func cmdController() error {
 	c := &ctrl{call: func(r control.Request) (control.Reply, error) {
 		return control.Call(daemon.Socket, r, 2*time.Second)
 	}}
+	// samdebug=yes in MiSTer_SAM.ini opens the full log; d switches.
+	if v, err := ini.Load(iniPath); err == nil && v.Bool("samdebug", false) {
+		c.debug = true
+	}
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
 	for !c.quit {
 		c.refresh()
 		rows, cols := termSize()
-		c.render(os.Stdout, rows, cols, tailLines(logFile, rows))
+		c.render(os.Stdout, rows, cols, tailLines(logFile, 400))
 		select {
 		case k, ok := <-keys:
 			if !ok {

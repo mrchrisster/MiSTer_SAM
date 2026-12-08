@@ -598,6 +598,7 @@ type StatusData struct {
 	Active    bool   `json:"active"`
 	Core      string `json:"core,omitempty"`
 	Game      string `json:"game,omitempty"`
+	System    string `json:"system,omitempty"` // the core's pretty name
 	Path      string `json:"path,omitempty"`
 	Started   int64  `json:"started,omitempty"`
 	Remaining int    `json:"remaining,omitempty"`
@@ -616,7 +617,7 @@ func (d *Daemon) status() StatusData {
 	st := s.Status()
 	out.Active = true
 	if st.Active {
-		out.Core, out.Game, out.Path = st.Game.Core, st.Game.Name, st.Game.Path
+		out.Core, out.Game, out.Path, out.System = st.Game.Core, st.Game.Name, st.Game.Path, st.Game.Pretty
 		out.Started = st.StartedAt.Unix()
 		out.Remaining = int(time.Until(st.StartedAt.Add(st.Timer)).Seconds())
 		if st.Paused {
