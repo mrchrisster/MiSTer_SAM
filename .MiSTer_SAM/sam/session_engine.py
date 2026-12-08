@@ -99,6 +99,7 @@ class SessionEngine:
         self.owner_commands = None
         self.next_tick = 0
         self.next_prepare = 0
+        self.take_missed = True  # the first take is preceded by preparation
         self.terminal_settings = None
         self.public_action = None
         self.stop_receipts = []
@@ -285,11 +286,16 @@ class SessionEngine:
                 and reply.code <= 1) or (operation == 'timer_tick' and reply.code == 1):
             self.next_operation = ('boundary', '')
         elif operation == 'boundary':
-            self.next_operation = ('prepare', '')
+            # Launch the already prepared game first. Spawning the refill job
+            # here put a fork/registration handshake on every switch; timer
+            # ticks schedule preparation each second, and only a take miss
+            # turns the next take into a preparation step.
+            self.next_operation = ('take', '')
         elif operation == 'prepare':
             self.next_prepare = self.clock() + 1
             self.next_operation = ('take', '')
         elif operation == 'take':
+            self.take_missed = reply.code != 0
             self.next_operation = ('launch', '') if reply.code == 0 else ('take', '')
             if reply.code:
                 self.next_tick = self.clock() + .1
@@ -377,7 +383,7 @@ class SessionEngine:
                         self.send(operation, argument, receipt)
                     elif self.clock() >= self.next_tick:
                         operation, argument = self.next_operation
-                        if operation == 'take' and self.clock() >= self.next_prepare:
+                        if operation == 'take' and self.take_missed and self.clock() >= self.next_prepare:
                             operation = 'prepare'
                         self.send(operation, argument)
         except (OSError, ValueError, RuntimeError, ImportError) as error:

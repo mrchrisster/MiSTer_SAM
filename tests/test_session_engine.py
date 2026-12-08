@@ -72,7 +72,7 @@ class Protocol(unittest.TestCase):
         self.assertEqual(engine.next_operation, ('boundary', ''))
         engine.outstanding = ('2', 'boundary', None)
         engine.complete(Reply('2', 0, 'normal', 'preparing', 0, False, 0, 'previous'))
-        self.assertEqual(engine.next_operation, ('prepare', ''))
+        self.assertEqual(engine.next_operation, ('take', ''))
 
     def test_rejected_control_preserves_current_countdown(self):
         with patch('sam.session_engine.process_start', return_value='123'):

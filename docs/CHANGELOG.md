@@ -14,6 +14,13 @@ took about 8 s until the new core loaded, 2.6 s of it generating the MGL.
   `next` waited 13.6 s behind a rescan.
 - Command clients start Python with `-S` and no longer import `subprocess`,
   `pathlib`, `dataclasses` or `typing` for next/skip/stop.
+- `next`, `skip`, `previous`, `mute` and `stop` from SSH or the Scripts menu
+  use a Bash client (`lib/fastcmd.sh`) for the owner's RAM mailbox instead of
+  starting Python (about 1 s per command on the DE10-Nano). Anything other than
+  a verified live owner with its mailbox falls back to the Python gateway;
+  `SAM_PYTHON_COMMANDS=1` forces it.
+- A `next` launches the already prepared game first and refills the queue
+  afterwards, instead of spawning the preparation job before every launch.
 - `SAM_ENGINE_TRACE` and `SAM_ADAPTER_XTRACE` record engine/adapter timings
   for profiling; `tools/perf/` holds the on-device profiling scripts.
 

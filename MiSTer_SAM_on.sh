@@ -76,6 +76,16 @@ case "${1,,}" in
         exec python3 "$sam_root/../MiSTer_SAM_install.py" --download --branch "$sam_release_branch" "$@" ;;
     control|status|pause|resume|play|next|skip|previous|mute|m82_play|start|restart|stop|kill|stop_owner|exit_to_game|exit_to_menu|exit_to_menu_fast|menu_audio_restore|unmute|ignore)
         if [[ "$sam_gateway_backend" != 1 ]]; then
+            if [[ $# == 1 && -z "${SAM_PYTHON_COMMANDS:-}" && -r "$sam_root/lib/fastcmd.sh" ]]; then
+                # Fast Bash mailbox client; status 2 means use the Python gateway.
+                if source "$sam_root/lib/fastcmd.sh"; then
+                    sam_fast_command "$1"
+                    case $? in
+                        0) exit 0 ;;
+                        1) echo 'SAM: command refused; session is inactive, changed, or command failed.' >&2; exit 1 ;;
+                    esac
+                fi
+            fi
             exec python3 -S "$sam_root/samctl.py" "$@"
         fi ;;
 esac
