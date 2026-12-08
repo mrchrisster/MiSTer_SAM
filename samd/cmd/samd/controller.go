@@ -330,6 +330,7 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 		line(" SAM  waiting (attract mode starts when the MiSTer is idle)")
 	}
 	rule()
+	var bottom []string
 	if c.searching {
 		line(" search: " + c.query + "_")
 		used++
@@ -374,17 +375,15 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 			used++
 		}
 		if len(games) > 0 {
-			line("")
-			line("   " + col("1;95", "Earlier"))
-			used += 2
-			room := rows - used - 6
-			if room > 3 {
-				room = 3 // the last three titles, no more
+			// Earlier sits at the bottom, just above the keys.
+			from := len(games) - 3 // the last three titles, no more
+			if from < 0 {
+				from = 0
 			}
-			for i := len(games) - 1; i >= 0 && room > 0; i, room = i-1, room-1 {
+			bottom = append(bottom, "", "   "+col("1;95", "Earlier"))
+			for i := len(games) - 1; i >= from; i-- {
 				g := games[i]
-				line("     " + col("2", g.at) + "  " + g.system + " - " + g.game)
-				used++
+				bottom = append(bottom, "     "+col("2", g.at)+"  "+g.system+" - "+g.game)
 			}
 		}
 		if len(inputs) > 0 {
@@ -427,8 +426,19 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 		}
 		used += len(logLines)
 	}
-	for ; used < rows-2; used++ {
+	if used+len(bottom) > rows-2 { // a short screen: as much as fits
+		n := rows - 2 - used
+		if n < 0 {
+			n = 0
+		}
+		bottom = bottom[:n]
+	}
+	for ; used < rows-2-len(bottom); used++ {
 		b.WriteString("\r\n")
+	}
+	for _, l := range bottom {
+		line(l)
+		used++
 	}
 	rule()
 	keys := func(pairs ...string) string {
