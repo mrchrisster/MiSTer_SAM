@@ -59,8 +59,9 @@ function sam_menu_start() {
 }
 
 function menu_preset_standard() {
-  # Reset everything to defaults for this preset
+  # Normal mode with the user's own settings from before any preset
   reset_ini
+  preset_restore
   samini_mod mode normal
 
   # Finally, start SAM
@@ -1797,28 +1798,41 @@ function menu_changes_saved() {
          --msgbox "Changes saved!" 0 0
 }
 
+# Presets only change what their mode needs. The first preset after the
+# user's own setup keeps a copy of the keys presets touch; "Default" puts
+# them back, so GOAT or Kids and then Default returns the user's corelist,
+# mute, BGM, video and filter choices.
+PRESET_KEYS=(corelist mute bgm samvideo samvideo_tvc rating coreweight arcadeorient disable_blacklist dupe_mode kids_safe)
+preset_saved="/media/fat/Scripts/.MiSTer_SAM/preset_saved.ini"
+
 function reset_ini() { # args ${nextcore}
-	# Build a comma-separated list of every core
-	corelistall=$(printf "%s\n" "${!CORE_PRETTY[@]}" | sort | paste -sd "," -)
-	
-	#Reset gamelists
+	local k
 	[[ -d /tmp/.SAM_List ]] && rm -rf /tmp/.SAM_List
 	mkdir -p "${gamelistpathtmp}"
 	mkdir -p /tmp/.SAM_tmp
-	
-	# Mute cores, use every core, horizontal arcade by default
-	samini_mod mute Yes
-	samini_mod corelist "$corelistall"
-	samini_mod arcadeorient horizontal
-	samini_mod bgm No
-	samini_mod samvideo No
-	samini_mod samvideo_tvc No
-	samini_mod rating No
-	samini_mod coreweight no
+	# Keep the user's own choices once, before the first preset changes them.
+	if [[ ! -f "${preset_saved}" ]]; then
+		ini_load
+		for k in "${PRESET_KEYS[@]}"; do
+			[[ -n "${INI[$k]+x}" ]] && printf '%s="%s"\n' "$k" "${INI[$k]}"
+		done > "${preset_saved}"
+	fi
+	# Leave every mode: each preset then turns on its own.
 	samini_mod m82 no
 	samini_mod sam_goat_list No
+	samini_mod samvideo No
+	samini_mod samvideo_tvc No
 	samini_mod mode normal
-	samini_mod disable_blacklist No
-	samini_mod dupe_mode normal
-	
+}
+
+# preset_restore puts back what reset_ini kept (the Default preset).
+function preset_restore() {
+	local line k v
+	[[ -f "${preset_saved}" ]] || return 0
+	while IFS= read -r line; do
+		[[ "$line" =~ ^([A-Za-z0-9_]+)=\"(.*)\"$ ]] || continue
+		k=${BASH_REMATCH[1]} v=${BASH_REMATCH[2]}
+		samini_mod "$k" "$v"
+	done < "${preset_saved}"
+	rm -f "${preset_saved}"
 }
