@@ -1252,6 +1252,8 @@ function get_h264player() {
 		return 1
 	fi
 	rm -f "${zip}"
+	rm -f "${h264_player%/*}/sam_build.txt"
+	samd_h264_player
 	sync
 	[ -x "${h264_player}" ] && echo "Installed: ${h264_player}"
 }
@@ -1268,20 +1270,26 @@ function samindex() {
 
 # samd_monitor opens the SAM controller: what SAM plays, its log, keys to
 # skip, play, ignore, search and stop. q leaves; SAM keeps running.
-# samd_h264_ini gives the H264 core a full-size framebuffer. Its player
-# draws into it and refuses to run when it is smaller than 720x480x4:
-# fb_terminal=2 (a CRT-sized console) shrinks it to 640x240. Only an [H264]
-# section is added, once, with a backup of MiSTer.ini; every other core
-# keeps the user's settings.
-function samd_h264_ini() {
-	local ini="/media/fat/MiSTer.ini"
-	[ -f "${ini}" ] || return 0
-	grep -qi '^\[H264\]' "${ini}" && return 0
-	grep -qiE '^[[:space:]]*fb_terminal[[:space:]]*=[[:space:]]*2' "${ini}" || return 0
-	[ -f "${ini}.before_sam_video" ] || cp "${ini}" "${ini}.before_sam_video"
-	printf '\n[H264]\n; Added by SAM: the H264 video player needs a full-size framebuffer.\nfb_terminal=1\n' >> "${ini}"
+# samd_h264_player puts SAM's build of the player over the release's
+# (github.com/mrchrisster/MiSTer_h264_decoder, branch sam/small-framebuffer):
+# it plays on a small framebuffer, so fb_terminal=2 (a CRT-sized console)
+# needs no MiSTer.ini change. sam_build.txt beside it says which build is
+# in place; a newer SAM replaces it once.
+declare -g h264_sam_build="56df5f9"
+function samd_h264_player() {
+	local dir="${h264_player%/*}"
+	[ -x "${h264_player}" ] || return 0
+	[ "$(cat "${dir}/sam_build.txt" 2>/dev/null)" == "${h264_sam_build}" ] && return 0
+	echo "Installing SAM's H264 player build ${h264_sam_build}..."
+	if ! curl_download "/tmp/h264player.sam" "${raw_base}/.MiSTer_SAM/h264player"; then
+		echo "Download failed: ${raw_base}/.MiSTer_SAM/h264player" >&2
+		rm -f /tmp/h264player.sam
+		return 1
+	fi
+	chmod +x /tmp/h264player.sam
+	mv -f /tmp/h264player.sam "${h264_player}"
+	echo "${h264_sam_build}" > "${dir}/sam_build.txt"
 	sync
-	echo "MiSTer.ini: added an [H264] section (fb_terminal=1) for SAM video."
 }
 
 # samd_mode_lists fetches the lists a game mode needs (GOAT, M82) if a
@@ -1305,7 +1313,7 @@ function samd_mode_lists() {
 # SAM video needs no setup.
 function samd_video_setup() {
 	local ini="/media/fat/Scripts/MiSTer_SAM.ini" mode sv
-	[ -x "${h264_player}" ] && [ -f "${mrsampath}/SAM_Gamelists/nes_tvc.txt" ] && { samd_h264_ini; return 0; }
+	[ -x "${h264_player}" ] && [ -f "${mrsampath}/SAM_Gamelists/nes_tvc.txt" ] && { samd_h264_player; return 0; }
 	mode=$(sed -n 's/^mode="\{0,1\}\([^"]*\).*/\1/p' "${ini}" 2>/dev/null | head -1)
 	sv=$(sed -n 's/^samvideo="\{0,1\}\([^"]*\).*/\1/p' "${ini}" 2>/dev/null | head -1)
 	case "${mode,,}" in
@@ -1314,7 +1322,6 @@ function samd_video_setup() {
 		*) return 0 ;;
 	esac
 	echo "Setting up SAM video (H264 core)..."
-	samd_h264_ini
 	[ -x "${h264_player}" ] || get_h264player
 	[ -f "${mrsampath}/SAM_Gamelists/nes_tvc.txt" ] || get_tvc_lists
 }

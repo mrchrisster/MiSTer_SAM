@@ -1,0 +1,6 @@
+h264player (SAM build) -- GPL-3.0-or-later
+Built from https://github.com/mrchrisster/MiSTer_h264_decoder branch sam/small-framebuffer,
+commit 56df5f9 (fork of https://github.com/owenb321/MiSTer_h264_decoder v1.1.0, by owenb321).
+Change: the player plays on a small framebuffer (fb_terminal=2); see docs/sam_fork.md there.
+Linked statically against FFmpeg 8.0.3 and OpenSSL 3.5.9 (configured as in clients/common/docker/deps.sh).
+sha256 6e7065642d6dc75beba2afde04c14c037dcc1decebc0a43a22e33f0a3bb4499c

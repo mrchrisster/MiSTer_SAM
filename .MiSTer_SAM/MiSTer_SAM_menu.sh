@@ -886,7 +886,7 @@ function enable_samvideo() {
   if use_samd && [ ! -f "${gamelistpath}/nes_tvc.txt" ]; then
     get_tvc_lists >/dev/null 2>&1
   fi
-  use_samd && samd_h264_ini >/dev/null
+  use_samd && samd_h264_player >/dev/null
   samini_mod samvideo Yes
   # Under samd the mode decides: video, or commercials if already chosen.
   if use_samd && [[ "$(ini_get mode)" != commercials ]]; then
