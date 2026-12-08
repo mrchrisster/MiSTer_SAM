@@ -1374,6 +1374,10 @@ function loop_core() { # loop_core (optional_core_name)
 	# Reset game log for this session
 	echo "" >/tmp/SAM_Games.log
 	samdebug "Initial corelist: ${corelist[*]}"
+	# Every failed core is dropped from the list, so this many failures in a
+	# row means each enabled core was tried and none had a playable game.
+	local failed_in_a_row=0 max_failures=${#corelist[@]}
+	(( max_failures > 0 )) || max_failures=1
 
 	# This is the main script loop that runs forever.
 	while :; do
@@ -1385,6 +1389,7 @@ function loop_core() { # loop_core (optional_core_name)
 		# Check the exit code of the next_core function.
 		if [ $? -eq 0 ]; then
 			# SUCCESS (Exit code 0): A game was launched successfully.
+			failed_in_a_row=0
 			
 			if (( ! first_core_launched )); then
 				samdebug "First core launched. Starting delayed background gamelist creation..."
@@ -1401,6 +1406,9 @@ function loop_core() { # loop_core (optional_core_name)
 			echo "ERROR: Failed ${romloadfails} times. No valid game found for core: ${nextcore}"
 			echo "ERROR: Core ${nextcore} is blacklisted!"
 			delete_from_corelist "${nextcore}"
+			if (( ++failed_in_a_row >= max_failures )); then
+				sam_stop_no_games
+			fi
 			echo "List of cores is now: ${corelist[*]}"
 			echo "Trying the next available core..."
 			continue
@@ -2845,8 +2853,31 @@ function load_core() { # load_core core [/path/to/rom] [name_of_rom]
 
 # ========= SAM START AND STOP =========
 
+# What decides whether SAM has games to play: the settings and the game lists.
+function sam_games_signature() {
+	stat -c '%Y' "${samini_file}" "${gamelistpath}" 2>/dev/null | tr '\n' ' '
+}
+
+# No enabled core has a playable game. Stop instead of retrying forever, and
+# remember why so the idle autostart doesn't start SAM again until the
+# settings or game lists change.
+function sam_stop_no_games() {
+	echo "ERROR: None of the enabled cores has a playable game."
+	echo "Check your core list and filters. SAM will stop now."
+	sam_games_signature > /tmp/.SAM_tmp/no_games
+	playcurrentgame=no
+	play_or_exit
+	exit 1
+}
+
 function sam_start() {
 	local core="$1"
+	if [ "${SAM_AUTOSTART:-0}" == "1" ] && [ -f /tmp/.SAM_tmp/no_games ] &&
+		[ "$(< /tmp/.SAM_tmp/no_games)" == "$(sam_games_signature)" ]; then
+		echo "SAM found no playable games last time and nothing has changed since. Not starting."
+		return 1
+	fi
+	rm -f /tmp/.SAM_tmp/no_games
 	env_check
 	# Terminate any other running SAM processes
 	there_can_be_only_one
