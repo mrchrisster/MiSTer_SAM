@@ -1266,40 +1266,61 @@ function ini_get() { # ini_get key
   sed -n "s/^$1=\"\{0,1\}\([^\"]*\)\"\{0,1\}.*/\1/p" "${samini_file}" | head -1
 }
 
-# setting_note says when a mode or another setting overrides this one, so
-# the page never shows a value that isn't what SAM will do.
-function setting_note() { # setting_note key
-  local m82v goat bgmv samdv
-  m82v=$(ini_get m82); goat=$(ini_get sam_goat_list); bgmv=$(ini_get bgm); samdv=$(ini_get samd)
+# ini_load reads the whole ini once into INI[key] in bash itself: the All
+# settings page used to start ~450 processes (sed, head, subshells) for
+# each draw, several seconds on the MiSTer's ARM.
+declare -gA INI=()
+function ini_load() {
+  local line k v
+  INI=()
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    [[ "$line" =~ ^([A-Za-z0-9_]+)=(.*)$ ]] || continue
+    k=${BASH_REMATCH[1]}
+    [[ -n "${INI[$k]+x}" ]] && continue    # the first line wins, like ini_get
+    v=${BASH_REMATCH[2]}
+    v=${v#\"}; v=${v%%\"*}
+    INI[$k]=$v
+  done < "${samini_file}"
+}
+
+# setting_note sets NOTE when a mode or another setting overrides this
+# one, so the page never shows a value that isn't what SAM will do.
+function setting_note() { # setting_note key (after ini_load)
+  local m82v=${INI[m82],,} goat=${INI[sam_goat_list],,} bgmv=${INI[bgm],,} samdv=${INI[samd],,}
+  NOTE=""
   case "$1" in
-    gametimer) [[ "${m82v,,}" == yes ]] && echo " (M82 uses its own timers)" ;;
-    mute) [[ "${bgmv,,}" == yes ]] && echo " (BGM on: games always muted)"
-          [[ "${m82v,,}" == yes ]] && echo " (M82 uses m82_muted)" ;;
-    rating|arcadeorient|coreweight) [[ "${m82v,,}" == yes ]] && echo " (not used in M82)" ;;
-    samvideo*|keep_local_copy) [[ "${m82v,,}" == yes ]] && echo " (not used in M82)" ;;
-    static_*) [[ "${samdv,,}" == no ]] && echo " (samd only)"
-              [[ "${m82v,,}" == yes ]] && echo " (off in M82)" ;;
-    sam_goat_list) [[ "${goat,,}" == yes && "${m82v,,}" == yes ]] && echo " (M82 wins)" ;;
+    gametimer) [[ "$m82v" == yes ]] && NOTE=" (M82 uses its own timers)" ;;
+    mute) [[ "$bgmv" == yes ]] && NOTE=" (BGM on: games always muted)"
+          [[ -z "$NOTE" && "$m82v" == yes ]] && NOTE=" (M82 uses m82_muted)" ;;
+    rating|arcadeorient|coreweight) [[ "$m82v" == yes ]] && NOTE=" (not used in M82)" ;;
+    samvideo*|keep_local_copy) [[ "$m82v" == yes ]] && NOTE=" (not used in M82)" ;;
+    static_*) [[ "$samdv" == no ]] && NOTE=" (samd only)"
+              [[ -z "$NOTE" && "$m82v" == yes ]] && NOTE=" (off in M82)" ;;
+    sam_goat_list) [[ "$goat" == yes && "$m82v" == yes ]] && NOTE=" (M82 wins)" ;;
   esac
 }
 
 function menu_allsettings() {
-  local e k kind ch label val items rc choice
+  local e k kind ch label val items rc choice line last=""
   while true; do
+    ini_load
     items=()
     for e in "${SAM_SETTINGS[@]}"; do
       IFS='|' read -r k kind ch label <<< "$e"
-      val=$(ini_get "$k")
+      val=${INI[$k]}
       [[ "$k" == arcadeorient && -z "$val" ]] && val=all
-      items+=("$k" "$(printf '%-40s %s%s' "$label" "${val:-(default)}" "$(setting_note "$k" | head -1)")")
+      setting_note "$k"
+      printf -v line '%-40s %s%s' "$label" "${val:-(default)}" "$NOTE"
+      items+=("$k" "$line")
     done
     dialog --clear --ascii-lines --no-tags --backtitle "Super Attract Mode" --title "[ All settings ]" \
-           --ok-label "Change" --cancel-label "Back" \
-           --menu "Every SAM setting. Changes apply the next time SAM starts." 0 0 0 "${items[@]}" \
+           --ok-label "Change" --cancel-label "Back" ${last:+--default-item "$last"} \
+           --menu "Every SAM setting. A running SAM picks up changes after the current game." 0 0 0 "${items[@]}" \
       2> "${sam_menu_file}"
     rc=$? choice=$(<"${sam_menu_file}")
     clear
     (( rc != 0 )) && return
+    last=$choice
     edit_setting "$choice"
   done
 }
