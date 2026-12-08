@@ -64,7 +64,7 @@ function init_vars() {
 	declare -g core_count_file="/tmp/.SAM_tmp/sv_corecount"	
 	declare -gi disablecoredel="0"	
 	declare -gi gametimer=120
-	declare -gl corelist="amiga,amigacd32,ao486,arcade,atari2600,atari5200,atari7800,atarilynx,c64,cdi,coco2,colecovision,intellivision,fds,gb,gbc,gba,genesis,gg,jaguar,megacd,n64,neogeo,neogeocd,nes,s32x,saturn,sgb,sms,snes,stv,tgfx16,tgfx16cd,vectrex,wonderswan,wonderswancolor,psx,x68k,mgls"
+	declare -gl corelist="amiga,3do,amigacd32,ao486,arcade,atari2600,atari5200,atari7800,atarilynx,c64,cdi,coco2,colecovision,intellivision,fds,gb,gbc,gba,genesis,gg,jaguar,megacd,n64,neogeo,neogeocd,nes,s32x,saturn,sgb,sms,snes,stv,tgfx16,tgfx16cd,vectrex,wonderswan,wonderswancolor,psx,x68k,mgls"
 	declare -gl corelistall="${corelist}"
 	declare -gl skipmessage="Yes"
 	declare -gl disablebootrom="no"
@@ -255,6 +255,7 @@ function init_data() {
 	# Core to long name mappings
 	declare -gA CORE_PRETTY=(
 		["amiga"]="Commodore Amiga"
+		["3do"]="Panasonic 3DO"
 		["arcade"]="MiSTer Arcade"
 		["amigacd32"]="Commodore Amiga CD32"
 		["ao486"]="PC 486 DX-100"
@@ -1267,12 +1268,44 @@ function samindex() {
 
 # samd_monitor opens the SAM controller: what SAM plays, its log, keys to
 # skip, play, ignore, search and stop. q leaves; SAM keeps running.
+# samd_h264_ini gives the H264 core a full-size framebuffer. Its player
+# draws into it and refuses to run when it is smaller than 720x480x4:
+# fb_terminal=2 (a CRT-sized console) shrinks it to 640x240. Only an [H264]
+# section is added, once, with a backup of MiSTer.ini; every other core
+# keeps the user's settings.
+function samd_h264_ini() {
+	local ini="/media/fat/MiSTer.ini"
+	[ -f "${ini}" ] || return 0
+	grep -qi '^\[H264\]' "${ini}" && return 0
+	grep -qiE '^[[:space:]]*fb_terminal[[:space:]]*=[[:space:]]*2' "${ini}" || return 0
+	[ -f "${ini}.before_sam_video" ] || cp "${ini}" "${ini}.before_sam_video"
+	printf '\n[H264]\n; Added by SAM: the H264 video player needs a full-size framebuffer.\nfb_terminal=1\n' >> "${ini}"
+	sync
+	echo "MiSTer.ini: added an [H264] section (fb_terminal=1) for SAM video."
+}
+
+# samd_mode_lists fetches the lists a game mode needs (GOAT, M82) if a
+# fresh install or a reset left them out.
+function samd_mode_lists() {
+	local ini="/media/fat/Scripts/MiSTer_SAM.ini" mode f
+	mode=$(sed -n 's/^mode="\{0,1\}\([^"]*\).*/\1/p' "${ini}" 2>/dev/null | head -1)
+	case "${mode,,}" in
+		goat) f=sam_goat_list.txt ;;
+		m82)  f=m82_list.txt ;;
+		*) return 0 ;;
+	esac
+	[ -s "${gamelistpath}/${f}" ] && return 0
+	echo "Downloading the ${mode} list..."
+	mkdir -p "${gamelistpath}"
+	get_samstuff ".MiSTer_SAM/SAM_Gamelists/${f}" "${gamelistpath}"
+}
+
 # samd_video_setup fetches the H264 core and player when a video mode is
 # on and they are missing (an ini edited by hand, a fresh SD card), so
 # SAM video needs no setup.
 function samd_video_setup() {
 	local ini="/media/fat/Scripts/MiSTer_SAM.ini" mode sv
-	[ -x "${h264_player}" ] && [ -f "${mrsampath}/SAM_Gamelists/nes_tvc.txt" ] && return 0
+	[ -x "${h264_player}" ] && [ -f "${mrsampath}/SAM_Gamelists/nes_tvc.txt" ] && { samd_h264_ini; return 0; }
 	mode=$(sed -n 's/^mode="\{0,1\}\([^"]*\).*/\1/p' "${ini}" 2>/dev/null | head -1)
 	sv=$(sed -n 's/^samvideo="\{0,1\}\([^"]*\).*/\1/p' "${ini}" 2>/dev/null | head -1)
 	case "${mode,,}" in
@@ -1281,6 +1314,7 @@ function samd_video_setup() {
 		*) return 0 ;;
 	esac
 	echo "Setting up SAM video (H264 core)..."
+	samd_h264_ini
 	[ -x "${h264_player}" ] || get_h264player
 	[ -f "${mrsampath}/SAM_Gamelists/nes_tvc.txt" ] || get_tvc_lists
 }
@@ -1380,22 +1414,17 @@ function sam_premenu() {
     echo " -Start only on the menu: ${menuonly^}"
     echo " -Show each game for ${gametimer} sec."
     echo ""
-    echo " Press UP to open menu"
-    echo " Press DOWN to start SAM"
-    echo ""
-    echo " Or wait for"
-    echo " auto-start"
-    echo ""
 
     # default action to Start; if SAM is already playing, open the menu
     # instead of restarting it.
     premenu="Start"
     if use_samd && "${samd_bin}" status 2>/dev/null | grep -q '"active":true'; then
-        echo " SAM is playing now. Opening the menu;"
-        echo " press DOWN to restart SAM instead."
-        echo ""
+        echo " SAM is playing now."
         premenu="Menu"
     fi
+    echo " Press UP to open the menu"
+    echo " Press DOWN to (re)start SAM"
+    echo ""
 
     for i in {10..1}; do
         if [ "${premenu}" = Menu ]; then
@@ -1468,8 +1497,8 @@ function sam_menu() {
     
     # Everything dispatches cleanly through parse_cmd
     parse_cmd "${choice,,}"
-    # Pick up ini edits made anywhere in that submenu (hand edits, resets).
-    samd_reload
+    # Pick up ini edits made anywhere in a submenu (hand edits, resets).
+    [[ "${choice,,}" == menu_* ]] && samd_reload
 
     # Under samd the menu stays open: start, skip and stop are quick
     # commands, and SAM plays on while you change settings. The bash
@@ -1489,7 +1518,11 @@ function sam_menu_status() {
       local game core
       game=$(sed -n 's/.*"game":"\([^"]*\)".*/\1/p' <<<"${st}")
       core=$(sed -n 's/.*"core":"\([^"]*\)".*/\1/p' <<<"${st}")
-      echo "SAM is playing: ${game:-a game} (${core}). Changes apply from the next game."
+      if [ -z "${core}" ]; then
+        echo "SAM is starting (picking and loading a game)..."
+      else
+        echo "SAM is playing: ${game:-a game} (${core}). Changes apply from the next game."
+      fi
       return
     fi
     echo "SAM is stopped. It starts after ${samtimeout:-60} s idle on the menu."
@@ -3027,9 +3060,19 @@ function sam_start() {
 		samd_video_setup
 		# Like the bash engine, start means restart: a running session ends
 		# first so new settings (a roulette timer, a core) take effect.
+		samd_mode_lists
 		samd_cmd stop &>/dev/null
 		echo "Starting SAM."
-		samd_cmd start ${core}
+		local out
+		if ! out=$(samd_cmd start ${core} 2>&1); then
+			echo "${out}" >&2
+			# From the menu, say why instead of nothing happening.
+			if (( MENU_LOADED == 1 )); then
+				dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ SAM could not start ]" \
+				       --msgbox "${out#samd: }" 0 0
+			fi
+			return 1
+		fi
 		return
 	fi
 	env_check
@@ -4931,6 +4974,10 @@ function sam_update() { # sam_update (next command)
 		get_samstuff .MiSTer_SAM/MiSTer_SAM_mouse.py
 		get_inputmap
 		get_blacklist
+		# The game modes' own lists (GOAT, M82).
+		for f in sam_goat_list.txt m82_list.txt; do
+			check_and_update "${raw_base}/.MiSTer_SAM/SAM_Gamelists/${f}" "/tmp/${f}" "${gamelistpath}/${f}" "${f}"
+		done
 		get_ratedlist
 		get_samstuff MiSTer_SAM_off.sh /media/fat/Scripts
 		

@@ -272,45 +272,52 @@ func TestUnknownCore(t *testing.T) {
 	}
 }
 
-// mainSim is Main: on load_core it restarts and rewrites CORENAME.
+// mainSim is Main: on load_core it restarts as a new process (a fork that
+// lives a moment, then the new Main), unless it is hung.
 type mainSim struct {
-	path string
-	hung bool
-	n    int
+	mu    sync.Mutex
+	pid   int
+	fork  int // a passing fork's pid, shown once
+	hung  bool
+	looks int
 }
 
 func (m *mainSim) Send(cmd string) error {
-	m.n++
-	if m.hung {
-		return nil // the FIFO took it; nobody acts on it
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !m.hung {
+		m.fork = m.pid + 1
+		m.pid += 2
 	}
-	os.WriteFile(m.path, []byte("NES"), 0o644)
-	t := time.Now().Add(time.Duration(m.n) * time.Second)
-	return os.Chtimes(m.path, t, t)
+	return nil // the FIFO took it either way
+}
+
+func (m *mainSim) Main() mister.MainState {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.looks++
+	if m.fork != 0 {
+		// The old Main and the new one overlap for a moment.
+		m.fork = 0
+		return mister.MainState{PID: m.pid, Count: 2}
+	}
+	return mister.MainState{PID: m.pid, Count: 1}
 }
 
 func TestLaunchVerify(t *testing.T) {
 	l, _, _ := newLauncher(t)
-	sim := &mainSim{path: l.Root + "/tmp/CORENAME"}
-	l.Cmd, l.Verify = sim, time.Second
-	os.WriteFile(sim.path, []byte("MENU"), 0o644)
-	old := time.Now().Add(-time.Hour)
-	os.Chtimes(sim.path, old, old)
+	sim := &mainSim{pid: 100}
+	l.Cmd, l.Verify, l.Main = sim, time.Second, sim.Main
 	if _, err := l.Launch(context.Background(), "nes", "/media/fat/games/NES/a.nes"); err != nil {
 		t.Fatalf("Main restarted, yet: %v", err)
 	}
-	// Same core again: CORENAME's text stays NES but its time moves.
+	// Same core again: same arguments, new pid.
 	if _, err := l.Launch(context.Background(), "nes", "/media/fat/games/NES/b.nes"); err != nil {
 		t.Fatalf("same core twice: %v", err)
 	}
 	sim.hung = true
 	if _, err := l.Launch(context.Background(), "nes", "/media/fat/games/NES/c.nes"); !errors.Is(err, ErrNotLoaded) {
 		t.Fatalf("hung Main: %v", err)
-	}
-	// No CORENAME at all (Main never started) is a failure too.
-	os.Remove(sim.path)
-	if _, err := l.Launch(context.Background(), "nes", "/media/fat/games/NES/c.nes"); !errors.Is(err, ErrNotLoaded) {
-		t.Fatalf("no CORENAME: %v", err)
 	}
 	// A cancelled session doesn't wait out the timeout.
 	ctx, cancel := context.WithCancel(context.Background())
@@ -320,34 +327,17 @@ func TestLaunchVerify(t *testing.T) {
 	}
 }
 
-// Christoph saw CORENAME update late. Main's new pid proves the load first;
-// a pid seen only once (the double fork in between) does not.
-func TestLaunchVerifiedByMainPID(t *testing.T) {
+// The fork between the old Main and the new one must not count as the load:
+// the new pid has to be seen twice.
+func TestLaunchVerifySkipsTheFork(t *testing.T) {
 	l, _, _ := newLauncher(t)
-	sim := &mainSim{path: l.Root + "/tmp/CORENAME", hung: true} // CORENAME never moves
-	l.Cmd, l.Verify = sim, time.Second
-	// Before the send: 100. Then a fork flashes by (101), then Main is 102.
-	calls := 0
-	l.MainPID = func() int {
-		calls++
-		switch {
-		case calls == 1:
-			return 100
-		case calls == 2:
-			return 101
-		default:
-			return 102
-		}
-	}
+	sim := &mainSim{pid: 100}
+	l.Cmd, l.Verify, l.Main = sim, time.Second, sim.Main
 	if _, err := l.Launch(context.Background(), "nes", "/media/fat/games/NES/a.nes"); err != nil {
-		t.Fatalf("new Main pid, yet: %v", err)
+		t.Fatal(err)
 	}
-	if calls < 4 {
-		t.Fatalf("accepted after %d looks; the fork pid must not count", calls)
-	}
-	// Main never restarts: same pid throughout.
-	l.MainPID = func() int { return 100 }
-	if _, err := l.Launch(context.Background(), "nes", "/media/fat/games/NES/b.nes"); !errors.Is(err, ErrNotLoaded) {
-		t.Fatalf("same pid: %v", err)
+	// looks: before the send, the fork, the new Main twice.
+	if sim.looks < 4 { // before, the overlap, the new Main twice
+		t.Fatalf("accepted after %d looks", sim.looks)
 	}
 }

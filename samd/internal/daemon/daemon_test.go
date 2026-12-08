@@ -12,18 +12,23 @@ import (
 	"time"
 
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/control"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/mister"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/mounts"
 )
 
 type syncRec struct {
-	mu   sync.Mutex
-	cmds []string
+	mu     sync.Mutex
+	cmds   []string
+	onSend func(string) // tests: act like Main
 }
 
 func (r *syncRec) Send(c string) error {
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	r.cmds = append(r.cmds, c)
+	r.mu.Unlock()
+	if r.onSend != nil {
+		r.onSend(c)
+	}
 	return nil
 }
 
@@ -69,8 +74,8 @@ func newRigWith(t *testing.T, iniText string, setup func(root string), opt func(
 	put(t, root, "/media/fat/Bootrom/x.rom", "x")
 	r := &rig{root: root, cmd: &syncRec{}, m: mounts.NewFake(), sock: root + Socket}
 	o := Options{Root: root, Version: "test", Cmd: r.cmd, Mount: r.m, Keys: keysNone{}, NoWatcher: true,
-		CoreName: func() string { return "MENU" }, MenuWait: 20 * time.Millisecond,
-		Log: func(f string, a ...any) { t.Logf(f, a...) }}
+		MenuWait: 20 * time.Millisecond,
+		Log:      func(f string, a ...any) { t.Logf(f, a...) }}
 	if opt != nil {
 		opt(&o)
 	}
@@ -455,5 +460,102 @@ func TestReloadWhileRunning(t *testing.T) {
 	r.call(t, "stop", "")
 	if len(r.m.Binds) != 0 {
 		t.Fatal("binds left after stop", r.m.Binds)
+	}
+}
+
+// The device run turned mute off in the menu while SAM played; Volume.dat
+// stayed bound through the reload. The new session drops the old mute.
+func TestReloadMuteOff(t *testing.T) {
+	r := newRig(t, baseIni)
+	defer r.shutdown(t)
+	r.call(t, "start", "")
+	r.waitFor(t, "a game", func() bool { return r.status(t).Core != "" })
+	if !r.m.Mounted(r.root + ConfigDir + "/Volume.dat") {
+		t.Fatal("not muted to begin with")
+	}
+	put(t, r.root, IniPath, strings.Replace(baseIni, `mute="Yes"`, `mute="No"`, 1))
+	r.call(t, "reload", "")
+	loads := func() int {
+		n := 0
+		for _, c := range r.cmd.all() {
+			if strings.HasPrefix(c, "load_core ") {
+				n++
+			}
+		}
+		return n
+	}
+	before := loads()
+	r.call(t, "next", "")
+	r.waitFor(t, "the next game", func() bool { return loads() > before && r.status(t).Core != "" })
+	if r.m.Mounted(r.root + ConfigDir + "/Volume.dat") {
+		t.Fatal("still muted after mute was turned off")
+	}
+}
+
+// devMain is Main as the device showed it: on load_core the old Main and
+// the new one overlap for a few looks, then the new one runs alone.
+type devMain struct {
+	mu      sync.Mutex
+	st      mister.MainState
+	overlap int
+}
+
+func (m *devMain) Main() mister.MainState {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	st := m.st
+	if m.overlap > 0 {
+		m.overlap--
+		st.Count = 2
+	}
+	return st
+}
+
+func (m *devMain) load(cmd string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if rbf, ok := strings.CutPrefix(cmd, "load_core "); ok {
+		m.st = mister.MainState{PID: m.st.PID + 3, Count: 1, Args: []string{"/media/fat/MiSTer", rbf}}
+		m.overlap = 3
+	}
+}
+
+// The device run: games kept ending as "taken over" right after they
+// started. With samd checking Main itself, a session plays game after game,
+// is never taken over by its own loads, and loads the menu once at stop.
+func TestAttractWithRealisticMain(t *testing.T) {
+	m := &devMain{st: mister.MainState{PID: 100, Count: 1, Args: []string{"/media/fat/MiSTer"}}}
+	rec := &syncRec{onSend: m.load}
+	r := newRigWith(t, strings.Replace(baseIni, `gametimer="120"`, `gametimer="1"`, 1), nil, func(o *Options) {
+		o.Cmd, o.Main, o.LaunchVerify, o.MenuWait = rec, m.Main, 3*time.Second, 3*time.Second
+	})
+	r.cmd = rec
+	defer r.shutdown(t)
+	r.call(t, "start", "")
+	loads := func() (n int) {
+		for _, c := range rec.all() {
+			if strings.HasPrefix(c, "load_core /tmp") {
+				n++
+			}
+		}
+		return n
+	}
+	for deadline := time.Now().Add(20 * time.Second); loads() < 4; time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("%d games in 20 s", loads())
+		}
+	}
+	if !r.status(t).Active {
+		t.Fatal("SAM stopped on its own")
+	}
+	r.call(t, "stop", "")
+	menu := 0
+	for _, c := range rec.all() {
+		if strings.Contains(c, "menu.rbf") {
+			menu++
+		}
+	}
+	if menu != 1 || !m.Main().Menu() {
+		t.Fatalf("menu loads %d, Main %+v", menu, m.Main())
 	}
 }

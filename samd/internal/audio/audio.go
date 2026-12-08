@@ -366,6 +366,21 @@ func (a *Audio) MuteCore(core string) error {
 	return nil
 }
 
+// Settle undoes whatever mute the mode does not use, so a session started
+// after a settings change (reload) does not keep the old mode's mute. With
+// nothing muted it does nothing.
+func (a *Audio) Settle(mode Mode) error {
+	switch mode {
+	case Off:
+		return a.Restore()
+	case Global:
+		return a.releaseCores("")
+	case Core:
+		return a.RestoreGlobal()
+	}
+	return nil
+}
+
 // releaseCores unmounts every core volume bind SAM owns except keep.
 func (a *Audio) releaseCores(keep string) error {
 	var errs []error

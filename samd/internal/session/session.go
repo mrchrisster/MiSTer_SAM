@@ -9,7 +9,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"sync"
 	"time"
 
@@ -113,23 +112,24 @@ type Config struct {
 	Video       func(ctx context.Context, file string) error
 	BeforeVideo func()
 
-	MenuPath string        // default /media/fat/menu.rbf
-	CoreName func() string // default reads /tmp/CORENAME
-	// Takeover: while a game plays, check CORENAME every CoreCheck
-	// (default 2s); a different core name means someone else loaded a core
-	// or the menu. Only the name counts: Main rewrites CORENAME several
-	// times while one core starts (SetUARTMode), so its time does not.
+	MenuPath string // default /media/fat/menu.rbf
+	// Main finds MiSTer Main in /proc (default the real one). Main
+	// re-executes itself for every core load, so a new pid is a load;
+	// /tmp/CORENAME is not used, it lags by seconds on big games.
+	Main func() mister.MainState
+	// Takeover: while a game plays, look at Main every CoreCheck (default
+	// 2s); a new Main seen twice in a row means someone else loaded a core
+	// or the menu.
 	Takeover  bool
 	CoreCheck time.Duration
 	// Reload, when it reports true between games, ends the session with
 	// EndReload so the daemon can rebuild it from the changed ini.
 	Reload func() bool
-	// MainPID, if set, finds Main's pid and MainArgs its arguments. Main
-	// re-executes itself for every core load, so the takeover check and
-	// the menu wait use them before CORENAME, which can lag by seconds.
-	MainPID      func() int
-	MainArgs     func() []string
-	MenuWait     time.Duration // per menu load attempt; default 2s
+	// EarlyInput: input during the session's first launch counts. Off, it
+	// is dropped (the key that picked Start in the menu); later games
+	// always act on input that came while they loaded.
+	EarlyInput   bool
+	MenuWait     time.Duration // how long Main may take to restart on the menu; default 20s
 	LaunchFailed int           // consecutive launch failures before giving up; default 3
 
 	Now func() time.Time
@@ -161,11 +161,13 @@ func New(cfg Config) *Session {
 	if cfg.MenuPath == "" {
 		cfg.MenuPath = "/media/fat/menu.rbf"
 	}
-	if cfg.CoreName == nil {
-		cfg.CoreName = func() string { return mister.CoreName("") }
+	if cfg.Main == nil {
+		cfg.Main = mister.Proc{}.State
 	}
 	if cfg.MenuWait == 0 {
-		cfg.MenuWait = 2 * time.Second
+		// Main reads the command only once the game it is loading is up:
+		// a big arcade set takes a while.
+		cfg.MenuWait = 20 * time.Second
 	}
 	if cfg.LaunchFailed == 0 {
 		cfg.LaunchFailed = 3
@@ -184,6 +186,9 @@ func New(cfg Config) *Session {
 	}
 	return &Session{cfg: cfg, stop: make(chan struct{})}
 }
+
+// SetEarlyInput sets Config.EarlyInput before Run.
+func (s *Session) SetEarlyInput(on bool) { s.cfg.EarlyInput = on }
 
 // Stop ends the session and goes to the menu. It jumps every queued event
 // and works while a game is still being picked or launched.
@@ -235,6 +240,7 @@ func (s *Session) RunGame(ctx context.Context, events <-chan Event, first, first
 		}
 	}
 	next, nextPath := first, firstPath
+	launchedOnce := false
 	for {
 		var gameCtx context.Context
 		var cancelGame context.CancelFunc
@@ -265,9 +271,19 @@ func (s *Session) RunGame(ctx context.Context, events <-chan Event, first, first
 			return ending, err
 		}
 		next, nextPath = "", ""
-		// Input from before the game appeared is stale (main's
-		// activity_reset); a command sent meanwhile still counts.
-		ev, ok := dropInput(events)
+		// Input while the game loaded counts: a big arcade set takes a
+		// while, and a user who wants out then must not be ignored (main
+		// dropped it; the MCP kept it). Only on the session's first game
+		// started from the menu is it dropped: that is the key that chose
+		// Start (main's activity_reset).
+		var ev Event
+		var ok bool
+		if launchedOnce || s.cfg.EarlyInput {
+			ev, ok = s.firstEvent(events)
+		} else {
+			ev, ok = dropInput(events)
+		}
+		launchedOnce = true
 		if pending != nil {
 			ev, ok = *pending, true
 		}
@@ -436,12 +452,14 @@ func (s *Session) countdown(ctx context.Context, events <-chan Event, g launch.G
 	t := time.NewTimer(s.cfg.GameTimer)
 	defer t.Stop()
 	var check <-chan time.Time
-	var base string
-	basePID, newPID := 0, 0
+	// The Main SAM loaded this game with (from the launch check), or the
+	// one running now.
+	basePID, newPID := g.MainPID, 0
 	if s.cfg.Takeover {
-		base = s.cfg.CoreName()
-		if s.cfg.MainPID != nil {
-			basePID = s.cfg.MainPID()
+		if basePID == 0 {
+			if m := s.cfg.Main(); m.Settled() {
+				basePID = m.PID
+			}
 		}
 		tk := time.NewTicker(s.cfg.CoreCheck)
 		defer tk.Stop()
@@ -461,28 +479,21 @@ func (s *Session) countdown(ctx context.Context, events <-chan Event, g launch.G
 		case <-t.C:
 			return Event{}, false
 		case <-check:
-			if basePID != 0 {
-				// A new Main seen on two checks in a row: a core load SAM
-				// didn't make.
-				switch pid := s.cfg.MainPID(); {
-				case pid == 0 || pid == basePID:
-					newPID = 0
-				case pid == newPID:
-					s.cfg.Log("MiSTer restarted into another core (pid %d, was %d)", pid, basePID)
-					return Event{Kind: CoreChanged}, true
-				default:
-					newPID = pid
-				}
-				continue
-			}
-			now := s.cfg.CoreName()
+			// A new Main seen on two checks in a row: a core load SAM
+			// didn't make. One look is not enough: the fork in between.
+			m := s.cfg.Main()
 			switch {
-			case now == "": // mid-write or unreadable: look again next time
-			case base == "":
-				base = now
-			case !strings.EqualFold(now, base):
-				s.cfg.Log("CORENAME is %s, not %s", now, base)
+			case !m.Settled():
+				// A load under way (or no Main): look again next time.
+			case basePID == 0:
+				basePID = m.PID
+			case m.PID == basePID:
+				newPID = 0
+			case m.PID == newPID:
+				s.cfg.Log("MiSTer restarted into %s (pid %d, was %d)", m.Core(), m.PID, basePID)
 				return Event{Kind: CoreChanged}, true
+			default:
+				newPID = m.PID
 			}
 		case ev := <-events:
 			if !s.listening(ev.Kind) {
@@ -623,38 +634,48 @@ func (s *Session) finish(end Ending, g launch.Game) {
 }
 
 func (s *Session) loadMenu() {
-	for i := 0; i < 3; i++ {
-		before := 0
-		if s.cfg.MainPID != nil {
-			before = s.cfg.MainPID()
-		}
-		if err := s.cfg.Cmd.Send("load_core " + s.cfg.MenuPath); err != nil {
-			s.cfg.Log("loading the menu: %v", err)
-		}
-		deadline := time.Now().Add(s.cfg.MenuWait)
-		for time.Now().Before(deadline) {
-			if s.cfg.CoreName() == "MENU" {
-				return
-			}
-			// Main restarted on menu.rbf: loaded, even if CORENAME lags.
-			if before != 0 && s.cfg.MainArgs != nil {
-				if pid := s.cfg.MainPID(); pid != 0 && pid != before && mister.IsMenu(s.cfg.MainArgs()) {
-					return
-				}
-			}
-			time.Sleep(100 * time.Millisecond)
-		}
+	before := s.cfg.Main()
+	if err := s.cfg.Cmd.Send("load_core " + s.cfg.MenuPath); err != nil {
+		s.cfg.Log("loading the menu: %v", err)
+		return
 	}
-	s.cfg.Log("the menu did not load")
+	if before.PID == 0 {
+		return // no Main to watch; the command is in its pipe
+	}
+	// Once: a second load_core would restart the menu again. Main reads the
+	// command when the game it is busy loading is up.
+	deadline := time.Now().Add(s.cfg.MenuWait)
+	for time.Now().Before(deadline) {
+		if m := s.cfg.Main(); m.Settled() && m.PID != before.PID && m.Menu() {
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	s.cfg.Log("the menu did not load within %v", s.cfg.MenuWait)
 }
 
 // dropInput empties the queue of input events and returns the first
 // command found in it, if any.
+// firstEvent returns the first queued event the session listens to.
+func (s *Session) firstEvent(events <-chan Event) (Event, bool) {
+	for {
+		select {
+		case ev := <-events:
+			if ev.Kind != CmdPause && s.listening(ev.Kind) {
+				return ev, true
+			}
+		default:
+			return Event{}, false
+		}
+	}
+}
+
 func dropInput(events <-chan Event) (Event, bool) {
 	for {
 		select {
 		case ev := <-events:
-			if ev.Kind >= CmdNext && ev.Kind != CmdPause {
+			// Commands and a Zaparoo tap are never stale.
+			if ev.Kind >= CmdNext && ev.Kind != CmdPause || ev.Kind == InputZaparoo {
 				return ev, true
 			}
 		default:

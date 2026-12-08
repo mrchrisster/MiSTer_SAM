@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/input"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/mister"
 )
 
 // Config is everything the watcher needs. Paths are on the MiSTer; Root
@@ -32,6 +33,7 @@ type Config struct {
 	Log        func(format string, args ...any)
 	StartSAM   func(ctx context.Context) error // default runs OnScript start
 	MouseInput bool                            // watch /dev/input/mice
+	Main       func() mister.MainState         // default <Root>/proc
 }
 
 // Watcher owns every reader. All of them stop when Run's context ends.
@@ -59,6 +61,9 @@ func New(cfg Config) *Watcher {
 	}
 	if cfg.Log == nil {
 		cfg.Log = func(string, ...any) {}
+	}
+	if cfg.Main == nil {
+		cfg.Main = mister.Proc{Root: cfg.Root}.State
 	}
 	w := &Watcher{cfg: cfg, p: input.Paths{Root: cfg.Root}, lastSent: map[Kind]time.Time{}}
 	if cfg.StartSAM == nil {
@@ -331,13 +336,9 @@ func (w *Watcher) idleLoop(ctx context.Context) {
 			return
 		case <-t.C:
 		}
-		s := IdleState{Now: time.Now(), LastActivity: w.cfg.Activity.Last()}
-		if b, err := os.ReadFile(w.p.J("/tmp/CORENAME")); err == nil {
-			s.CoreName = string(b)
-			if st, err := os.Stat(w.p.J("/tmp/CORENAME")); err == nil {
-				s.CoreChanged = st.ModTime()
-			}
-		}
+		m := w.cfg.Main()
+		s := IdleState{Now: time.Now(), LastActivity: w.cfg.Activity.Last(),
+			Main: m.PID != 0, Menu: m.Menu(), CoreSince: m.Since}
 		if !ShouldStart(s, w.cfg.Rules) {
 			continue
 		}

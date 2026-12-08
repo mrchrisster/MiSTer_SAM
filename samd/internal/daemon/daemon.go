@@ -59,16 +59,14 @@ type Options struct {
 	Mount     mounts.Mounter   // default real bind mounts
 	Keys      launch.Keys      // default mbc
 	NoWatcher bool             // tests: no input devices
-	CoreName  func() string    // default reads /tmp/CORENAME
 	MenuWait  time.Duration
 	Gamelists string // game list folder; default SAM_Gamelists (tests on a live MiSTer use /tmp)
 	// LaunchVerify is how long a launch waits for Main to restart into the
 	// core; default 15s with the real command FIFO, off with a test Cmd.
 	LaunchVerify time.Duration
-	// MainPID and MainArgs find MiSTer Main in /proc; default with the real
-	// command FIFO, off (nil) with a test Cmd.
-	MainPID  func() int
-	MainArgs func() []string
+	// Main finds MiSTer Main in /proc (default <Root>/proc): core loads,
+	// the menu and the idle check all go by it, never /tmp/CORENAME.
+	Main func() mister.MainState
 
 	Player      Player       // SAM video player; default the H264 core's
 	ArchiveBase string       // tests: archive.org download base URL
@@ -111,11 +109,6 @@ func New(o Options) *Daemon {
 		if o.LaunchVerify == 0 {
 			o.LaunchVerify = 15 * time.Second
 		}
-		if o.MainPID == nil {
-			p := mister.Proc{Root: o.Root}
-			o.MainPID = p.MainPID
-			o.MainArgs = func() []string { _, a := p.Main(); return a }
-		}
 	}
 	if o.Mount == nil {
 		o.Mount = mounts.Linux{}
@@ -126,8 +119,8 @@ func New(o Options) *Daemon {
 	if o.Gamelists == "" {
 		o.Gamelists = o.Root + Gamelists
 	}
-	if o.CoreName == nil {
-		o.CoreName = func() string { return mister.CoreName(o.Root + "/tmp/CORENAME") }
+	if o.Main == nil {
+		o.Main = mister.Proc{Root: o.Root}.State
 	}
 	return &Daemon{o: o, catalog: &search.Catalog{Dir: o.Gamelists}}
 }
@@ -243,7 +236,7 @@ func (d *Daemon) startWatcher(ctx context.Context) error {
 		Activity:   &watch.Files{Dir: d.j(TmpDir)},
 		Log:        d.o.Log,
 		StartSAM: func(context.Context) error {
-			err := d.Start("")
+			err := d.startGame("", "", true)
 			if errors.Is(err, errRunning) {
 				return nil
 			}
@@ -283,7 +276,11 @@ func (d *Daemon) Start(core string) error { return d.StartGame(core, "") }
 
 // StartGame starts SAM on one game (core and path), or plays it next if
 // SAM is running. With no path it is Start.
-func (d *Daemon) StartGame(core, path string) error {
+func (d *Daemon) StartGame(core, path string) error { return d.startGame(core, path, false) }
+
+// startGame starts a session; idle marks an idle start (the watcher's),
+// where a press during startup counts instead of being dropped.
+func (d *Daemon) startGame(core, path string, idle bool) error {
 	if core != "" {
 		if d.deliver(session.Event{Kind: session.CmdNext, Core: core, Path: path}) {
 			return nil
@@ -301,6 +298,7 @@ func (d *Daemon) StartGame(core, path string) error {
 	if err != nil {
 		return err
 	}
+	s.SetEarlyInput(idle)
 	d.cur = s
 	d.done = make(chan struct{})
 	done := d.done
@@ -412,7 +410,7 @@ func (d *Daemon) build() (*session.Session, error) {
 		NeoGeoName: v.Bool("useneogeotitles", true),
 		Log:        d.o.Log,
 		Verify:     d.o.LaunchVerify,
-		MainPID:    d.o.MainPID,
+		Main:       d.o.Main,
 	}
 	state := StateFile{Path: d.j("/tmp/SAM_state")}
 	gameTimer := time.Duration(v.Int("gametimer", 120)) * time.Second
@@ -456,10 +454,13 @@ func (d *Daemon) build() (*session.Session, error) {
 		MuteCore:       muteMode == audio.Core,
 		Prepare: func() error {
 			ext.start()
+			// After a reload the old settings' mute and boot ROM binds are
+			// still in place: drop what the new ones don't use.
+			err := a.Settle(muteMode)
 			if hideBoot {
-				return br.Hide()
+				return errors.Join(err, br.Hide())
 			}
-			return nil
+			return errors.Join(err, br.Show())
 		},
 		Restore:       func() error { return errors.Join(a.Restore(), br.Show()) },
 		ClearActivity: d.clearActivity,
@@ -502,7 +503,7 @@ func (d *Daemon) build() (*session.Session, error) {
 				d.o.Log("before video: %v", err)
 			}
 		},
-		CoreName: d.o.CoreName,
+		Main:     d.o.Main,
 		MenuWait: d.o.MenuWait,
 		Log:      d.o.Log,
 	}), nil

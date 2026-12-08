@@ -16,7 +16,7 @@ import (
 func TestShouldStart(t *testing.T) {
 	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
 	r := IdleRules{Timeout: 60 * time.Second, MenuOnly: true}
-	base := IdleState{Now: now, CoreName: "MENU\n", CoreChanged: now.Add(-5 * time.Minute), LastActivity: now.Add(-61 * time.Second)}
+	base := IdleState{Now: now, Main: true, Menu: true, CoreSince: now.Add(-5 * time.Minute), LastActivity: now.Add(-61 * time.Second)}
 	cases := []struct {
 		name string
 		mod  func(*IdleState, *IdleRules)
@@ -24,10 +24,11 @@ func TestShouldStart(t *testing.T) {
 	}{
 		{"idle in menu", func(*IdleState, *IdleRules) {}, true},
 		{"recent input", func(s *IdleState, _ *IdleRules) { s.LastActivity = now.Add(-59 * time.Second) }, false},
-		{"menu just loaded", func(s *IdleState, _ *IdleRules) { s.CoreChanged = now.Add(-30 * time.Second) }, false},
-		{"in a core with menuonly", func(s *IdleState, _ *IdleRules) { s.CoreName = "SNES" }, false},
-		{"in a core without menuonly", func(s *IdleState, r *IdleRules) { s.CoreName = "SNES"; r.MenuOnly = false }, true},
-		{"no CORENAME yet", func(s *IdleState, r *IdleRules) { s.CoreName = ""; s.CoreChanged = time.Time{}; r.MenuOnly = false }, false},
+		{"menu just loaded", func(s *IdleState, _ *IdleRules) { s.CoreSince = now.Add(-30 * time.Second) }, false},
+		{"in a core with menuonly", func(s *IdleState, _ *IdleRules) { s.Menu = false }, false},
+		{"in a core without menuonly", func(s *IdleState, r *IdleRules) { s.Menu = false; r.MenuOnly = false }, true},
+		{"no Main found", func(s *IdleState, r *IdleRules) { s.Main, s.Menu = false, false; r.MenuOnly = false }, false},
+		{"start time unknown", func(s *IdleState, r *IdleRules) { s.CoreSince = time.Time{} }, true},
 	}
 	for _, c := range cases {
 		s, rr := base, r
@@ -78,6 +79,19 @@ func newFake(t *testing.T) *fakeSystem {
 }
 
 func (f *fakeSystem) p(rel string) string { return filepath.Join(f.root, rel) }
+
+// mainOnMenu puts MiSTer Main in the fake /proc, on the menu since t.
+func (f *fakeSystem) mainOnMenu(since time.Time) {
+	d := f.p("proc/777")
+	os.MkdirAll(d, 0o755)
+	os.WriteFile(filepath.Join(d, "comm"), []byte("MiSTer\n"), 0o644)
+	os.WriteFile(filepath.Join(d, "cmdline"), []byte("/media/fat/MiSTer\x00"), 0o644)
+	// Booted at btime; Main's starttime in ticks after that is since.
+	boot := since.Add(-time.Hour).Unix()
+	ticks := (since.Unix() - boot) * 100
+	os.WriteFile(filepath.Join(d, "stat"), []byte(fmt.Sprintf("777 (MiSTer) R 1 1 1 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 %d 0 0", ticks)), 0o644)
+	os.WriteFile(f.p("proc/stat"), []byte(fmt.Sprintf("cpu 0\nbtime %d\n", boot)), 0o644)
+}
 
 func (f *fakeSystem) devices(s string) {
 	os.WriteFile(f.p("proc/bus/input/devices"), []byte(s), 0o644)
@@ -305,9 +319,7 @@ func TestRemoteLog(t *testing.T) {
 
 func TestIdleStartsSAMOnce(t *testing.T) {
 	f := newFake(t)
-	os.WriteFile(f.p("tmp/CORENAME"), []byte("MENU"), 0o644)
-	old := time.Now().Add(-2 * time.Minute)
-	os.Chtimes(f.p("tmp/CORENAME"), old, old)
+	f.mainOnMenu(time.Now().Add(-2 * time.Minute))
 	var mu sync.Mutex
 	starts := 0
 	release := make(chan struct{})
@@ -337,9 +349,7 @@ func TestIdleStartsSAMOnce(t *testing.T) {
 
 func TestIdleWaitsForInput(t *testing.T) {
 	f := newFake(t)
-	os.WriteFile(f.p("tmp/CORENAME"), []byte("MENU"), 0o644)
-	old := time.Now().Add(-2 * time.Minute)
-	os.Chtimes(f.p("tmp/CORENAME"), old, old)
+	f.mainOnMenu(time.Now().Add(-2 * time.Minute))
 	f.writePad("js0")
 	f.devices(padBlock("js0", "Pad"))
 	started := make(chan struct{}, 10)
@@ -371,9 +381,7 @@ func TestDryRunWritesNothing(t *testing.T) {
 	f := newFake(t)
 	f.writePad("js0")
 	f.devices(padBlock("js0", "Pad"))
-	os.WriteFile(f.p("tmp/CORENAME"), []byte("MENU"), 0o644)
-	old := time.Now().Add(-2 * time.Minute)
-	os.Chtimes(f.p("tmp/CORENAME"), old, old)
+	f.mainOnMenu(time.Now().Add(-2 * time.Minute))
 	_, lb, stop := f.watcher(Config{
 		DryRun:   true,
 		Activity: &Memory{},

@@ -24,6 +24,7 @@ type TTY struct {
 	Now       func() time.Time
 
 	cmd *exec.Cmd
+	w   *os.File // the pipe, held open (see command)
 }
 
 // Start runs the helper unless one is already running.
@@ -81,32 +82,51 @@ func (t *TTY) Show(corePretty, name, core string, timer time.Duration, bgmTitle 
 	return t.command("display_info")
 }
 
-// command writes one line to the helper's pipe without blocking when no
-// helper is reading.
+// command writes one line to the helper's pipe. The helper reopens the
+// pipe for every line it reads and is away for seconds while it talks to
+// the display, so a write that needs a reader at that moment failed with
+// ENXIO on the device. samd holds the pipe open read-write instead: the
+// open never needs a reader, the line waits in the pipe until the helper
+// reads it, and O_NONBLOCK keeps a full pipe (no helper) from blocking.
 func (t *TTY) command(line string) error {
-	// The helper reopens its pipe for every line, so there is a moment
-	// between lines with no reader; retry for half a second.
-	var f *os.File
-	var err error
-	for i := 0; i < 25; i++ {
-		f, err = os.OpenFile(t.Pipe, os.O_WRONLY|syscall.O_NONBLOCK, 0)
-		if !errors.Is(err, syscall.ENXIO) {
-			break
-		}
-		time.Sleep(20 * time.Millisecond)
+	if !t.Procs.Running("MiSTer_SAM_tty2oled") {
+		t.closePipe()
+		return errors.New("the tty2oled helper is not running")
 	}
+	st, err := os.Stat(t.Pipe)
 	if err != nil {
+		t.closePipe()
 		return err
 	}
-	defer f.Close()
-	_, err = f.WriteString(line + "\n")
+	if t.w != nil {
+		if cur, err := t.w.Stat(); err != nil || !os.SameFile(cur, st) {
+			t.closePipe() // the helper made a new pipe
+		}
+	}
+	if t.w == nil {
+		f, err := os.OpenFile(t.Pipe, os.O_RDWR|syscall.O_NONBLOCK, 0)
+		if err != nil {
+			return err
+		}
+		t.w = f
+	}
+	_, err = t.w.WriteString(line + "\n")
 	return err
+}
+
+func (t *TTY) closePipe() {
+	if t.w != nil {
+		t.w.Close()
+		t.w = nil
+	}
 }
 
 // Exit stops the helper and lets the display sleep.
 func (t *TTY) Exit() {
 	t.command("stop")
-	time.Sleep(200 * time.Millisecond)
+	// Keep the pipe open until the helper has read "stop".
+	time.Sleep(500 * time.Millisecond)
+	t.closePipe()
 	if t.cmd != nil && t.cmd.Process != nil {
 		syscall.Kill(-t.cmd.Process.Pid, syscall.SIGTERM)
 		t.cmd = nil

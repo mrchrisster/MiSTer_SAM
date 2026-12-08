@@ -64,3 +64,13 @@ func TestPlayerKilledIfItIgnoresTerm(t *testing.T) {
 		t.Fatalf("took %v", d)
 	}
 }
+
+// The device's player failed with only "exit status 1" in samd's log; its
+// own last words say why.
+func TestPlayerErrorSaysWhy(t *testing.T) {
+	h, _ := fakePlayer(t, "echo 'decoding' >&2; echo 'ui: the framebuffer: too small (614400 bytes)' >&2; exit 1")
+	err := h.Play(context.Background(), "x.mp4")
+	if err == nil || !strings.Contains(err.Error(), "framebuffer: too small") {
+		t.Fatalf("%v", err)
+	}
+}

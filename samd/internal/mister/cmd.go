@@ -66,16 +66,17 @@ func (c Cmd) Send(cmd string) error {
 var sendMu sync.Mutex
 
 // drainWait is how long a command waits for Main to read what is already
-// in the FIFO, before and after its own write.
-var drainWait = time.Second
+// in the FIFO before writing its own. Main reads its pipe only from its main
+// loop, so while a big game loads (a CPS2 set into RAM) a command sent then
+// waits; the next one must not join it.
+var drainWait = 20 * time.Second
 
 // Main reads the FIFO with one read() of up to 1023 bytes and treats the
 // whole read as one command. Two commands that arrive together become one
 // garbled command and the second is lost: "volume mute" written just
 // before "load_core" made a healthy Main skip the launch on the device.
-// So each write waits for the FIFO to be empty first, and for Main to
-// have read it after. A hung Main only costs the wait; the launch check
-// reports it.
+// So each write waits until the FIFO is empty. A hung Main only costs the
+// wait; the launch check reports it.
 func (c Cmd) write(line []byte) error {
 	sendMu.Lock()
 	defer sendMu.Unlock()
@@ -88,7 +89,6 @@ func (c Cmd) write(line []byte) error {
 	}
 	defer f.Close()
 	waitDrained(f, drainWait)
-	defer waitDrained(f, drainWait)
 	n, err := f.Write(line)
 	if err != nil {
 		return err
@@ -135,16 +135,4 @@ func (r *Recorder) Send(cmd string) error {
 		r.OnSend(cmd)
 	}
 	return nil
-}
-
-// CoreName reads /tmp/CORENAME (Main writes the running core's name there).
-func CoreName(path string) string {
-	if path == "" {
-		path = "/tmp/CORENAME"
-	}
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return ""
-	}
-	return strings.TrimSpace(string(b))
 }

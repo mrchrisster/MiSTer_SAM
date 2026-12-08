@@ -410,6 +410,11 @@ function menu_choose_cores() {
         # The loop will simply redraw the menu.
         (( ${#choices[@]} == 0 )) && continue
 
+        # Keep cores this list doesn't offer (a newer engine's) as they were.
+        local c
+        for c in "${corelist[@]}"; do
+          [[ " ${corelistall[*]} " == *" $c "* ]] || choices+=( "$c" )
+        done
         # Apply the new corelist to the INI file
         local corelistmod
         corelistmod=$(IFS=,; echo "${choices[*]}")
@@ -423,6 +428,7 @@ function menu_choose_cores() {
             --backtitle "Super Attract Mode" --title "[ CORE CONFIGURATION ]" \
             --msgbox "Changes saved! Your new list has ${#corelist[@]} cores." \
             0 0
+        break # back to the Cores menu
     done
 }
 
@@ -880,6 +886,7 @@ function enable_samvideo() {
   if use_samd && [ ! -f "${gamelistpath}/nes_tvc.txt" ]; then
     get_tvc_lists >/dev/null 2>&1
   fi
+  use_samd && samd_h264_ini >/dev/null
   samini_mod samvideo Yes
   # Under samd the mode decides: video, or commercials if already chosen.
   if use_samd && [[ "$(ini_get mode)" != commercials ]]; then
@@ -1152,7 +1159,12 @@ function menu_maintenance() {
     (( rc != 0 )) && return
     case "$choice" in
       update) export SAM_RETURN_MENU=1; parse_cmd update; return ;;
-      update_beta) samini_mod branch test; branch="test"; export SAM_RETURN_MENU=1; sam_update; return ;;
+      update_beta)
+        if [[ "${branch:-main}" != main && "${branch}" != test ]]; then
+          dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ Update to Beta ]" \
+                 --yesno "You are on the ${branch} branch. Switching to test replaces it with the current beta.\n\nSwitch to test?" 0 0 || continue
+        fi
+        samini_mod branch test; branch="test"; export SAM_RETURN_MENU=1; sam_update; return ;;
       *) "$choice" ;;
     esac
   done
@@ -1358,6 +1370,7 @@ function menu_sam_timer() {
              samtimeout2  "Wait 2 minutes before showing games" \
              samtimeout3  "Wait 3 minutes before showing games" \
              samtimeout5  "Wait 5 minutes before showing games" \
+             gametimer0.5 "Show games for 30 seconds" \
              gametimer1   "Show games for 1 minute" \
              gametimer2   "Show games for 2 minutes" \
              gametimer3   "Show games for 3 minutes" \
@@ -1382,11 +1395,11 @@ function menu_sam_timer() {
         ;;
       gametimer* )
         timemin=${choice#gametimer}
-        secs=$(( timemin * 60 ))
+        if [[ "$timemin" == 0.5 ]]; then secs=30; else secs=$(( timemin * 60 )); fi
         samini_mod gametimer "$secs"
         dialog --clear --ascii-lines --no-cancel \
                --backtitle "Super Attract Mode" --title "[ GAME TIMER ]" \
-               --msgbox "Duration set: $timemin minute(s) ($secs seconds)." 0 0
+               --msgbox "Duration set: $secs seconds." 0 0
         ;;
       * )
         dialog --msgbox "Unknown selection: $choice" 0 0
@@ -1399,40 +1412,26 @@ function menu_sam_timer() {
 
 function menu_mute() {
   local rc choice
-
-  # Intro
-  dialog --clear --no-cancel --ascii-lines \
-         --backtitle "Super Attract Mode" --title "[ MUTE INFO ]" \
-         --msgbox $'SAM uses each core’s built-in mute (low volume alert still possible).\n\nGlobal mute works system-wide but is less tested.' \
-         0 0
-
   while true; do
     dialog --clear --ascii-lines --no-tags \
-           --backtitle "Super Attract Mode" --title "[ MUTE OPTIONS ]" \
+           --backtitle "Super Attract Mode" --title "[ MUTE ]" \
            --ok-label "Select" --cancel-label "Back" \
-           --menu "Choose mute mode:" 0 0 0 \
-             globalmute   "Global volume mute" \
-             disablemute  "Core-level unmute" \
+           --menu "Sound while SAM shows games (now: mute=${mute:-Yes}). Changes apply from the next game." 0 0 0 \
+             yes   "Mute: games play silently (sound comes back when you play)" \
+             core  "Mute each core's own volume (leaves the system volume alone)" \
+             no    "Don't mute: games play with sound" \
       2> "${sam_menu_file}"
-
     rc=$? choice=$(<"${sam_menu_file}")
     clear
-    # Back → return to Settings menu
     (( rc != 0 )) && return
-
-    case "${choice,,}" in
-      globalmute)
-        samini_mod mute Yes
-        dialog --msgbox "Global mute enabled." 0 0
-        ;;
-      disablemute)
-        samini_mod mute No
-        dialog --msgbox "Core mute disabled." 0 0
-        ;;
-      *)
-        dialog --msgbox "Unknown selection: $choice" 0 0
-        ;;
+    case "${choice}" in
+      yes)  samini_mod mute Yes;  mute=yes ;;
+      core) samini_mod mute Core; mute=core ;;
+      no)   samini_mod mute No;   mute=no ;;
     esac
+    dialog --clear --ascii-lines --no-cancel --backtitle "Super Attract Mode" --title "[ MUTE ]" \
+           --msgbox "Saved: mute=${mute^}." 0 0
+    return
   done
 }
 

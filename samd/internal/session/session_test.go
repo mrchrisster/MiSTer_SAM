@@ -60,6 +60,7 @@ type fakeLauncher struct {
 	failCore  map[string]error
 	launchedC chan launch.Game
 	hang      chan struct{} // set: Launch waits like a hung Main, until ctx ends
+	during    func(n int)   // called inside the nth Launch (from 1), as the game loads
 }
 
 func (l *fakeLauncher) Launch(ctx context.Context, core, path string) (launch.Game, error) {
@@ -75,6 +76,9 @@ func (l *fakeLauncher) Launch(ctx context.Context, core, path string) (launch.Ga
 	}
 	g := launch.Game{Core: core, Path: path, Name: path, Cmd: "load_core x"}
 	l.launched = append(l.launched, core)
+	if l.during != nil {
+		l.during(len(l.launched))
+	}
 	if l.launchedC != nil {
 		l.launchedC <- g
 	}
@@ -91,7 +95,32 @@ type rig struct {
 	events   chan Event
 	restored int
 	ended    []Ending
-	core     string
+	main     *fakeMain
+}
+
+// fakeMain is MiSTer Main in /proc: a load_core restarts it with a new pid
+// on that core, unless it is busy (hung).
+type fakeMain struct {
+	mu   sync.Mutex
+	st   mister.MainState
+	hung bool
+}
+
+func (m *fakeMain) Main() mister.MainState {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.st
+}
+
+func (m *fakeMain) set(st mister.MainState) { m.mu.Lock(); m.st = st; m.mu.Unlock() }
+
+func (m *fakeMain) load(cmd string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.hung || !strings.HasPrefix(cmd, "load_core ") {
+		return
+	}
+	m.st = mister.MainState{PID: m.st.PID + 2, Count: 1, Args: []string{"/media/fat/MiSTer", strings.TrimPrefix(cmd, "load_core ")}}
 }
 
 func newRig(cores ...string) *rig {
@@ -100,15 +129,16 @@ func newRig(cores ...string) *rig {
 		l:      &fakeLauncher{launchedC: make(chan launch.Game, 100)},
 		cmd:    &mister.Recorder{},
 		events: make(chan Event, 10),
-		core:   "NES",
+		main:   &fakeMain{st: mister.MainState{PID: 100, Count: 1, Args: []string{"/media/fat/MiSTer", "/media/fat/_Console/NES.rbf"}}},
 	}
+	r.cmd.OnSend = r.main.load
 	r.s = New(Config{
 		Picker: r.p, Launcher: r.l, Cmd: r.cmd, GameTimer: time.Hour,
 		ListenJoy: true, ListenKeyboard: true, ListenMouse: false,
 		Restore:  func() error { r.restored++; return nil },
 		OnEnd:    func(e Ending, g launch.Game) { r.ended = append(r.ended, e) },
-		CoreName: func() string { return r.core },
-		MenuWait: 10 * time.Millisecond,
+		Main:     r.main.Main,
+		MenuWait: 200 * time.Millisecond,
 	})
 	return r
 }
@@ -165,7 +195,6 @@ func TestStartButtonKeepsTheGame(t *testing.T) {
 
 func TestOtherButtonGoesToMenuUnlessPlayCurrent(t *testing.T) {
 	r := newRig("nes")
-	r.core = "MENU"
 	done := r.start(context.Background(), "")
 	r.waitLaunch(t)
 	r.events <- Event{Kind: InputOther}
@@ -184,14 +213,16 @@ func TestOtherButtonGoesToMenuUnlessPlayCurrent(t *testing.T) {
 	}
 }
 
-func TestMenuRetriedUntilLoaded(t *testing.T) {
+// The menu is asked for once: a second load_core would only restart it
+// again once Main gets to its pipe (it reads it after a big game is up).
+func TestMenuLoadedOnce(t *testing.T) {
 	r := newRig("nes")
-	r.core = "NES" // never reaches MENU
 	done := r.start(context.Background(), "")
 	r.waitLaunch(t)
+	r.main.hung = true // Main busy: the menu never comes up in time
 	r.events <- Event{Kind: CmdStop}
 	r.finish(t, done)
-	if len(r.cmd.Cmds) != 3 || r.restored != 1 {
+	if len(r.cmd.Cmds) != 1 || r.restored != 1 {
 		t.Fatalf("cmds %v restored %d", r.cmd.Cmds, r.restored)
 	}
 }
@@ -299,7 +330,6 @@ func TestZaparooLeavesTheCoreAlone(t *testing.T) {
 
 func TestStopJumpsTheQueue(t *testing.T) {
 	r := newRig("nes")
-	r.core = "MENU"
 	r.s.cfg.GameTimer = time.Hour
 	done := r.start(context.Background(), "")
 	r.waitLaunch(t)
@@ -310,7 +340,6 @@ func TestStopJumpsTheQueue(t *testing.T) {
 	}
 	// Stop before the first game: nothing launches.
 	r = newRig("nes")
-	r.core = "MENU"
 	r.s.Stop()
 	if res := r.finish(t, r.start(context.Background(), "")); res.end != EndMenu || len(r.l.launched) != 0 {
 		t.Fatalf("%+v %v", res, r.l.launched)
@@ -333,7 +362,6 @@ func (v *videoPicker) Exclude(string, string)             {}
 
 func videoRig(picks ...picker.Pick) (*rig, chan string, chan struct{}) {
 	r := newRig("nes")
-	r.core = "MENU"
 	started := make(chan string, 10)
 	release := make(chan struct{})
 	r.s.cfg.Picker = &videoPicker{picks: picks}
@@ -402,92 +430,70 @@ func TestStopDuringLaunchCheck(t *testing.T) {
 }
 
 // The device run loaded the menu by hand while SAM played; SAM went on
-// "playing" with the sound muted. A different CORENAME now ends the session,
-// leaving the new core alone. Main rewriting the same name (it does so
-// several times while a core starts) must not.
+// "playing" with the sound muted. A new Main, seen twice, ends the session
+// and leaves the new core alone; a fork that shows once does not.
 func TestCoreLoadedElsewhere(t *testing.T) {
 	r := newRig("nes")
 	r.s.cfg.Takeover = true
-	r.s.cfg.CoreCheck = 10 * time.Millisecond
-	var mu sync.Mutex
-	name := "NES"
-	r.s.cfg.CoreName = func() string { mu.Lock(); defer mu.Unlock(); return name }
-	done := r.start(context.Background(), "")
-	r.waitLaunch(t)
-	set := func(n string) { mu.Lock(); name = n; mu.Unlock() }
-	set("") // Main truncating the file mid-rewrite
-	time.Sleep(40 * time.Millisecond)
-	set("nes")
-	time.Sleep(40 * time.Millisecond)
-	select {
-	case <-done:
-		t.Fatal("ended without a different core")
-	default:
-	}
-	set("MENU")
-	res := r.finish(t, done)
-	if res.end != EndZaparoo || len(r.cmd.Cmds) != 0 || r.restored != 1 {
-		t.Fatalf("%+v cmds %v restored %d", res, r.cmd.Cmds, r.restored)
-	}
-}
-
-// With Main's pid known, a core load by someone else is seen at once (CORENAME
-// may lag); a pid that shows once and is gone (a fork) is not a takeover.
-func TestTakeoverByMainPID(t *testing.T) {
-	r := newRig("nes")
-	r.s.cfg.Takeover = true
 	r.s.cfg.CoreCheck = 40 * time.Millisecond
-	r.s.cfg.CoreName = func() string { return "NES" } // never changes
-	var mu sync.Mutex
-	pid := 100
-	r.s.cfg.MainPID = func() int { mu.Lock(); defer mu.Unlock(); return pid }
-	set := func(p int) { mu.Lock(); pid = p; mu.Unlock() }
 	done := r.start(context.Background(), "")
 	r.waitLaunch(t)
 	time.Sleep(60 * time.Millisecond)
-	set(101) // a fork, gone well before the next check
+	base := r.main.Main()
+	r.main.set(mister.MainState{PID: base.PID + 1, Count: 1, Args: base.Args}) // a fork
 	time.Sleep(5 * time.Millisecond)
-	set(100)
+	r.main.set(base)
 	time.Sleep(120 * time.Millisecond)
 	select {
 	case <-done:
 		t.Fatal("a passing fork ended the session")
 	default:
 	}
-	set(200)
-	if res := r.finish(t, done); res.end != EndZaparoo {
+	// A load under way (two Mains) never counts, however long it shows.
+	r.main.set(mister.MainState{PID: 900, Count: 2, Args: base.Args})
+	time.Sleep(120 * time.Millisecond)
+	select {
+	case <-done:
+		t.Fatal("an unsettled Main ended the session")
+	default:
+	}
+	r.main.set(mister.MainState{PID: 900, Count: 1, Args: []string{"/media/fat/MiSTer", "/media/fat/menu.rbf"}})
+	res := r.finish(t, done)
+	if res.end != EndZaparoo || len(r.cmd.Cmds) != 0 || r.restored != 1 {
+		t.Fatalf("%+v cmds %v restored %d", res, r.cmd.Cmds, r.restored)
+	}
+}
+
+// An idle start the user interrupts (a press while lists build and the
+// first game loads) acts on that game, as the MCP's pending action did:
+// here any button ends SAM at the menu. Later games still drop stale input.
+func TestEarlyInputOnIdleStart(t *testing.T) {
+	r := newRig("nes")
+	r.s.cfg.EarlyInput = true
+	r.events <- Event{Kind: InputOther}
+	done := r.start(context.Background(), "")
+	r.waitLaunch(t)
+	if res := r.finish(t, done); res.end != EndMenu {
 		t.Fatalf("%+v", res)
 	}
 }
 
-// The menu counts as loaded once Main restarts on menu.rbf, before CORENAME
-// says MENU: no second and third load_core.
-func TestMenuLoadSeenByMainPID(t *testing.T) {
+// Christoph: a big arcade game (Darkstalkers) takes a while to load, and a
+// press meanwhile must end SAM (main ignored it). From the second game on,
+// input during the load counts; the first game of a menu start still drops
+// it (the key that chose Start).
+func TestInputDuringLoadCounts(t *testing.T) {
 	r := newRig("nes")
-	r.core = "NES" // CORENAME lags
-	r.s.cfg.MenuWait = 500 * time.Millisecond
-	var mu sync.Mutex
-	pid, args := 100, []string{"/media/fat/MiSTer", "/media/fat/_Console/NES.rbf", "/tmp/SAM_Game.mgl"}
-	r.s.cfg.MainPID = func() int { mu.Lock(); defer mu.Unlock(); return pid }
-	r.s.cfg.MainArgs = func() []string { mu.Lock(); defer mu.Unlock(); return args }
-	r.cmd.OnSend = func(c string) {
-		if strings.Contains(c, "menu.rbf") {
-			mu.Lock()
-			pid, args = 300, []string{"/media/fat/MiSTer", "/media/fat/menu.rbf", ""}
-			mu.Unlock()
+	r.l.during = func(n int) {
+		if n == 2 {
+			r.events <- Event{Kind: InputOther}
 		}
 	}
 	done := r.start(context.Background(), "")
 	r.waitLaunch(t)
-	r.s.Stop()
-	r.finish(t, done)
-	n := 0
-	for _, c := range r.cmd.Cmds {
-		if strings.Contains(c, "menu.rbf") {
-			n++
-		}
-	}
-	if n != 1 {
-		t.Fatalf("menu loads: %v", r.cmd.Cmds)
+	r.events <- Event{Kind: CmdNext}
+	r.waitLaunch(t)
+	if res := r.finish(t, done); res.end != EndMenu {
+		t.Fatalf("%+v", res)
 	}
 }

@@ -10,8 +10,9 @@ import (
 // IdleState is what the idle check looks at once a second.
 type IdleState struct {
 	Now          time.Time
-	CoreName     string    // contents of /tmp/CORENAME
-	CoreChanged  time.Time // its modification time
+	Main         bool      // MiSTer Main was found
+	Menu         bool      // Main runs the menu core
+	CoreSince    time.Time // when Main started on its core; zero if unknown
 	LastActivity time.Time
 }
 
@@ -22,17 +23,17 @@ type IdleRules struct {
 }
 
 // coreSettle is how long a core must have been loaded before idle counts,
-// main's "find /tmp/CORENAME -mmin +1".
+// main's "find /tmp/CORENAME -mmin +1", from Main's start time instead.
 const coreSettle = time.Minute
 
 // ShouldStart is main's MCP rule: with menuonly, only from the Menu core;
 // in either case the core must have been loaded for a minute, and there must
 // have been no input for samtimeout.
 func ShouldStart(s IdleState, r IdleRules) bool {
-	if r.MenuOnly && strings.TrimSpace(s.CoreName) != "MENU" {
+	if !s.Main || r.MenuOnly && !s.Menu {
 		return false
 	}
-	if s.CoreChanged.IsZero() || s.Now.Sub(s.CoreChanged) <= coreSettle {
+	if !s.CoreSince.IsZero() && s.Now.Sub(s.CoreSince) <= coreSettle {
 		return false
 	}
 	return s.Now.Sub(s.LastActivity) > r.Timeout

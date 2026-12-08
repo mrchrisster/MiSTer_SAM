@@ -44,17 +44,6 @@ func TestSendFIFO(t *testing.T) {
 	}
 }
 
-func TestCoreName(t *testing.T) {
-	p := filepath.Join(t.TempDir(), "CORENAME")
-	os.WriteFile(p, []byte("MENU\n"), 0o644)
-	if CoreName(p) != "MENU" {
-		t.Fatal(CoreName(p))
-	}
-	if CoreName(p+"x") != "" {
-		t.Fatal("missing file")
-	}
-}
-
 // Main reads the FIFO in one read() and takes it as one command. Two quick
 // commands must arrive in separate reads, as Main's poll loop would see them.
 func TestCommandsNeverShareARead(t *testing.T) {

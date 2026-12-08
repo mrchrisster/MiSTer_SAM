@@ -53,6 +53,7 @@ type Game struct {
 	TTYCore    string // tty2oled picture name
 	MuteTarget string // the <name>_volume.cfg stem for mute=core
 	Cmd        string // the command sent to Main
+	MainPID    int    // the Main that loaded it, when the launch was checked
 	agsBoot    string
 }
 
@@ -74,15 +75,12 @@ type Launcher struct {
 	Log        func(format string, a ...any)
 
 	// Verify, when set, is how long to wait after load_core for Main to
-	// restart. Main re-execs itself for every core and rewrites
-	// /tmp/CORENAME on start, so a newer CORENAME means the load happened.
-	Verify   time.Duration
-	CoreName string // default <Root>/tmp/CORENAME
-	// MainPID, if set, finds Main's pid. Main re-executes itself for every
-	// core, so a new pid (seen twice, past the fork in between) proves the
-	// load sooner than CORENAME, which Main writes only once the core's
-	// BIOS and ROMs are up.
-	MainPID func() int
+	// restart. Main re-executes itself (a double fork) for every core, so a
+	// new Main pid, seen on two looks in a row (past the forks in between),
+	// proves the load. /tmp/CORENAME is not used: Main writes it only after
+	// the core's BIOS and ROMs are loaded, seconds late on big games.
+	Verify time.Duration
+	Main   func() mister.MainState // required with Verify
 
 	wg sync.WaitGroup
 }
@@ -254,64 +252,46 @@ func (l *Launcher) Launch(ctx context.Context, core, path string) (Game, error) 
 		}
 	}
 	l.record(g)
-	before := l.coreNameTime()
 	beforePID := 0
-	if l.MainPID != nil {
-		beforePID = l.MainPID()
+	if l.Main != nil {
+		beforePID = l.Main().PID
 	}
 	if err := l.Cmd.Send(g.Cmd); err != nil {
 		return g, err
 	}
-	if err := l.verify(ctx, before, beforePID); err != nil {
+	pid, err := l.verify(ctx, beforePID)
+	if err != nil {
 		return g, err
 	}
+	g.MainPID = pid
 	l.afterLaunch(ctx, g)
 	return g, nil
 }
 
-func (l *Launcher) coreNamePath() string {
-	if l.CoreName != "" {
-		return l.CoreName
-	}
-	return l.Root + "/tmp/CORENAME"
-}
-
-func (l *Launcher) coreNameTime() time.Time {
-	st, err := os.Stat(l.coreNamePath())
-	if err != nil {
-		return time.Time{}
-	}
-	return st.ModTime()
-}
-
-// verify waits until Main has restarted: a new Main pid seen on two polls
-// in a row, or CORENAME rewritten since before.
-func (l *Launcher) verify(ctx context.Context, before time.Time, beforePID int) error {
-	if l.Verify <= 0 {
-		return nil
+// verify waits until Main has restarted: one live Main, with a new pid,
+// seen on two polls in a row (the old Main and the new one overlap while
+// the core loads). It returns the new pid. With no Main found before the
+// load there is nothing to compare and the load is trusted.
+func (l *Launcher) verify(ctx context.Context, beforePID int) (int, error) {
+	if l.Verify <= 0 || l.Main == nil || beforePID == 0 {
+		return 0, nil
 	}
 	const step = 250 * time.Millisecond
 	seen := 0
 	for waited := time.Duration(0); ; waited += step {
-		if t := l.coreNameTime(); !t.IsZero() && t.After(before) {
-			return nil
-		}
-		if l.MainPID != nil && beforePID != 0 {
-			pid := l.MainPID()
-			switch {
-			case pid == 0 || pid == beforePID:
-				seen = 0
-			case pid == seen:
-				return nil
-			default:
-				seen = pid
-			}
+		switch m := l.Main(); {
+		case !m.Settled() || m.PID == beforePID:
+			seen = 0
+		case m.PID == seen:
+			return m.PID, nil
+		default:
+			seen = m.PID
 		}
 		if waited >= l.Verify {
-			return fmt.Errorf("%w within %v", ErrNotLoaded, l.Verify)
+			return 0, fmt.Errorf("%w within %v", ErrNotLoaded, l.Verify)
 		}
 		if !l.sleep(ctx, step) {
-			return ctx.Err()
+			return 0, ctx.Err()
 		}
 	}
 }

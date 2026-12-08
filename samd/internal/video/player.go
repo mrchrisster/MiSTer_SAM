@@ -6,8 +6,10 @@
 package video
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"syscall"
@@ -47,6 +49,10 @@ func (h H264) Play(ctx context.Context, file string) error {
 	}
 	cmd := exec.Command(h.bin(), "play", file)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	var stderr tail
+	cmd.Stderr = &stderr
+	// A child left holding stderr must not keep Wait from returning.
+	cmd.WaitDelay = time.Second
 	if err := cmd.Start(); err != nil {
 		return err
 	}
@@ -54,6 +60,10 @@ func (h H264) Play(ctx context.Context, file string) error {
 	go func() { done <- cmd.Wait() }()
 	select {
 	case err := <-done:
+		if err != nil && stderr.last() != "" {
+			// Say why: "ui: the framebuffer: too small ..." beats "exit status 1".
+			return fmt.Errorf("%w: %s", err, stderr.last())
+		}
 		return err
 	case <-ctx.Done():
 	}
@@ -65,4 +75,21 @@ func (h H264) Play(ctx context.Context, file string) error {
 		<-done
 	}
 	return ctx.Err()
+}
+
+// tail keeps the end of a player's error output.
+type tail struct{ b []byte }
+
+func (t *tail) Write(p []byte) (int, error) {
+	t.b = append(t.b, p...)
+	if len(t.b) > 4096 {
+		t.b = t.b[len(t.b)-4096:]
+	}
+	return len(p), nil
+}
+
+// last is the last non-empty line.
+func (t *tail) last() string {
+	lines := bytes.Split(bytes.TrimSpace(t.b), []byte("\n"))
+	return string(bytes.TrimSpace(lines[len(lines)-1]))
 }
