@@ -7,6 +7,7 @@ package daemon
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -355,6 +356,7 @@ func (d *Daemon) startGame(core, path string, idle bool) error {
 // build reads the ini fresh, as main's sam_start does, and wires a session.
 func (d *Daemon) build() (*session.Session, error) {
 	d.reload.Store(false)
+	built := iniStamp(d.j(IniPath))
 	v, err := ini.Load(d.j(IniPath))
 	if err != nil {
 		return nil, err
@@ -497,7 +499,18 @@ func (d *Daemon) build() (*session.Session, error) {
 			ext.show(g, gameTimer)
 			static.launched(g)
 		},
-		Reload: d.reload.Load,
+		// The menu says when it changed the ini; an edit by hand (ssh, a
+		// script, another tool) is noticed by its content between games.
+		Reload: func() bool {
+			if d.reload.Load() {
+				return true
+			}
+			if now := iniStamp(d.j(IniPath)); now != built {
+				d.o.Log("MiSTer_SAM.ini changed; applying it from the next game")
+				return true
+			}
+			return false
+		},
 		OnEnd: func(e session.Ending, g launch.Game) {
 			static.stop()
 			if e == session.EndReload {
@@ -711,4 +724,15 @@ func (d *Daemon) handle(r control.Request) control.Reply {
 		return control.OK(nil)
 	}
 	return control.Fail("unknown command %q", r.Cmd)
+}
+
+// iniStamp is the ini's content, compared for equality only (a MiSTer
+// without a clock has no time stamp worth comparing).
+func iniStamp(path string) string {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256(b)
+	return string(sum[:])
 }

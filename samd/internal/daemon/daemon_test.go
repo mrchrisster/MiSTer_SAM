@@ -492,6 +492,34 @@ func TestReloadMuteOff(t *testing.T) {
 	}
 }
 
+// An ini edited by hand (no reload from the menu) applies from the next
+// game: the device run changed corelist over ssh and the session kept the old one.
+func TestHandEditedIniApplies(t *testing.T) {
+	r := newRig(t, baseIni)
+	defer r.shutdown(t)
+	r.call(t, "start", "")
+	r.waitFor(t, "a game", func() bool { return r.status(t).Core != "" })
+	if !r.m.Mounted(r.root + ConfigDir + "/Volume.dat") {
+		t.Fatal("not muted to begin with")
+	}
+	put(t, r.root, IniPath, strings.Replace(baseIni, `mute="Yes"`, `mute="No"`, 1))
+	loads := func() int {
+		n := 0
+		for _, c := range r.cmd.all() {
+			if strings.HasPrefix(c, "load_core ") {
+				n++
+			}
+		}
+		return n
+	}
+	before := loads()
+	r.call(t, "next", "")
+	r.waitFor(t, "the next game", func() bool { return loads() > before && r.status(t).Core != "" })
+	if r.m.Mounted(r.root + ConfigDir + "/Volume.dat") {
+		t.Fatal("still muted after mute was turned off")
+	}
+}
+
 // devMain is Main as the device showed it: on load_core the old Main and
 // the new one overlap for a few looks, then the new one runs alone.
 type devMain struct {
