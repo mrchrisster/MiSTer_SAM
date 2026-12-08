@@ -1388,21 +1388,18 @@ function sam_menu() {
            --backtitle "Super Attract Mode" --title "[ Main Menu ]" \
            --menu "Use arrow keys or d-pad to navigate" 0 0 0 \
               Start              "Start SAM" \
-              Startmonitor       "Start + SAM controller (SSH)" \
+              Startmonitor       "SAM controller: watch, skip, search (SSH)" \
               Stop               "Stop SAM" \
-              Skip               "Skip Game" \
-              Update             "Update to latest" \
+              Skip               "Skip game" \
               Ignore             "Ignore current game" \
               separator          "-----------------------------" \
-              menu_presets       "Presets & Game Modes" \
-              menu_coreconfig    "Configure Core List" \
-              menu_exitbehavior  "Configure Exit Behavior" \
-              menu_controller    "Configure Gamepad" \
+              menu_presets       "Game Modes" \
+              menu_coreconfig    "Cores" \
               menu_filters       "Filters" \
-              menu_addons        "Add-ons" \
-              menu_inieditor     "MiSTer_SAM.ini Editor" \
+              menu_controls      "Controls: gamepad, keyboard, mouse, exit" \
+              menu_addons        "Add-ons: video, music, tty2oled" \
               menu_settings      "Settings" \
-              menu_reset         "Reset or Uninstall SAM" \
+              menu_maintenance   "Maintenance: update, game lists, reset" \
               2> "${sam_menu_file}"
 
     local rc=$? choice=$(<"${sam_menu_file}")

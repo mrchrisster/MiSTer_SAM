@@ -1081,6 +1081,60 @@ function menu_inieditor() {
 #-------------------------------------------------------------------------------
 # SETTINGS
 #-------------------------------------------------------------------------------
+# Controls: everything about how input reaches SAM.
+function menu_controls() {
+  local rc choice
+  while true; do
+    dialog --clear --ascii-lines --no-tags --backtitle "Super Attract Mode" --title "[ Controls ]" \
+           --ok-label "Select" --cancel-label "Back" --menu "How you control SAM" 0 0 0 \
+             menu_controller   "Configure gamepad (Start and Next buttons)" \
+             menu_exitbehavior "Exit behavior (what a button press does)" \
+             menu_listen       "Which devices stop SAM: pad, keyboard, mouse" \
+      2> "${sam_menu_file}"
+    rc=$? choice=$(<"${sam_menu_file}")
+    clear
+    (( rc != 0 )) && return
+    "$choice"
+  done
+}
+
+function menu_listen() {
+  local e
+  dialog --clear --ascii-lines --no-tags --backtitle "Super Attract Mode" --title "[ Devices ]" \
+         --checklist "Input on these devices stops SAM:" 0 0 0 \
+           listenjoy      "Gamepad"  "$([[ "$(ini_get listenjoy)" =~ ^[Nn] ]] && echo off || echo on)" \
+           listenkeyboard "Keyboard" "$([[ "$(ini_get listenkeyboard)" =~ ^[Nn] ]] && echo off || echo on)" \
+           listenmouse    "Mouse"    "$([[ "$(ini_get listenmouse)" =~ ^[Nn] ]] && echo off || echo on)" \
+    2> "${sam_menu_file}" || return
+  local on=$(<"${sam_menu_file}")
+  clear
+  for e in listenjoy listenkeyboard listenmouse; do
+    if [[ " ${on//\"/} " == *" $e "* ]]; then samini_mod "$e" Yes; else samini_mod "$e" No; fi
+  done
+}
+
+# Maintenance: updates, game lists, the ini file, reset and uninstall.
+function menu_maintenance() {
+  local rc choice
+  while true; do
+    dialog --clear --ascii-lines --no-tags --backtitle "Super Attract Mode" --title "[ Maintenance ]" \
+           --ok-label "Select" --cancel-label "Back" --menu "Keep SAM up to date and tidy" 0 0 0 \
+             update           "Update SAM (branch: ${branch:-main})" \
+             update_beta      "Update to Beta (test branch)" \
+             menu_reset       "Game lists, reset, reinstall, uninstall" \
+             menu_inieditor   "Edit MiSTer_SAM.ini by hand" \
+      2> "${sam_menu_file}"
+    rc=$? choice=$(<"${sam_menu_file}")
+    clear
+    (( rc != 0 )) && return
+    case "$choice" in
+      update) parse_cmd update; return ;;
+      update_beta) samini_mod branch test; branch="test"; sam_update; return ;;
+      *) "$choice" ;;
+    esac
+  done
+}
+
 function menu_settings() {
   while true; do
     dialog --clear --ascii-lines --no-tags \
@@ -1093,7 +1147,6 @@ function menu_settings() {
              menu_autoplay              "Autoplay configuration" \
              menu_rating                "Rating filter: ${rating:-no} (off, kids, mature)" \
              menu_advancedsettings 		"Advanced Settings" \
-             update_beta                "Update to Beta (test branch)" \
       2> "${sam_menu_file}"
 
     local rc=$? choice=$(<"${sam_menu_file}")

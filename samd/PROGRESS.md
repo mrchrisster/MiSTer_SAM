@@ -58,6 +58,9 @@ Build the ARM binary:
       `samd find WORDS`, `samd launch CORE PATH` (plays it next, or starts SAM on it). Tested in a pty
 - [x] Settings > All settings: one line per ini key (bool toggles, choices, numbers), notes where a mode
       or BGM overrides a value; video and BGM switches go through their installers
+- [x] top menu regrouped as agreed: Start, SAM controller, Stop, Skip, Ignore | Game Modes, Cores, Filters,
+      Controls (gamepad, exit behavior, which devices stop SAM), Add-ons, Settings, Maintenance (update,
+      beta, game lists/reset, ini editor)
 - [x] Hardware: watcher dry run + samindex comparison (Dec 8)
 
 ## In progress / next
@@ -67,7 +70,7 @@ Build the ARM binary:
       match the MP4 item's names; the full Add-ons > Video settings page from the layout doc
 - [ ] bgm/tty2oled install from the menu, and a device run with both on
 - [ ] bash: menu items that call bash-engine internals directly (roulette, presets) checked one by one
-- [ ] menu: regrouped top level; `mode=` key with one-time ini migration (Settings page done)
+- [ ] menu: `mode=` key with one-time ini migration (Settings page and regrouped top level done)
 - [ ] controller: pause and mute keys; physical keyboard search on the TV (after controller search)
 - [ ] static screen: verify the /dev/mem scaler read on the device and tune Delta/Changed on real games
 - [ ] cfgcore_subfolder for core volume.cfg (main reads it from MiSTer.ini)
