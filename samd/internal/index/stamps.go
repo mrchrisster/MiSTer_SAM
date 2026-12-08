@@ -79,19 +79,26 @@ func stampLine(st os.FileInfo, p string) string {
 
 // StampsHold checks every stamped folder and zip; one changed or gone
 // means the list is rebuilt.
-func StampsHold(root, stamps string) bool {
+func StampsHold(root, stamps string) bool { return StampChanged(root, stamps) == "" }
+
+// StampChanged names the first stamped folder or zip that changed or is
+// gone, with the old and new stamp, or "" if none did.
+func StampChanged(root, stamps string) string {
 	for _, l := range strings.Split(stamps, "\n") {
 		if l == "" {
 			continue
 		}
 		parts := strings.SplitN(l, " ", 3)
 		if len(parts) != 3 {
-			return false
+			return "a damaged stamp line"
 		}
 		st, err := os.Stat(root + parts[2])
-		if err != nil || stampLine(st, parts[2]) != l+"\n" {
-			return false
+		if err != nil {
+			return parts[2] + " is gone"
+		}
+		if now := stampLine(st, parts[2]); now != l+"\n" {
+			return parts[2] + " (was " + parts[0] + " " + parts[1] + ", now " + strings.Join(strings.SplitN(now, " ", 3)[:2], " ") + ")"
 		}
 	}
-	return true
+	return ""
 }

@@ -26,6 +26,13 @@ type FileStore struct {
 	Dir     string
 	Root    string // prefix for the paths stamped (tests)
 	Sources func(core string) string
+	Log     func(format string, a ...any) // why a list is scanned again
+}
+
+func (s FileStore) logf(format string, a ...any) {
+	if s.Log != nil {
+		s.Log(format, a...)
+	}
 }
 
 func (s FileStore) path(core string) string { return filepath.Join(s.Dir, core+"_gamelist.txt") }
@@ -45,7 +52,16 @@ func (s FileStore) Load(core string) ([]string, bool) {
 			return nil, false
 		}
 		head, stamps, ok := bytes.Cut(got, []byte(index.StampSep))
-		if !ok || !bytes.Equal(head, []byte(want)) || !index.StampsHold(s.Root, string(stamps)) {
+		switch {
+		case !ok:
+			s.logf("%s: the list has no folder stamps yet; scanning once", core)
+			return nil, false
+		case !bytes.Equal(head, []byte(want)):
+			s.logf("%s: the game folders present changed; scanning", core)
+			return nil, false
+		}
+		if why := index.StampChanged(s.Root, string(stamps)); why != "" {
+			s.logf("%s: games changed in %s; scanning", core, why)
 			return nil, false
 		}
 	}
