@@ -86,3 +86,33 @@ func TestCommandsNeverShareARead(t *testing.T) {
 		}
 	}
 }
+
+// Each Main makes a new FIFO: a command in the old one is lost.
+func TestReplacedFIFO(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "cmd")
+	mk := func() *os.File {
+		os.Remove(p)
+		if err := syscall.Mkfifo(p, 0o666); err != nil {
+			t.Fatal(err)
+		}
+		f, err := os.OpenFile(p, os.O_RDWR|syscall.O_NONBLOCK, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	old := mk()
+	defer old.Close()
+	c := Cmd{Path: p}
+	if err := c.Send("load_core menu"); err != nil {
+		t.Fatal(err)
+	}
+	if c.Replaced() {
+		t.Fatal("replaced before Main restarted")
+	}
+	nf := mk()
+	defer nf.Close()
+	if !c.Replaced() {
+		t.Fatal("new FIFO not noticed")
+	}
+}

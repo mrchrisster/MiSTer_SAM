@@ -65,6 +65,29 @@ func (c Cmd) Send(cmd string) error {
 // sendMu keeps samd's own commands from interleaving.
 var sendMu sync.Mutex
 
+// lastIno is the inode of the FIFO the last command went into.
+var lastIno uint64
+
+// Replacer is a Commander that can tell whether its last command was lost.
+type Replacer interface {
+	Replaced() bool
+}
+
+// Replaced reports whether the FIFO the last command went into has been
+// replaced. Each Main makes a new /dev/MiSTer_cmd (unlink, mkfifo) when its
+// main loop starts, so a command written to the old one while Main was
+// restarting into another core is gone with it.
+func (c Cmd) Replaced() bool {
+	sendMu.Lock()
+	ino := lastIno
+	sendMu.Unlock()
+	var st syscall.Stat_t
+	if ino == 0 || syscall.Stat(c.path(), &st) != nil {
+		return false
+	}
+	return uint64(st.Ino) != ino
+}
+
 // drainWait is how long a command waits for Main to read what is already
 // in the FIFO before writing its own. Main reads its pipe only from its main
 // loop, so while a big game loads (a CPS2 set into RAM) a command sent then
@@ -89,6 +112,11 @@ func (c Cmd) write(line []byte) error {
 	}
 	defer f.Close()
 	waitDrained(f, drainWait)
+	if st, err := f.Stat(); err == nil {
+		if sys, ok := st.Sys().(*syscall.Stat_t); ok {
+			lastIno = uint64(sys.Ino)
+		}
+	}
 	n, err := f.Write(line)
 	if err != nil {
 		return err
@@ -124,7 +152,10 @@ type Recorder struct {
 	Cmds   []string
 	Err    error
 	OnSend func(cmd string) // tests: act like Main
+	Lost   func() bool      // tests: Replaced
 }
+
+func (r *Recorder) Replaced() bool { return r.Lost != nil && r.Lost() }
 
 func (r *Recorder) Send(cmd string) error {
 	if r.Err != nil {

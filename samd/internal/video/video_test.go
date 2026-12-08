@@ -338,3 +338,20 @@ func TestTVCFromInstalledLists(t *testing.T) {
 		t.Fatalf("%v", tvc)
 	}
 }
+
+func TestTooBigVideosSkipped(t *testing.T) {
+	xml := `<files>
+<file name="a.mp4" source="original"><width>640</width><height>480</height></file>
+<file name="b.mp4" source="original"><width>1280</width><height>960</height></file>
+<file name="c.mp4" source="original"></file>
+</files>`
+	v, err := ParseArchiveFiles(strings.NewReader(xml), "item")
+	if err != nil || len(v) != 2 || v[0].Name != "a.mp4" || v[1].Name != "c.mp4" {
+		t.Fatalf("%v %v", v, err)
+	}
+	p := &Picker{Videos: v, Commercials: []Commercial{{Video: v[1], Core: "nes"}}, Log: func(string, ...any) {}}
+	p.Unplayable("/tmp/.SAM_tmp/SAMvideos/c.mp4")
+	if len(p.Videos) != 1 || len(p.Commercials) != 0 {
+		t.Fatalf("%v %v", p.Videos, p.Commercials)
+	}
+}

@@ -3,6 +3,7 @@ package video
 import (
 	"context"
 	"math/rand/v2"
+	"path/filepath"
 	"sync"
 
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/picker"
@@ -46,7 +47,10 @@ func (p *Picker) videoTurn() bool {
 }
 
 func (p *Picker) Next() (picker.Pick, error) {
-	if len(p.Videos)+len(p.Commercials) > 0 && p.videoTurn() {
+	p.mu.Lock()
+	n := len(p.Videos) + len(p.Commercials)
+	p.mu.Unlock()
+	if n > 0 && p.videoTurn() {
 		if pk, ok := p.video(); ok {
 			return pk, nil
 		}
@@ -58,15 +62,42 @@ func (p *Picker) NextOn(core string) (picker.Pick, error) { return p.Inner.NextO
 func (p *Picker) Drop(core string)                        { p.Inner.Drop(core) }
 func (p *Picker) Exclude(core, game string)               { p.Inner.Exclude(core, game) }
 
+// Unplayable drops a video the player refused (file is the fetched path),
+// so this session does not pick it again.
+func (p *Picker) Unplayable(file string) {
+	name := filepath.Base(file)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	vids := p.Videos[:0:0]
+	for _, v := range p.Videos {
+		if safeName(v.Name) != name {
+			vids = append(vids, v)
+		}
+	}
+	tvc := p.Commercials[:0:0]
+	for _, c := range p.Commercials {
+		if safeName(c.Video.Name) != name {
+			tvc = append(tvc, c)
+		}
+	}
+	if len(vids) != len(p.Videos) || len(tvc) != len(p.Commercials) {
+		p.Log("SAM video: skipping %s from now on", name)
+	}
+	p.Videos, p.Commercials = vids, tvc
+}
+
 func (p *Picker) video() (picker.Pick, bool) {
+	p.mu.Lock()
+	vids, tvc := p.Videos, p.Commercials
+	p.mu.Unlock()
 	ctx := context.Background()
 	if p.TVC {
 		enabled := map[string]bool{}
 		for _, c := range p.Cores {
 			enabled[c] = true
 		}
-		for _, i := range p.Rand.Perm(len(p.Commercials)) {
-			c := p.Commercials[i]
+		for _, i := range p.Rand.Perm(len(tvc)) {
+			c := tvc[i]
 			if !enabled[c.Core] {
 				continue
 			}
@@ -83,10 +114,10 @@ func (p *Picker) video() (picker.Pick, bool) {
 		}
 		p.Log("no commercial matches a game you have; playing a plain video")
 	}
-	if len(p.Videos) == 0 {
+	if len(vids) == 0 {
 		return picker.Pick{}, false
 	}
-	v := pickOne(p.Rand, p.Videos)
+	v := pickOne(p.Rand, vids)
 	file, err := p.Fetch(ctx, v)
 	if err != nil {
 		p.Log("video %s: %v", v.Name, err)

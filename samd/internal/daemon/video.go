@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"math/rand/v2"
+	"strings"
 	"time"
 
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/ini"
@@ -87,5 +88,12 @@ func (d *Daemon) withVideo(v ini.Values, inner session.Picker, cores []string, m
 		vp.TVC = true
 		vp.Commercials = video.Commercials(vids, video.LoadTVC(d.o.Gamelists, d.j(Gamelists), d.j(SamDir+"/tvc")))
 	}
-	return videoSetup{picker: vp, play: p.Play}, true
+	play := func(ctx context.Context, file string) error {
+		err := p.Play(ctx, file)
+		if err != nil && strings.Contains(err.Error(), "larger than") {
+			vp.Unplayable(file)
+		}
+		return err
+	}
+	return videoSetup{picker: vp, play: play}, true
 }

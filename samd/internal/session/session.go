@@ -642,12 +642,26 @@ func (s *Session) loadMenu() {
 	if before.PID == 0 {
 		return // no Main to watch; the command is in its pipe
 	}
-	// Once: a second load_core would restart the menu again. Main reads the
-	// command when the game it is busy loading is up.
+	// Once, normally: a second load_core would restart the menu again. Main
+	// reads the command when the game it is busy loading is up. But a stop
+	// that lands while Main restarts into a game writes into the old Main's
+	// FIFO, which the new Main replaces: then, and only then, send again.
+	r, _ := s.cfg.Cmd.(mister.Replacer)
+	sends := 1
 	deadline := time.Now().Add(s.cfg.MenuWait)
 	for time.Now().Before(deadline) {
-		if m := s.cfg.Main(); m.Settled() && m.PID != before.PID && m.Menu() {
+		m := s.cfg.Main()
+		if m.Settled() && m.PID != before.PID && m.Menu() {
 			return
+		}
+		if r != nil && sends < 3 && m.Settled() && !m.Menu() && r.Replaced() {
+			s.cfg.Log("the menu command was lost while Main restarted into %s; sending it again", m.Core())
+			if err := s.cfg.Cmd.Send("load_core " + s.cfg.MenuPath); err != nil {
+				s.cfg.Log("loading the menu: %v", err)
+				return
+			}
+			sends++
+			deadline = time.Now().Add(s.cfg.MenuWait)
 		}
 		time.Sleep(100 * time.Millisecond)
 	}

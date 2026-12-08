@@ -104,6 +104,8 @@ type fakeMain struct {
 	mu   sync.Mutex
 	st   mister.MainState
 	hung bool
+	lose bool // the next load lands while Main restarts into the game
+	gone bool // the FIFO the last command went into was replaced
 }
 
 func (m *fakeMain) Main() mister.MainState {
@@ -120,6 +122,12 @@ func (m *fakeMain) load(cmd string) {
 	if m.hung || !strings.HasPrefix(cmd, "load_core ") {
 		return
 	}
+	m.gone = false
+	if m.lose {
+		m.lose, m.gone = false, true
+		m.st = mister.MainState{PID: m.st.PID + 2, Count: 1, Args: m.st.Args}
+		return
+	}
 	m.st = mister.MainState{PID: m.st.PID + 2, Count: 1, Args: []string{"/media/fat/MiSTer", strings.TrimPrefix(cmd, "load_core ")}}
 }
 
@@ -132,6 +140,7 @@ func newRig(cores ...string) *rig {
 		main:   &fakeMain{st: mister.MainState{PID: 100, Count: 1, Args: []string{"/media/fat/MiSTer", "/media/fat/_Console/NES.rbf"}}},
 	}
 	r.cmd.OnSend = r.main.load
+	r.cmd.Lost = func() bool { r.main.mu.Lock(); defer r.main.mu.Unlock(); return r.main.gone }
 	r.s = New(Config{
 		Picker: r.p, Launcher: r.l, Cmd: r.cmd, GameTimer: time.Hour,
 		ListenJoy: true, ListenKeyboard: true, ListenMouse: false,
@@ -224,6 +233,22 @@ func TestMenuLoadedOnce(t *testing.T) {
 	r.finish(t, done)
 	if len(r.cmd.Cmds) != 1 || r.restored != 1 {
 		t.Fatalf("cmds %v restored %d", r.cmd.Cmds, r.restored)
+	}
+}
+
+// A stop that lands while Main restarts into the game goes into the old
+// Main's FIFO and is lost: the menu is asked for again, once.
+func TestStopDuringRestartResendsMenu(t *testing.T) {
+	r := newRig("nes")
+	done := r.start(context.Background(), "")
+	r.waitLaunch(t)
+	r.main.mu.Lock()
+	r.main.lose = true
+	r.main.mu.Unlock()
+	r.events <- Event{Kind: CmdStop}
+	r.finish(t, done)
+	if len(r.cmd.Cmds) != 2 || !r.main.Main().Menu() {
+		t.Fatalf("cmds %v main %+v", r.cmd.Cmds, r.main.Main())
 	}
 }
 

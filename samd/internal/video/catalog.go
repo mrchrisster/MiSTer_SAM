@@ -35,6 +35,8 @@ func ParseArchiveFiles(r io.Reader, item string) ([]Video, error) {
 		Files []struct {
 			Name   string `xml:"name,attr"`
 			Source string `xml:"source,attr"`
+			Width  int    `xml:"width"`
+			Height int    `xml:"height"`
 		} `xml:"file"`
 	}
 	if err := xml.NewDecoder(r).Decode(&doc); err != nil {
@@ -42,13 +44,25 @@ func ParseArchiveFiles(r io.Reader, item string) ([]Video, error) {
 	}
 	var out []Video
 	for _, f := range doc.Files {
-		if !playable[strings.ToLower(path.Ext(f.Name))] {
+		if !playable[strings.ToLower(path.Ext(f.Name))] || !Fits(f.Width, f.Height) {
 			continue
 		}
 		u := "https://archive.org/download/" + item + "/" + escapePath(f.Name)
 		out = append(out, Video{Name: path.Base(f.Name), URL: u})
 	}
 	return out, nil
+}
+
+// The H264 core's player plays at most 720p ("1280x960 is larger than
+// 720p"); some files in the 640x480 collection are not 640x480.
+const maxW, maxH = 1280, 720
+
+// Fits reports whether a video of w x h can play; 0 is unknown and fits.
+func Fits(w, h int) bool {
+	if w < h {
+		w, h = h, w // portrait
+	}
+	return w <= maxW && h <= maxH
 }
 
 func escapePath(p string) string {
