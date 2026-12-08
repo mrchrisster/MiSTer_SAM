@@ -522,3 +522,14 @@ func TestInputDuringLoadCounts(t *testing.T) {
 		t.Fatalf("%+v", res)
 	}
 }
+
+// A hung Main reads no commands: the session ends at once and sends no
+// menu (it would only sit unread for MenuWait).
+func TestHungMainGetsNoMenu(t *testing.T) {
+	r := newRig("nes", "snes")
+	r.l.failCore = map[string]error{"nes": launch.ErrMainHung, "snes": launch.ErrMainHung}
+	res := r.finish(t, r.start(context.Background(), "nes"))
+	if res.end != EndError || !errors.Is(res.err, launch.ErrMainHung) || len(r.cmd.Cmds) != 0 || r.restored != 1 {
+		t.Fatalf("%+v cmds %v restored %d", res, r.cmd.Cmds, r.restored)
+	}
+}

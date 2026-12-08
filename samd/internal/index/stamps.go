@@ -54,7 +54,7 @@ func SourcesWithStamps(root, sources string, games []string) string {
 			continue
 		}
 		for _, e := range ents {
-			if e.IsDir() {
+			if e.IsDir() && !coreWrites(e.Name()) {
 				want[path.Join(d, e.Name())] = true
 			}
 		}
@@ -67,6 +67,17 @@ func SourcesWithStamps(root, sources string, games []string) string {
 	}
 	sort.Strings(lines)
 	return sources + StampSep + strings.Join(lines, "")
+}
+
+// coreWrites names folders a core writes into while it plays (the Amiga
+// core's shared folder gets ags_current and Amiga_vadjust.dat): stamping
+// one would rescan after every game. Games are never in them.
+func coreWrites(name string) bool {
+	switch strings.ToLower(name) {
+	case "shared", "saves", "savestates", "screenshots":
+		return true
+	}
+	return false
 }
 
 // stampLine is compared for equality only, never as older or newer: a

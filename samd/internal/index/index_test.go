@@ -272,3 +272,20 @@ func TestStampsCompareForEquality(t *testing.T) {
 		t.Fatal("folder changed with an older time stamp not seen")
 	}
 }
+
+// The Amiga core writes ags_current into games/Amiga/shared while it
+// plays: that folder is not stamped, or every Amiga game would rescan.
+func TestCoreWrittenFoldersNotStamped(t *testing.T) {
+	root := t.TempDir()
+	os.MkdirAll(filepath.Join(root, "games", "Amiga", "shared"), 0o755)
+	os.MkdirAll(filepath.Join(root, "games", "Amiga", "new"), 0o755)
+	src := SourcesWithStamps(root, "/games/Amiga\n", []string{"/games/Amiga/a.adf"})
+	if strings.Contains(src, "/shared") || !strings.Contains(src, "/games/Amiga/new") {
+		t.Fatal(src)
+	}
+	_, stamps, _ := strings.Cut(src, StampSep)
+	os.WriteFile(filepath.Join(root, "games", "Amiga", "shared", "ags_current"), []byte("x"), 0o644)
+	if !StampsHold(root, stamps) {
+		t.Fatal(StampChanged(root, stamps))
+	}
+}

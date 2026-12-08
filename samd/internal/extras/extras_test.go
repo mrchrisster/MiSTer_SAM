@@ -216,10 +216,16 @@ func TestProcsFind(t *testing.T) {
 	cmd := exec.Command("sleep", "30")
 	cmd.Start()
 	defer cmd.Process.Kill()
+	// the child shows as sleep only once it has exec'd: give it a moment
 	found := false
-	for _, pid := range (Procs{}).Find("sleep") {
-		if pid == cmd.Process.Pid {
-			found = true
+	for i := 0; i < 100 && !found; i++ {
+		for _, pid := range (Procs{}).Find("sleep") {
+			if pid == cmd.Process.Pid {
+				found = true
+			}
+		}
+		if !found {
+			time.Sleep(20 * time.Millisecond)
 		}
 	}
 	if !found {

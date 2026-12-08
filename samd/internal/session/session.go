@@ -154,6 +154,7 @@ type Session struct {
 
 	mu     sync.Mutex
 	status Status
+	hung   bool // Main stopped reading its commands: send it nothing more
 
 	stopOnce sync.Once
 	stop     chan struct{}
@@ -405,8 +406,12 @@ func (s *Session) launchNext(ctx context.Context, core, path string, events <-ch
 			continue
 		}
 		if errors.Is(err, launch.ErrMainHung) {
-			// Another load_core would hang behind the first: stop here.
-			return launch.Game{}, nil, nil, nil, fmt.Errorf("%w: %v", ErrNothingToPlay, err)
+			// Another load_core would hang behind the first: stop here,
+			// and send no menu either (it would only wait 20 s unread).
+			s.mu.Lock()
+			s.hung = true
+			s.mu.Unlock()
+			return launch.Game{}, nil, nil, nil, fmt.Errorf("%w: %w", ErrNothingToPlay, err)
 		}
 		if failures++; failures >= s.cfg.LaunchFailed {
 			return launch.Game{}, nil, nil, nil, fmt.Errorf("%w: %d launches failed, last: %v", ErrNothingToPlay, failures, err)
@@ -625,6 +630,13 @@ func (s *Session) finish(end Ending, g launch.Game) {
 			}
 		}
 	case EndMenu, EndError:
+		s.mu.Lock()
+		hung := s.hung
+		s.mu.Unlock()
+		if hung {
+			restore()
+			break
+		}
 		// Menu first, sound second, so the game never plays loud on its way out.
 		s.loadMenu()
 		restore()
