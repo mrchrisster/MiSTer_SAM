@@ -203,10 +203,10 @@ function init_vars() {
 	
 	# SPECIAL CORES
 	if [[ "${corelist[@]}" == *"amiga"* ]] || [[ "${corelist[@]}" == *"amigacd32"* ]] || [[ "${corelist[@]}" == *"ao486"* ]] && [ -f "${mrsampath}"/samindex ]; then
-		declare -g amigapath="$("${mrsampath}"/samindex -q -s amiga -d |awk -F':' '{print $2}')"
+		declare -g amigapath="$(samindex -q -s amiga -d |awk -F':' '{print $2}')"
 		declare -g amigacore="$(find /media/fat/_Computer/ -iname "*minimig*")"
-		declare -g amigacd32path="$("${mrsampath}"/samindex -q -s amigacd32 -d |awk -F':' '{print $2}')"
-		declare -g ao486path="$("${mrsampath}"/samindex -q -s ao486 -d |awk -F':' '{print $2}')"
+		declare -g amigacd32path="$(samindex -q -s amigacd32 -d |awk -F':' '{print $2}')"
+		declare -g ao486path="$(samindex -q -s ao486 -d |awk -F':' '{print $2}')"
 	fi
 	
 	
@@ -1231,6 +1231,16 @@ function get_h264player() {
 	rm -f "${zip}"
 	sync
 	[ -x "${h264_player}" ] && echo "Installed: ${h264_player}"
+}
+
+# samindex builds game lists: samd's indexer under samd (same options as
+# the old samindex), the old binary otherwise.
+function samindex() {
+	if use_samd; then
+		"${samd_bin}" index "$@"
+	else
+		"${mrsampath}/samindex" "$@"
+	fi
 }
 
 function samd_monitor() {
@@ -2263,10 +2273,17 @@ function build_gamelist() {
     sleep 1
 
     # 3. EXECUTION: Run the indexer to generate the list.
-    # The tool is run twice to work around a potential issue where it misses files on the first pass.
-    "${mrsampath}/samindex" -q -s "$core" -o "$outdir"
-    "${mrsampath}/samindex" -q -s "$core" -o "$outdir"
-    rc=$?
+    # The old samindex is run twice because it could miss files on the first
+    # pass (it ignored read errors). samd's indexer retries reads and keeps
+    # the old list when a scan is incomplete, so once is enough.
+    if use_samd; then
+        samindex -q -s "$core" -o "$outdir"
+        rc=$?
+    else
+        samindex -q -s "$core" -o "$outdir"
+        samindex -q -s "$core" -o "$outdir"
+        rc=$?
+    fi
 
     # 4. POST-PROCESSING: Handle results and cleanup.
     file="${outdir}/${core}_gamelist.txt"
@@ -2576,7 +2593,7 @@ function build_m82_list() {
 
 	if [ ! -f "${gamelistpath}"/nes_gamelist.txt ]; then
 		samdebug "Creating NES gamelist"
-		${mrsampath}/samindex -q -s "nes" -o "${gamelistpath}" 
+		samindex -q -s "nes" -o "${gamelistpath}" 
 		if [ $? -gt 1 ]; then
 			echo "Error: NES gamelist missing. Make sure you have NES games." 
 		fi
@@ -3677,7 +3694,7 @@ function check_zips() { # check_zips core
         #samdebug -n "Checking zips on disk..."
         if [ "${checkzipsondisk}" == "yes" ] || [ "${force_zip_scan}" == "yes" ]; then
                 # Check for new zips
-                corepath="$("${mrsampath}"/samindex -q -s "${1}" -d |awk -F':' '{print $2}')"
+                corepath="$(samindex -q -s "${1}" -d |awk -F':' '{print $2}')"
                 readarray -t files <<< "$(find "${corepath}" -maxdepth 2 -type f -name "*.zip")"
                 extgrep=$(echo ".${CORE_EXT[${1}]}" | sed -e "s/,/\\\|/g"| sed 's/,/,./g')
                 # Check which files have valid roms

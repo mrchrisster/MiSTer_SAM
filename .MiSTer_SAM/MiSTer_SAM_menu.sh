@@ -1396,7 +1396,7 @@ function menu_reset_gamelists() {
     case "${choice,,}" in
       menu_creategl)
         dialog --infobox "Creating all game lists..." 5 40
-		${mrsampath}/samindex -o "${gamelistpath}"
+		samindex -o "${gamelistpath}"
 		
 		if [ ${inmenu} -eq 1 ]; then
 			sleep 1

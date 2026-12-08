@@ -44,6 +44,8 @@ Build the ARM binary:
       the H264 core + player (pinned v1.1.0, only _Other/ and h264player/ from the zip; tested download);
       SVC preset skips the CRT/HDMI and mplayer steps; Game Roulette entry fixed (called a missing function);
       BGM always mutes games, as main (the BGM switch sets mute=No)
+- [x] bash game list building uses `samd index` under samd (same options); the run-twice workaround only
+      stays for the old samindex
 - [x] Hardware: watcher dry run + samindex comparison (Dec 8)
 
 ## In progress / next
