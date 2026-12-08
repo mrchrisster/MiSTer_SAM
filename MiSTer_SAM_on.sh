@@ -1198,6 +1198,11 @@ function parse_cmd() {
     monitor)            sam_monitor ;;
     playcurrent)        playcurrentgame=yes; play_or_exit ;;
     juststop)           kill_all_sams; playcurrentgame=no; play_or_exit ;;
+    # Called by the button watcher (MiSTer_SAM_MCP.py) when a button stops SAM.
+    exit_to_menu)       exit_sam menu ;;
+    exit_to_menu_fast)  exit_sam fast ;;
+    exit_to_game)       exit_sam game ;;
+    unmute)             only_unmute_if_needed || true ;;
     
     enable)             env_check enable; sam_enable ;;
     disable)            sam_cleanup; sam_disable ;;
@@ -2832,6 +2837,8 @@ function load_core() { # load_core core [/path/to/rom] [name_of_rom]
 
 
 	# Time to launch this puppy
+    # Remember the exact launch so exit_to_game can reload it unmuted.
+    printf '%s\n' "${launch_cmd}" > /tmp/.SAM_tmp/launch_cmd
     echo "${launch_cmd}" >/dev/MiSTer_cmd
     
     if [ -n "${post_launch_hook}" ]; then
@@ -2925,6 +2932,48 @@ function there_can_be_only_one() {
 function kill_all_sams() {
 	# Kill all SAM processes except for currently running
 	ps -ef | grep -i '[M]iSTer_SAM' | awk -v me=${sampid} '$1 != me {print $1}' | xargs kill &>/dev/null
+}
+
+# Stop the helpers SAM started for this session.
+function sam_stop_services() {
+	if [ "${samvideo}" == "yes" ]; then
+		kill -9 $(ps -o pid,args | grep '[m]player' | awk '{print $1}') 2>/dev/null
+	fi
+	bgm_stop
+	tty_exit
+}
+
+# Clean up after a button press stopped SAM. The button watcher then kills the
+# SAM session itself, so everything that must be undone happens here: restore
+# the volume, remove SAM's mounts and stop BGM, tty2oled and video playback.
+function exit_sam() { # exit_sam menu|fast|game
+	case "${1:-menu}" in
+		fast)
+			# The watcher loads the menu right after this returns, so only the
+			# volume is restored before returning; the rest runs in background.
+			only_unmute_if_needed || true
+			( sam_stop_services; sam_cleanup ) </dev/null &>/dev/null &
+			: > /tmp/ACTIVEGAME
+			;;
+		menu)
+			sam_cleanup
+			sam_stop_services
+			timeout 1s sh -c "echo 'load_core /media/fat/menu.rbf' > /dev/MiSTer_cmd"
+			: > /tmp/ACTIVEGAME
+			;;
+		game)
+			local reload=""
+			[ "${mute}" == "core" ] && [ -s /tmp/.SAM_tmp/launch_cmd ] && reload="$(< /tmp/.SAM_tmp/launch_cmd)"
+			sam_cleanup
+			if [ -n "${reload}" ]; then
+				# MiSTer reads <core>_volume.cfg only when a core loads, so reload the
+				# game now that sam_cleanup removed the muted copy.
+				echo "SAM stopped. Reloading game with sound..."
+				timeout 1s sh -c 'printf "%s\n" "$1" > /dev/MiSTer_cmd' _ "${reload}"
+			fi
+			sam_stop_services
+			;;
+	esac
 }
 
 function play_or_exit() {
