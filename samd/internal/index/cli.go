@@ -1,9 +1,11 @@
 package index
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -91,8 +93,10 @@ func Main(args []string, stdout, stderr io.Writer, sc Scanner, version string) i
 	}
 
 	total, failed, step := 0, false, 0
+	CleanTemps(*out, 10*time.Minute)
 	for _, s := range systems {
 		var files []string
+		incomplete := false
 		for _, j := range jobs {
 			if j.sys.SamID != s.SamID {
 				continue
@@ -100,7 +104,10 @@ func Main(args []string, stdout, stderr io.Writer, sc Scanner, version string) i
 			say(step, fmt.Sprintf("Scanning %s (%s)", s.SamID, j.folder))
 			step++
 			f, err := sc.Files(s, j.folder)
-			if err != nil {
+			if errors.Is(err, ErrIncomplete) {
+				fmt.Fprintf(stderr, "samindex: %s: %v\n", s.SamID, err)
+				incomplete = true
+			} else if err != nil {
 				fmt.Fprintf(stderr, "samindex: %v\n", err)
 				failed = true
 				continue
@@ -110,6 +117,17 @@ func Main(args []string, stdout, stderr io.Writer, sc Scanner, version string) i
 		if *noDupes {
 			files = UniqueNames(files)
 		}
+		// A scan that could not read everything never replaces a good list:
+		// the next run tries again. With no list yet, a partial one is
+		// better than none.
+		if incomplete {
+			if old, ok := ReadList(filepath.Join(*out, s.ListName())); ok {
+				fmt.Fprintf(stderr, "samindex: %s: kept the previous list (%d games)\n", s.SamID, len(old))
+				total += len(old)
+				failed = true
+				continue
+			}
+		}
 		// Like main's samindex, an empty result leaves any old list alone.
 		if len(files) == 0 {
 			continue
@@ -118,6 +136,13 @@ func Main(args []string, stdout, stderr io.Writer, sc Scanner, version string) i
 			fmt.Fprintf(stderr, "samindex: %v\n", err)
 			failed = true
 			continue
+		}
+		if !incomplete && !*noDupes {
+			// Lets SAM trust this list without scanning again.
+			src := filepath.Join(*out, SourcesFile(s.ListName()))
+			if err := WriteFileAtomic(src, []byte(SourcesText(sc.Folders(s, false)))); err != nil {
+				fmt.Fprintf(stderr, "samindex: %v\n", err)
+			}
 		}
 		total += len(files)
 	}

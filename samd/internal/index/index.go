@@ -8,6 +8,7 @@ package index
 
 import (
 	"archive/zip"
+	"bytes"
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -18,6 +19,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/ZaparooProject/zaparoo-core/mister/catalog"
 )
@@ -112,9 +114,89 @@ func All() []System {
 }
 
 // Scanner finds folders and files. Root is prepended to every path for tests.
+//
+// Every directory and zip read is retried before it is given up on, and a
+// read that still fails makes the scan incomplete instead of silently
+// leaving games out. The old samindex ignored these errors, so a slow or
+// briefly failing card or USB drive produced a short list that looked
+// complete; running it a second time "fixed" it.
 type Scanner struct {
 	Root  string
 	Roots []string // storage roots in priority order; default sam_compat.json's
+
+	// Test hooks; nil means the real filesystem.
+	ReadDir func(path string) ([]fs.DirEntry, error)
+	ListZip func(path string) ([]string, error)
+
+	Retries int           // extra attempts per read; default 3
+	Backoff time.Duration // first retry delay, doubling; default 200ms
+}
+
+// IncompleteError lists the folders and zips that could not be read.
+// Files returns it together with every game it did find.
+type IncompleteError struct{ Paths []string }
+
+func (e *IncompleteError) Error() string {
+	return fmt.Sprintf("could not read %d path(s), first %s", len(e.Paths), e.Paths[0])
+}
+
+// ErrIncomplete matches an *IncompleteError with errors.Is.
+var ErrIncomplete = errors.New("scan incomplete")
+
+func (e *IncompleteError) Is(target error) bool { return target == ErrIncomplete }
+
+func (sc Scanner) retry(f func() error) error {
+	tries, wait := sc.Retries, sc.Backoff
+	if tries == 0 {
+		tries = 3
+	}
+	if wait == 0 {
+		wait = 200 * time.Millisecond
+	}
+	err := f()
+	for i := 0; i < tries && err != nil && !permanent(err); i++ {
+		time.Sleep(wait)
+		wait *= 2
+		err = f()
+	}
+	return err
+}
+
+// permanent errors won't go away by asking again.
+func permanent(err error) bool {
+	return errors.Is(err, fs.ErrNotExist) || errors.Is(err, zip.ErrFormat) ||
+		errors.Is(err, zip.ErrAlgorithm) || errors.Is(err, zip.ErrChecksum)
+}
+
+func (sc Scanner) readDir(p string) ([]fs.DirEntry, error) {
+	var out []fs.DirEntry
+	err := sc.retry(func() error {
+		var err error
+		if sc.ReadDir != nil {
+			out, err = sc.ReadDir(p)
+		} else {
+			out, err = os.ReadDir(p)
+		}
+		return err
+	})
+	return out, err
+}
+
+// List reads a folder with the same retries the scan uses.
+func (sc Scanner) List(dir string) ([]fs.DirEntry, error) { return sc.readDir(sc.Root + dir) }
+
+func (sc Scanner) listZip(p string) ([]string, error) {
+	var out []string
+	err := sc.retry(func() error {
+		var err error
+		if sc.ListZip != nil {
+			out, err = sc.ListZip(p)
+		} else {
+			out, err = zipMembers(p)
+		}
+		return err
+	})
+	return out, err
 }
 
 func (sc Scanner) roots() []string {
@@ -190,72 +272,86 @@ func (s System) match(path string) bool {
 }
 
 // Files lists the games in one folder: files with a matching extension and
-// matching members of zip files, as "/path/Games.zip/inner/Game.nes".
-// Symlinked folders are followed once; broken links are skipped.
+// matching members of zip files, as "/path/Games.zip/inner/Game.nes", in
+// the same order as a depth-first walk of sorted names. Symlinked folders
+// are followed once; broken links and damaged zips are skipped. If a folder
+// or zip cannot be read even after retries, the games found are returned
+// with an *IncompleteError.
 func (sc Scanner) Files(s System, folder string) ([]string, error) {
-	var out []string
+	var out, problems []string
 	visited := map[string]bool{}
-	var walk func(real, display string) error
-	walk = func(real, display string) error {
-		return filepath.WalkDir(real, func(path string, d fs.DirEntry, err error) error {
-			if err != nil {
-				if path == real {
-					return err
-				}
-				return nil // unreadable entry: skip it, keep the rest
-			}
-			rel, _ := filepath.Rel(real, path)
-			shown := filepath.Join(display, rel)
-			if d.IsDir() {
-				if path != real && strings.HasPrefix(d.Name(), ".") {
-					return filepath.SkipDir
-				}
-				key, _ := filepath.EvalSymlinks(path)
-				if visited[key] {
-					return filepath.SkipDir
-				}
-				visited[key] = true
-				return nil
-			}
-			if d.Type()&fs.ModeSymlink != 0 {
-				target, err := filepath.EvalSymlinks(path)
+	var walk func(real, shown string) error
+	walk = func(real, shown string) error {
+		key, err := filepath.EvalSymlinks(real)
+		if err != nil {
+			key = real
+		}
+		if visited[key] {
+			return nil
+		}
+		visited[key] = true
+		entries, err := sc.readDir(real)
+		if err != nil {
+			return err
+		}
+		for _, e := range entries {
+			name := e.Name()
+			full, disp := filepath.Join(real, name), filepath.Join(shown, name)
+			isDir := e.IsDir()
+			if e.Type()&fs.ModeSymlink != 0 {
+				st, err := os.Stat(full)
 				if err != nil {
-					return nil
+					continue // broken link
 				}
-				st, err := os.Stat(target)
-				if err != nil {
-					return nil
-				}
-				if st.IsDir() {
-					return walk(target, shown)
-				}
+				isDir = st.IsDir()
 			}
-			if strings.HasSuffix(strings.ToLower(path), ".zip") {
-				for _, m := range zipMembers(path) {
+			if isDir {
+				if strings.HasPrefix(name, ".") {
+					continue
+				}
+				if err := walk(full, disp); err != nil {
+					problems = append(problems, strings.TrimPrefix(full, sc.Root))
+				}
+				continue
+			}
+			if strings.HasSuffix(strings.ToLower(name), ".zip") {
+				if strings.HasPrefix(name, ".") {
+					continue
+				}
+				members, err := sc.listZip(full)
+				if err != nil {
+					if !permanent(err) {
+						problems = append(problems, strings.TrimPrefix(full, sc.Root))
+					}
+					continue
+				}
+				for _, m := range members {
 					if s.match(m) {
-						out = append(out, strings.TrimPrefix(filepath.Join(shown, m), sc.Root))
+						out = append(out, strings.TrimPrefix(filepath.Join(disp, m), sc.Root))
 					}
 				}
-				return nil
+				continue
 			}
-			if s.match(path) {
-				out = append(out, strings.TrimPrefix(shown, sc.Root))
+			if s.match(full) {
+				out = append(out, strings.TrimPrefix(disp, sc.Root))
 			}
-			return nil
-		})
+		}
+		return nil
 	}
 	if err := walk(sc.Root+folder, sc.Root+folder); err != nil {
 		return nil, err
 	}
+	if len(problems) > 0 {
+		return out, &IncompleteError{Paths: problems}
+	}
 	return out, nil
 }
 
-// zipMembers reads only the zip's central directory. A damaged zip is
-// skipped, as before.
-func zipMembers(path string) []string {
+// zipMembers reads only the zip's central directory.
+func zipMembers(path string) ([]string, error) {
 	r, err := zip.OpenReader(path)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	defer r.Close()
 	var out []string
@@ -264,7 +360,7 @@ func zipMembers(path string) []string {
 			out = append(out, f.Name)
 		}
 	}
-	return out
+	return out, nil
 }
 
 // UniqueNames keeps the first file of each base name (-nodupes).
@@ -282,12 +378,14 @@ func UniqueNames(files []string) []string {
 }
 
 // WriteList writes files to dir/name through a temporary file in the same
-// folder, so a full disk can never leave a cut-off list behind.
+// folder, synced before and after the rename, so neither a full disk nor a
+// power cut can leave a cut-off list where SAM will read it. Readers see
+// either the old list or the new one, never a mix.
 func WriteList(dir, name string, files []string) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(dir, "."+name+".*")
+	tmp, err := os.CreateTemp(dir, tempPrefix(name)+"*")
 	if err != nil {
 		return err
 	}
@@ -302,8 +400,73 @@ func WriteList(dir, name string, files []string) error {
 	if err != nil {
 		return fmt.Errorf("writing %s: %w", name, err)
 	}
-	if err := os.Chmod(tmp.Name(), 0o644); err != nil {
+	_ = os.Chmod(tmp.Name(), 0o644) // exFAT ignores modes and may refuse
+	if err := os.Rename(tmp.Name(), filepath.Join(dir, name)); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), filepath.Join(dir, name))
+	if d, err := os.Open(dir); err == nil {
+		_ = d.Sync() // make the rename itself durable
+		d.Close()
+	}
+	return nil
+}
+
+func tempPrefix(name string) string { return "." + name + ".tmp-" }
+
+// ReadList reads a list written by WriteList (or by main's samindex) and
+// reports whether it can be trusted. A list is rejected if it is empty, does
+// not end in a newline, or holds NUL bytes: what a power cut during a
+// non-atomic write leaves on a FAT card. A rejected list is rebuilt.
+func ReadList(path string) ([]string, bool) {
+	data, err := os.ReadFile(path)
+	if err != nil || len(data) == 0 || data[len(data)-1] != '\n' || bytes.IndexByte(data, 0) >= 0 {
+		return nil, false
+	}
+	var out []string
+	for _, l := range strings.Split(strings.TrimSuffix(string(data), "\n"), "\n") {
+		if l = strings.TrimRight(l, "\r"); l != "" {
+			out = append(out, l)
+		}
+	}
+	return out, len(out) > 0
+}
+
+// CleanTemps removes temporary lists left in dir by a run that was killed
+// or lost power. Files younger than age are kept: another run may own them.
+func CleanTemps(dir string, age time.Duration) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		n := e.Name()
+		if !strings.HasPrefix(n, ".") || !strings.Contains(n, "_gamelist.txt.") {
+			continue
+		}
+		if info, err := e.Info(); err == nil && time.Since(info.ModTime()) > age {
+			os.Remove(filepath.Join(dir, n))
+		}
+	}
+}
+
+// SourcesFile is the hidden file beside a list that records which folders
+// it was built from; see picker.FileStore.
+func SourcesFile(listName string) string { return "." + strings.TrimSuffix(listName, ".txt") + ".src" }
+
+// SourcesText is the content of a sources file for these folders.
+func SourcesText(folders []string) string { return strings.Join(folders, "\n") + "\n" }
+
+// WriteFileAtomic replaces p through a synced temp file and a rename.
+func WriteFileAtomic(p string, data []byte) error {
+	tmp := p + ".tmp"
+	f, err := os.Create(tmp)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(data)
+	if err = errors.Join(err, f.Sync(), f.Close()); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	return os.Rename(tmp, p)
 }

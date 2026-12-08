@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/cores"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/index"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/lists"
 )
 
@@ -175,6 +176,12 @@ func (p *Picker) rebuild(core string) []string {
 		return nil
 	}
 	games, err := p.cfg.Build(core)
+	if errors.Is(err, index.ErrIncomplete) {
+		// Play what was found, but don't store a list with holes in it:
+		// the next session scans again.
+		p.cfg.Log("%s: some storage could not be read: %v", core, err)
+		return games
+	}
 	if err != nil {
 		p.cfg.Log("%s: building the game list: %v", core, err)
 		return nil

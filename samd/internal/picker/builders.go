@@ -1,9 +1,10 @@
 package picker
 
 import (
+	"errors"
 	"io/fs"
 	"os"
-	"path/filepath"
+	"path"
 	"sort"
 	"strings"
 
@@ -22,7 +23,9 @@ type Builder struct {
 	AmigaSelect string   // amigaselect: all, games or demos
 }
 
-// Build returns the games for a core. An empty result is not an error.
+// Build returns the games for a core. An empty result is not an error. If
+// part of the storage could not be read, the games found come back with an
+// error matching index.ErrIncomplete.
 func (b Builder) Build(core string) ([]string, error) {
 	c, ok := cores.Get(core)
 	if !ok {
@@ -30,26 +33,16 @@ func (b Builder) Build(core string) ([]string, error) {
 	}
 	switch c.Kind() {
 	case cores.KindMRA:
-		dir := "/media/fat/_Arcade"
-		if core == "stv" {
-			dir = "/media/fat/_Arcade/_ST-V"
-		}
-		return b.find(dir, ".mra", true), nil
+		return b.find(mraDir(core), ".mra", true)
 	case cores.KindOwnMGL:
-		var dirs []string
-		switch core {
-		case "ao486":
-			dirs = []string{"/media/fat/_DOS Games", "/media/fat/_Computer/_DOS Games", "/media/fat/games/ao486/_DOS", "/media/usb0/games/ao486/_DOS"}
-		case "x68k":
-			dirs = []string{"/media/fat/_X68000 Games", "/media/fat/_Computer/_X68000 Games"}
-		default:
-			dirs = b.MGLDirs
-		}
 		var out []string
-		for _, d := range dirs {
-			out = append(out, b.find(d, ".mgl", false)...)
+		var errs []error
+		for _, d := range b.mglDirs(core) {
+			f, err := b.find(d, ".mgl", false)
+			out = append(out, f...)
+			errs = append(errs, err)
 		}
-		return out, nil
+		return out, errors.Join(errs...)
 	case cores.KindAmiga:
 		return b.amiga(), nil
 	}
@@ -58,12 +51,11 @@ func (b Builder) Build(core string) ([]string, error) {
 		return nil, err
 	}
 	var out []string
+	var errs []error
 	for _, folder := range b.Scanner.Folders(s, false) {
 		f, err := b.Scanner.Files(s, folder)
-		if err != nil {
-			continue
-		}
 		out = append(out, f...)
+		errs = append(errs, err)
 	}
 	// main sorts and de-duplicates every generic list (sort -u).
 	sort.Strings(out)
@@ -71,7 +63,57 @@ func (b Builder) Build(core string) ([]string, error) {
 	if c.Disc() {
 		out = noZips(out)
 	}
-	return out, nil
+	return out, errors.Join(errs...)
+}
+
+func mraDir(core string) string {
+	if core == "stv" {
+		return "/media/fat/_Arcade/_ST-V"
+	}
+	return "/media/fat/_Arcade"
+}
+
+func (b Builder) mglDirs(core string) []string {
+	switch core {
+	case "ao486":
+		return []string{"/media/fat/_DOS Games", "/media/fat/_Computer/_DOS Games", "/media/fat/games/ao486/_DOS", "/media/usb0/games/ao486/_DOS"}
+	case "x68k":
+		return []string{"/media/fat/_X68000 Games", "/media/fat/_Computer/_X68000 Games"}
+	}
+	return b.MGLDirs
+}
+
+// Sources describes where a core's list comes from: the folders that exist
+// right now. A stored list made when a USB drive or network share was not
+// mounted yet has a different description, so it is rebuilt instead of
+// missing those games for good.
+func (b Builder) Sources(core string) string {
+	c, ok := cores.Get(core)
+	if !ok {
+		return ""
+	}
+	var dirs []string
+	switch c.Kind() {
+	case cores.KindMRA:
+		dirs = []string{mraDir(core)}
+	case cores.KindOwnMGL:
+		dirs = b.mglDirs(core)
+	case cores.KindAmiga:
+		dirs = []string{b.AmigaPath()}
+	default:
+		s, err := index.Lookup(core)
+		if err != nil {
+			return ""
+		}
+		dirs = b.Scanner.Folders(s, false)
+	}
+	var have []string
+	for _, d := range dirs {
+		if st, err := os.Stat(b.Root + d); d != "" && err == nil && st.IsDir() {
+			have = append(have, d)
+		}
+	}
+	return index.SourcesText(have)
 }
 
 func uniq(in []string) []string {
@@ -95,26 +137,44 @@ func noZips(in []string) []string {
 }
 
 // find lists files with ext under dir, case-insensitively, like main's find
-// -iname. skipDot leaves out hidden folders and files.
-func (b Builder) find(dir, ext string, skipDot bool) []string {
-	var out []string
-	root := b.Root + dir
-	filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+// -iname. skipDot leaves out hidden folders and files. Folder reads are
+// retried; one that keeps failing is reported, not silently skipped.
+func (b Builder) find(dir, ext string, skipDot bool) ([]string, error) {
+	var out, problems []string
+	var walk func(d string) error
+	walk = func(d string) error {
+		entries, err := b.Scanner.List(d)
 		if err != nil {
-			return nil
+			return err
 		}
-		if skipDot && p != root && strings.HasPrefix(d.Name(), ".") {
-			if d.IsDir() {
-				return filepath.SkipDir
+		for _, e := range entries {
+			name := e.Name()
+			if skipDot && strings.HasPrefix(name, ".") {
+				continue
 			}
-			return nil
-		}
-		if !d.IsDir() && strings.HasSuffix(strings.ToLower(d.Name()), ext) {
-			out = append(out, strings.TrimPrefix(p, b.Root))
+			p := path.Join(d, name)
+			if e.IsDir() {
+				if err := walk(p); err != nil {
+					problems = append(problems, p)
+				}
+				continue
+			}
+			if strings.HasSuffix(strings.ToLower(name), ext) {
+				out = append(out, p)
+			}
 		}
 		return nil
-	})
-	return out
+	}
+	if err := walk(dir); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, &index.IncompleteError{Paths: []string{dir}}
+	}
+	if len(problems) > 0 {
+		return out, &index.IncompleteError{Paths: problems}
+	}
+	return out, nil
 }
 
 // AmigaPath is where MegaAGS or AmigaVision lives (samindex -s amiga -d).
