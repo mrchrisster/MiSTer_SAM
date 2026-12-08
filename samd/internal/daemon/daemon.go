@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -54,6 +55,10 @@ type Options struct {
 	CoreName  func() string    // default reads /tmp/CORENAME
 	MenuWait  time.Duration
 	Gamelists string // game list folder; default SAM_Gamelists (tests on a live MiSTer use /tmp)
+
+	Player      Player       // SAM video player; default the H264 core's
+	ArchiveBase string       // tests: archive.org download base URL
+	HTTP        *http.Client // tests: client for archive.org
 }
 
 // Daemon owns the socket, the watcher and the current session.
@@ -316,6 +321,12 @@ func (d *Daemon) build() (*session.Session, error) {
 		// unreachable; buttons are what make a kiosk playable, so keep them.
 		listenJoy = true
 	}
+	var playVideo func(context.Context, string) error
+	if mode != "m82" {
+		if vs, ok := d.withVideo(v, sp, corelist, func(core string) []string { return d.master(store, b, core) }); ok {
+			sp, playVideo = vs.picker, vs.play
+		}
+	}
 	hideBoot := v.Bool("disablebootrom", true)
 	return session.New(session.Config{
 		Picker: sp, Launcher: l, Cmd: d.o.Cmd, Extend: extend, GameTimer: gameTimer, Mode: mode,
@@ -343,6 +354,14 @@ func (d *Daemon) build() (*session.Session, error) {
 			state.Ended(g, e == session.EndPlay || e == session.EndZaparoo)
 			if e != session.EndPlay {
 				os.WriteFile(d.j("/tmp/ACTIVEGAME"), nil, 0o644)
+			}
+		},
+		// Videos play with sound: lift SAM's mute first; the next game
+		// mutes again as it launches.
+		Video: playVideo,
+		BeforeVideo: func() {
+			if err := a.Restore(); err != nil {
+				d.o.Log("before video: %v", err)
 			}
 		},
 		CoreName: d.o.CoreName,

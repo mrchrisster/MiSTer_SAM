@@ -41,8 +41,9 @@ type Config struct {
 
 // Pick is one game to launch.
 type Pick struct {
-	Core string
-	Path string // ROM, MRA or MGL path; for amiga, the MegaAGS title
+	Core  string
+	Path  string // ROM, MRA or MGL path; for amiga, the MegaAGS title
+	Video string // SAM video: a video to play first; with no Core, the video alone
 }
 
 // Picker holds one session's state.

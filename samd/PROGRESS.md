@@ -25,13 +25,18 @@ Build the ARM binary:
 - [x] internal/session, control, daemon: attract loop, socket, `samd daemon|start|stop|next|play|ignore|status`
 - [x] Game Roulette overlay (/tmp/.SAM_tmp/gameroulette.ini)
 - [x] CI: .github/workflows/samd.yml (vet, tests incl. root bind tests, ARM build artifact)
+- [x] M82 kiosk and GOAT modes
+- [x] internal/video + daemon: SAM video on the H264 core (`h264player play FILE`, no mplayer, no MiSTer.ini
+      edits); archive.org 640x480_videogame_commercials-mp4 with the old item's MP4s as fallback, listing cached
+      in /tmp; downloads in /tmp (newest 3) or samvideo_path with keep_local_copy; samvideo_source=local;
+      samvideo_tvc plays the commercial then its game; sound on during videos; no player or no videos = games only
 - [x] Hardware: watcher dry run + samindex comparison (Dec 8)
 
 ## In progress / next
 - [ ] Hardware: real attract run with samd daemon (sent to the device Dec 8 07:00 UTC)
-- [ ] modes: M82, GOAT, categories (Sources done), kids/mature (filters done), `mode=` key per the layout doc
-- [ ] SAM video on the MiSTer H264 core (`h264player play FILE`), opt-in install, no mplayer;
-      commercials from archive.org 640x480_videogame_commercials-mp4 (else the MP4s in 640x480_videogame_commercials)
+- [ ] modes: categories (Sources done), kids/mature (filters done), `mode=` key per the layout doc
+- [ ] SAM video: opt-in install of the H264 release from the menu; device check of TLS roots and of how many
+      shipped tvc entries match the MP4 item's names
 - [ ] hooks: bgm, tty2oled (install, use, shutdown)
 - [ ] bash: MiSTer_SAM_on.sh / menu talk to samd; `m <cmd>` compat; init starts `samd daemon`
 - [ ] menu: regrouped top level, every item a Settings toggle, Kids Safe -> rating key (agreed Dec 8)

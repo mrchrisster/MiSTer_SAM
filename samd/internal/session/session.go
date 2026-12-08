@@ -101,6 +101,11 @@ type Config struct {
 	// with the new time left, or 0 to leave the timer as it is.
 	Extend func(ev Event, g launch.Game) (time.Duration, bool)
 
+	// Video plays a pick's video (SAM video, TV commercials) and returns
+	// when it ends or ctx is cancelled. BeforeVideo runs first (sound on).
+	Video       func(ctx context.Context, file string) error
+	BeforeVideo func()
+
 	MenuPath     string        // default /media/fat/menu.rbf
 	CoreName     func() string // default reads /tmp/CORENAME
 	MenuWait     time.Duration // per menu load attempt; default 2s
@@ -205,7 +210,17 @@ func (s *Session) Run(ctx context.Context, events <-chan Event, first string) (E
 			ending = EndMenu
 			return ending, nil
 		}
-		game, gameCtx, cancelGame, err = s.launchNext(ctx, next)
+		var pending *Event
+		game, gameCtx, cancelGame, pending, err = s.launchNext(ctx, next, events)
+		if err == nil && cancelGame == nil {
+			// A video ended the session before any game started.
+			end, _ := s.react(*pending, game)
+			if end < 0 || end == EndPlay {
+				end = EndMenu
+			}
+			ending = end
+			return ending, nil
+		}
 		if err != nil {
 			ending = EndError
 			if ctx.Err() != nil {
@@ -217,6 +232,9 @@ func (s *Session) Run(ctx context.Context, events <-chan Event, first string) (E
 		// Input from before the game appeared is stale (main's
 		// activity_reset); a command sent meanwhile still counts.
 		ev, ok := dropInput(events)
+		if pending != nil {
+			ev, ok = *pending, true
+		}
 		if s.stopped() {
 			ev, ok = Event{Kind: CmdStop}, true
 		} else if !ok {
@@ -244,12 +262,17 @@ func (s *Session) Run(ctx context.Context, events <-chan Event, first string) (E
 
 // launchNext picks and launches until a game starts. Each game gets its
 // own context, cancelled when the game's time ends, which stops its BIOS
-// skip key presses.
-func (s *Session) launchNext(ctx context.Context, core string) (launch.Game, context.Context, context.CancelFunc, error) {
+// skip key presses. A pick's video plays first; an event during it that
+// ends the session comes back as pending (with no game context if no game
+// was launched).
+func (s *Session) launchNext(ctx context.Context, core string, events <-chan Event) (launch.Game, context.Context, context.CancelFunc, *Event, error) {
 	failures := 0
 	for {
 		if err := ctx.Err(); err != nil {
-			return launch.Game{}, nil, nil, err
+			return launch.Game{}, nil, nil, nil, err
+		}
+		if s.stopped() {
+			return launch.Game{}, nil, nil, &Event{Kind: CmdStop}, nil
 		}
 		var pick picker.Pick
 		var err error
@@ -261,9 +284,29 @@ func (s *Session) launchNext(ctx context.Context, core string) (launch.Game, con
 				continue
 			}
 		} else if pick, err = s.cfg.Picker.Next(); err != nil {
-			return launch.Game{}, nil, nil, fmt.Errorf("%w: %v", ErrNothingToPlay, err)
+			return launch.Game{}, nil, nil, nil, fmt.Errorf("%w: %v", ErrNothingToPlay, err)
 		}
 		core = ""
+		var pending *Event
+		if pick.Video != "" && s.cfg.Video != nil {
+			ev, ok := s.playVideo(ctx, pick.Video, events)
+			if ctx.Err() != nil {
+				return launch.Game{}, nil, nil, nil, ctx.Err()
+			}
+			if ok {
+				switch {
+				case ev.Kind == InputNext || ev.Kind == CmdNext:
+					// skip the video, on to its game
+				case (ev.Kind == InputStart || ev.Kind == CmdPlay) && pick.Core != "":
+					pending = &ev // play the advertised game
+				default:
+					return launch.Game{}, nil, nil, &ev, nil
+				}
+			}
+			if pick.Core == "" {
+				continue // a video on its own
+			}
+		}
 		gctx, cancel := context.WithCancel(ctx)
 		game, err := s.cfg.Launcher.Launch(gctx, pick.Core, pick.Path)
 		if err == nil {
@@ -276,7 +319,7 @@ func (s *Session) launchNext(ctx context.Context, core string) (launch.Game, con
 				s.cfg.OnLaunch(game)
 			}
 			s.cfg.Log("playing %s: %s", game.Pretty, game.Name)
-			return game, gctx, cancel, nil
+			return game, gctx, cancel, pending, nil
 		}
 		cancel()
 		s.cfg.Launcher.Wait()
@@ -286,9 +329,47 @@ func (s *Session) launchNext(ctx context.Context, core string) (launch.Game, con
 			continue
 		}
 		if failures++; failures >= s.cfg.LaunchFailed {
-			return launch.Game{}, nil, nil, fmt.Errorf("%w: %d launches failed, last: %v", ErrNothingToPlay, failures, err)
+			return launch.Game{}, nil, nil, nil, fmt.Errorf("%w: %d launches failed, last: %v", ErrNothingToPlay, failures, err)
 		}
 	}
+}
+
+// playVideo plays one video, ending early on an event that matters.
+func (s *Session) playVideo(ctx context.Context, file string, events <-chan Event) (Event, bool) {
+	if s.cfg.BeforeVideo != nil {
+		s.cfg.BeforeVideo()
+	}
+	vctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- s.cfg.Video(vctx, file) }()
+	s.setStatus(Status{Active: true, Game: launch.Game{Name: file, Pretty: "Video"}, StartedAt: s.cfg.Now()})
+	s.cfg.Log("playing video %s", file)
+	var ev Event
+	ok := false
+wait:
+	for {
+		select {
+		case err := <-done:
+			if err != nil {
+				s.cfg.Log("video %s: %v", file, err)
+			}
+			return Event{}, false
+		case <-s.stop:
+			ev, ok = Event{Kind: CmdStop}, true
+			break wait
+		case <-ctx.Done():
+			break wait
+		case e := <-events:
+			if s.listening(e.Kind) {
+				ev, ok = e, true
+				break wait
+			}
+		}
+	}
+	cancel()
+	<-done
+	return ev, ok
 }
 
 // countdown waits for the game's time to run out (ok false) or for an event

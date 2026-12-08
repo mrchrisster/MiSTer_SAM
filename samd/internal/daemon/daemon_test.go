@@ -53,8 +53,13 @@ type rig struct {
 	done chan error
 }
 
-func newRig(t *testing.T, iniText string) *rig {
+func newRig(t *testing.T, iniText string) *rig { return newRigWith(t, iniText, nil, nil) }
+
+func newRigWith(t *testing.T, iniText string, setup func(root string), opt func(*Options)) *rig {
 	root := t.TempDir()
+	if setup != nil {
+		setup(root)
+	}
 	put(t, root, IniPath, iniText)
 	put(t, root, "/media/fat/games/NES/Mario.nes", "x")
 	put(t, root, "/media/fat/games/NES/Zelda.nes", "x")
@@ -62,9 +67,13 @@ func newRig(t *testing.T, iniText string) *rig {
 	put(t, root, ConfigDir+"/Volume.dat", "\x05")
 	put(t, root, "/media/fat/Bootrom/x.rom", "x")
 	r := &rig{root: root, cmd: &syncRec{}, m: mounts.NewFake(), sock: root + Socket}
-	d := New(Options{Root: root, Version: "test", Cmd: r.cmd, Mount: r.m, Keys: keysNone{}, NoWatcher: true,
+	o := Options{Root: root, Version: "test", Cmd: r.cmd, Mount: r.m, Keys: keysNone{}, NoWatcher: true,
 		CoreName: func() string { return "MENU" }, MenuWait: 20 * time.Millisecond,
-		Log: func(f string, a ...any) { t.Logf(f, a...) }})
+		Log: func(f string, a ...any) { t.Logf(f, a...) }}
+	if opt != nil {
+		opt(&o)
+	}
+	d := New(o)
 	ctx, cancel := context.WithCancel(context.Background())
 	ready := make(chan struct{})
 	r.stop, r.done = cancel, make(chan error, 1)

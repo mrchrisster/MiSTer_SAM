@@ -1,0 +1,91 @@
+package daemon
+
+import (
+	"context"
+	"math/rand/v2"
+	"time"
+
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/ini"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/session"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/video"
+)
+
+// Player plays one video file to its end (the H264 core's player).
+type Player interface {
+	Installed() bool
+	Play(ctx context.Context, file string) error
+}
+
+// videoSetup is SAM video's part of a session.
+type videoSetup struct {
+	picker session.Picker
+	play   func(context.Context, string) error
+}
+
+// withVideo wraps a session's picker when samvideo is on. Videos play on
+// the H264 core; with no player installed, or no videos found, SAM plays
+// games only and says why in the log. Nothing here writes MiSTer.ini.
+func (d *Daemon) withVideo(v ini.Values, inner session.Picker, cores []string, master func(string) []string) (videoSetup, bool) {
+	if !v.Bool("samvideo", false) {
+		return videoSetup{}, false
+	}
+	p := d.o.Player
+	if p == nil {
+		p = video.H264{}
+	}
+	if !p.Installed() {
+		d.o.Log("SAM video: %v; playing games only", video.ErrNoPlayer)
+		return videoSetup{}, false
+	}
+	source := v.Lower("samvideo_source", "archive")
+	raw := v["samvideo_path"]
+	if raw == "" {
+		raw = Mister + "/video"
+	}
+	path := d.j(raw)
+	var vids []video.Video
+	switch source {
+	case "local":
+		vids = video.LocalVideos(path)
+	default:
+		if source != "archive" {
+			d.o.Log("SAM video: source %q is no longer supported; using archive.org", source)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		l := video.Listing{CacheDir: d.j(TmpDir), Base: d.o.ArchiveBase, Client: d.o.HTTP}
+		var item string
+		var err error
+		vids, item, err = l.Videos(ctx, video.ArchiveItem, video.ArchiveFallbackItem)
+		if err != nil {
+			d.o.Log("SAM video: archive.org listing: %v", err)
+		} else if item != video.ArchiveItem {
+			d.o.Log("SAM video: using %s", item)
+		}
+	}
+	if len(vids) == 0 {
+		d.o.Log("SAM video: no videos found (%s); playing games only", source)
+		return videoSetup{}, false
+	}
+	keep := v.Bool("keep_local_copy", false)
+	dir := d.j(TmpDir + "/SAMvideos")
+	if keep {
+		dir = path
+	}
+	f := video.Fetcher{Dir: dir, Keep: keep, Client: d.o.HTTP}
+	vp := &video.Picker{
+		Inner:  inner,
+		Freq:   v.Lower("samvideo_freq", "alternate"),
+		Videos: vids,
+		Cores:  cores,
+		Master: master,
+		Fetch:  f.Fetch,
+		Rand:   rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0)),
+		Log:    d.o.Log,
+	}
+	if v.Bool("samvideo_tvc", false) {
+		vp.TVC = true
+		vp.Commercials = video.Commercials(vids, video.LoadTVC(d.j(SamDir+"/tvc")))
+	}
+	return videoSetup{picker: vp, play: p.Play}, true
+}

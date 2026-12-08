@@ -1,0 +1,141 @@
+package video
+
+import (
+	"encoding/json"
+	"encoding/xml"
+	"io"
+	"math/rand/v2"
+	"net/url"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
+)
+
+// Archive is the default commercials collection on archive.org (640x480
+// H.264 MP4s), with the older collection's MP4s as a fallback.
+const (
+	ArchiveItem         = "640x480_videogame_commercials-mp4"
+	ArchiveFallbackItem = "640x480_videogame_commercials"
+)
+
+// Video is one playable file.
+type Video struct {
+	Name string // file name
+	URL  string // archive.org download URL, or empty for a local file
+	Path string // local path, if already on the card or in /tmp
+}
+
+var playable = map[string]bool{".mp4": true, ".m4v": true, ".mov": true, ".mkv": true}
+
+// ParseArchiveFiles reads an item's _files.xml and returns its playable
+// originals as download URLs.
+func ParseArchiveFiles(r io.Reader, item string) ([]Video, error) {
+	var doc struct {
+		Files []struct {
+			Name   string `xml:"name,attr"`
+			Source string `xml:"source,attr"`
+		} `xml:"file"`
+	}
+	if err := xml.NewDecoder(r).Decode(&doc); err != nil {
+		return nil, err
+	}
+	var out []Video
+	for _, f := range doc.Files {
+		if !playable[strings.ToLower(path.Ext(f.Name))] {
+			continue
+		}
+		u := "https://archive.org/download/" + item + "/" + escapePath(f.Name)
+		out = append(out, Video{Name: path.Base(f.Name), URL: u})
+	}
+	return out, nil
+}
+
+func escapePath(p string) string {
+	parts := strings.Split(p, "/")
+	for i, s := range parts {
+		parts[i] = url.PathEscape(s)
+	}
+	return strings.Join(parts, "/")
+}
+
+// LocalVideos lists playable files in dir (samvideo_source=local).
+func LocalVideos(dir string) []Video {
+	var out []Video
+	filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && !strings.HasPrefix(d.Name(), ".") && playable[strings.ToLower(filepath.Ext(p))] {
+			out = append(out, Video{Name: d.Name(), Path: p})
+		}
+		return nil
+	})
+	return out
+}
+
+func stem(name string) string { return strings.TrimSuffix(name, path.Ext(name)) }
+
+// Commercial is a TV commercial and the game it advertises.
+type Commercial struct {
+	Video Video
+	Core  string
+	Title string
+}
+
+// LoadTVC reads SAM's <core>_tvc.json files (commercial file name to game
+// title). Keys are matched without their extension, so the .avi names in
+// the files match the MP4 collection's names.
+func LoadTVC(dir string) map[string]map[string]string {
+	out := map[string]map[string]string{}
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		n := e.Name()
+		if !strings.HasSuffix(n, "_tvc.json") {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join(dir, n))
+		if err != nil {
+			continue
+		}
+		var m map[string]string
+		if json.Unmarshal(b, &m) != nil {
+			continue
+		}
+		core := strings.TrimSuffix(n, "_tvc.json")
+		out[core] = map[string]string{}
+		for k, v := range m {
+			out[core][strings.ToLower(stem(k))] = v
+		}
+	}
+	return out
+}
+
+// Commercials pairs the available videos with the tvc mapping.
+func Commercials(videos []Video, tvc map[string]map[string]string) []Commercial {
+	var out []Commercial
+	for _, v := range videos {
+		key := strings.ToLower(stem(v.Name))
+		for core, m := range tvc {
+			if title, ok := m[key]; ok {
+				out = append(out, Commercial{Video: v, Core: core, Title: title})
+				break
+			}
+		}
+	}
+	return out
+}
+
+// FindGame returns the first game in a core's list whose file name
+// contains the title, ignoring case and treating ":" as "-" (file names
+// can't hold a colon).
+func FindGame(games []string, title string) string {
+	want := strings.ToLower(strings.ReplaceAll(title, ":", " -"))
+	plain := strings.ToLower(title)
+	for _, g := range games {
+		base := strings.ToLower(path.Base(g))
+		if strings.Contains(base, want) || strings.Contains(base, plain) {
+			return g
+		}
+	}
+	return ""
+}
+
+func pickOne[T any](r *rand.Rand, l []T) T { return l[r.IntN(len(l))] }

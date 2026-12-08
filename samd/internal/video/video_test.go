@@ -1,0 +1,326 @@
+package video
+
+import (
+	"context"
+	"math/rand/v2"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/picker"
+)
+
+const filesXML = `<?xml version="1.0" encoding="UTF-8"?>
+<files>
+  <file name="NES-Tetris_Tetrizoid.mp4" source="original"><size>100</size></file>
+  <file name="NES-Tetris_Tetrizoid.thumbs/x.jpg" source="derivative"/>
+  <file name="sub dir/Dr. Mario #1.MOV" source="original"/>
+  <file name="640x480_videogame_commercials-mp4_meta.xml" source="metadata"/>
+  <file name="notes.txt" source="original"/>
+</files>`
+
+func TestParseArchiveFiles(t *testing.T) {
+	v, err := ParseArchiveFiles(strings.NewReader(filesXML), ArchiveItem)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(v) != 2 {
+		t.Fatalf("got %d videos: %+v", len(v), v)
+	}
+	if v[0].Name != "NES-Tetris_Tetrizoid.mp4" || v[0].URL != "https://archive.org/download/"+ArchiveItem+"/NES-Tetris_Tetrizoid.mp4" {
+		t.Errorf("first: %+v", v[0])
+	}
+	if v[1].Name != "Dr. Mario #1.MOV" || v[1].URL != "https://archive.org/download/"+ArchiveItem+"/sub%20dir/Dr.%20Mario%20%231.MOV" {
+		t.Errorf("second: %+v", v[1])
+	}
+	if _, err := ParseArchiveFiles(strings.NewReader("<files><file"), ArchiveItem); err == nil {
+		t.Error("truncated listing parsed without error")
+	}
+}
+
+func TestLocalVideos(t *testing.T) {
+	dir := t.TempDir()
+	os.MkdirAll(filepath.Join(dir, "nes"), 0o755)
+	for _, n := range []string{"a.mp4", "nes/b.MKV", ".hidden.mp4", "c.avi", "d.txt"} {
+		os.WriteFile(filepath.Join(dir, n), []byte("x"), 0o644)
+	}
+	got := LocalVideos(dir)
+	if len(got) != 2 || got[0].Name != "a.mp4" || got[1].Name != "b.MKV" || got[1].Path != filepath.Join(dir, "nes/b.MKV") {
+		t.Fatalf("got %+v", got)
+	}
+	if LocalVideos(filepath.Join(dir, "missing")) != nil {
+		t.Error("missing dir should give nothing")
+	}
+}
+
+func TestTVCMatchesMP4Names(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "nes_tvc.json"), []byte(`{"NES-Tetris_Tetrizoid.avi": "Tetris", "NES-Paperboy.avi": "Paperboy"}`), 0o644)
+	os.WriteFile(filepath.Join(dir, "snes_tvc.json"), []byte(`{"SNES-Super_Metroid.avi": "Super Metroid"}`), 0o644)
+	os.WriteFile(filepath.Join(dir, "bad_tvc.json"), []byte(`{broken`), 0o644)
+	tvc := LoadTVC(dir)
+	if len(tvc) != 2 {
+		t.Fatalf("cores: %v", tvc)
+	}
+	videos := []Video{{Name: "NES-Tetris_Tetrizoid.mp4"}, {Name: "snes-super_metroid.MP4"}, {Name: "Unknown.mp4"}}
+	c := Commercials(videos, tvc)
+	if len(c) != 2 || c[0].Core != "nes" || c[0].Title != "Tetris" || c[1].Core != "snes" || c[1].Title != "Super Metroid" {
+		t.Fatalf("commercials: %+v", c)
+	}
+}
+
+func TestShippedTVCFilesLoad(t *testing.T) {
+	tvc := LoadTVC("../../../.MiSTer_SAM/tvc")
+	if len(tvc["nes"]) == 0 || len(tvc["psx"]) == 0 {
+		t.Fatalf("shipped tvc files did not load: %d cores", len(tvc))
+	}
+	if tvc["nes"]["nes-tetris_tetrizoid"] == "" {
+		t.Error("nes tetris commercial missing")
+	}
+}
+
+func TestFindGame(t *testing.T) {
+	games := []string{
+		"/media/fat/games/NES/Dr. Mario (USA).nes",
+		"/media/fat/games/NES/Castlevania II - Simon's Quest (USA).nes",
+		"/media/fat/games/NES/Tetris (USA).nes",
+	}
+	for title, want := range map[string]string{
+		"dr. mario":                     games[0],
+		"Castlevania II: Simon's Quest": games[1],
+		"Simon's Quest":                 games[1],
+		"Tetris":                        games[2],
+		"Zelda":                         "",
+	} {
+		if got := FindGame(games, title); got != want {
+			t.Errorf("%q: got %q want %q", title, got, want)
+		}
+	}
+	if FindGame(nil, "Tetris") != "" {
+		t.Error("empty list")
+	}
+}
+
+func TestFetchDownloadsCachesAndPrunes(t *testing.T) {
+	hits := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		if r.URL.Path == "/missing.mp4" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Write([]byte("video:" + r.URL.Path))
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	f := Fetcher{Dir: dir, MaxTmp: 2}
+	ctx := context.Background()
+	p, err := f.Fetch(ctx, Video{Name: "a.mp4", URL: srv.URL + "/a.mp4"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(p); string(b) != "video:/a.mp4" {
+		t.Fatalf("content %q", b)
+	}
+	if _, err := f.Fetch(ctx, Video{Name: "a.mp4", URL: srv.URL + "/a.mp4"}); err != nil || hits != 1 {
+		t.Fatalf("cached fetch: err=%v hits=%d", err, hits)
+	}
+	old := time.Now().Add(-time.Hour)
+	os.Chtimes(p, old, old)
+	for _, n := range []string{"b.mp4", "c.mp4"} {
+		if _, err := f.Fetch(ctx, Video{Name: n, URL: srv.URL + "/" + n}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := os.Stat(p); !os.IsNotExist(err) {
+		t.Error("oldest download was not pruned")
+	}
+	if _, err := f.Fetch(ctx, Video{Name: "missing.mp4", URL: srv.URL + "/missing.mp4"}); err == nil {
+		t.Error("404 gave no error")
+	}
+	if got, _ := f.Fetch(ctx, Video{Name: "x.mp4", Path: "/local/x.mp4"}); got != "/local/x.mp4" {
+		t.Error("local path not returned as is")
+	}
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		if strings.HasSuffix(e.Name(), ".part") || e.Name() == "missing.mp4" {
+			t.Errorf("leftover %s", e.Name())
+		}
+	}
+}
+
+func TestFetchTruncatedDownloadLeavesNothing(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", "1000")
+		w.Write([]byte("short"))
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	f := Fetcher{Dir: dir}
+	if _, err := f.Fetch(context.Background(), Video{Name: "t.mp4", URL: srv.URL + "/t.mp4"}); err == nil {
+		t.Fatal("truncated download accepted")
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		t.Fatalf("left %v", entries)
+	}
+}
+
+func TestFetchKeepNeverPrunes(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("v")) }))
+	defer srv.Close()
+	dir := t.TempDir()
+	f := Fetcher{Dir: dir, Keep: true, MaxTmp: 1}
+	for _, n := range []string{"a.mp4", "b.mp4", "c.mp4"} {
+		f.Fetch(context.Background(), Video{Name: n, URL: srv.URL + "/" + n})
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 3 {
+		t.Fatalf("kept %d files", len(entries))
+	}
+}
+
+type games struct{ n int }
+
+func (g *games) Next() (picker.Pick, error) {
+	g.n++
+	return picker.Pick{Core: "snes", Path: "game"}, nil
+}
+func (g *games) NextOn(c string) (picker.Pick, error) { return picker.Pick{Core: c, Path: "game"}, nil }
+func (g *games) Drop(string)                          {}
+func (g *games) Exclude(string, string)               {}
+
+func newPicker(freq string) (*Picker, *games, *[]string) {
+	g := &games{}
+	var fetched []string
+	return &Picker{
+		Inner:  g,
+		Freq:   freq,
+		Videos: []Video{{Name: "v.mp4", URL: "u"}},
+		Cores:  []string{"nes", "snes"},
+		Master: func(core string) []string {
+			if core == "nes" {
+				return []string{"/games/NES/Tetris (USA).nes"}
+			}
+			return nil
+		},
+		Fetch: func(_ context.Context, v Video) (string, error) {
+			fetched = append(fetched, v.Name)
+			if v.Name == "broken.mp4" {
+				return "", os.ErrNotExist
+			}
+			return "/tmp/" + v.Name, nil
+		},
+		Rand: rand.New(rand.NewPCG(1, 2)),
+		Log:  func(string, ...any) {},
+	}, g, &fetched
+}
+
+func TestPickerAlternates(t *testing.T) {
+	p, g, _ := newPicker("alternate")
+	var seq []string
+	for i := 0; i < 4; i++ {
+		pk, _ := p.Next()
+		if pk.Core == "" {
+			seq = append(seq, "video")
+		} else {
+			seq = append(seq, "game")
+		}
+	}
+	if strings.Join(seq, ",") != "video,game,video,game" || g.n != 2 {
+		t.Fatalf("seq %v games %d", seq, g.n)
+	}
+}
+
+func TestPickerOnlyVideos(t *testing.T) {
+	p, g, _ := newPicker("only")
+	for i := 0; i < 5; i++ {
+		pk, _ := p.Next()
+		if pk.Video != "/tmp/v.mp4" || pk.Core != "" {
+			t.Fatalf("pick %+v", pk)
+		}
+	}
+	if g.n != 0 {
+		t.Fatal("games picked in only mode")
+	}
+}
+
+func TestPickerCommercialPlaysItsGame(t *testing.T) {
+	p, _, _ := newPicker("only")
+	p.TVC = true
+	p.Commercials = []Commercial{
+		{Video: Video{Name: "SNES-Mario.mp4"}, Core: "snes", Title: "Mario"}, // no game in the list
+		{Video: Video{Name: "PSX-Crash.mp4"}, Core: "psx", Title: "Crash"},   // core not enabled
+		{Video: Video{Name: "NES-Tetris.mp4"}, Core: "nes", Title: "Tetris"},
+	}
+	for i := 0; i < 5; i++ {
+		pk, _ := p.Next()
+		if pk.Core != "nes" || pk.Path != "/games/NES/Tetris (USA).nes" || pk.Video != "/tmp/NES-Tetris.mp4" {
+			t.Fatalf("pick %+v", pk)
+		}
+	}
+}
+
+func TestPickerNoMatchingCommercialPlaysPlainVideo(t *testing.T) {
+	p, _, _ := newPicker("only")
+	p.TVC = true
+	p.Commercials = []Commercial{{Video: Video{Name: "SNES-Mario.mp4"}, Core: "snes", Title: "Mario"}}
+	pk, _ := p.Next()
+	if pk.Core != "" || pk.Video != "/tmp/v.mp4" {
+		t.Fatalf("pick %+v", pk)
+	}
+}
+
+func TestPickerFailedFetchFallsBackToGame(t *testing.T) {
+	p, g, _ := newPicker("only")
+	p.Videos = []Video{{Name: "broken.mp4", URL: "u"}}
+	pk, err := p.Next()
+	if err != nil || pk.Core != "snes" || pk.Video != "" || g.n != 1 {
+		t.Fatalf("pick %+v err %v", pk, err)
+	}
+}
+
+func TestPickerCoreFrequency(t *testing.T) {
+	p, g, _ := newPicker("core")
+	videos := 0
+	for i := 0; i < 300; i++ {
+		if pk, _ := p.Next(); pk.Core == "" {
+			videos++
+		}
+	}
+	// One turn in three (two cores plus videos).
+	if videos < 70 || videos > 130 || g.n+videos != 300 {
+		t.Fatalf("videos %d games %d", videos, g.n)
+	}
+}
+
+func TestListingFallsBackAndCaches(t *testing.T) {
+	hits := map[string]int{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits[r.URL.Path]++
+		switch r.URL.Path {
+		case "/new/new_files.xml":
+			w.Write([]byte(`<files><file name="only.avi"/></files>`))
+		case "/old/old_files.xml":
+			w.Write([]byte(`<files><file name="NES-Tetris.mp4"/><file name="x.avi"/></files>`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	l := Listing{CacheDir: t.TempDir(), Base: srv.URL}
+	for i := 0; i < 2; i++ {
+		v, item, err := l.Videos(context.Background(), "gone", "new", "old")
+		if err != nil || item != "old" || len(v) != 1 || v[0].URL != srv.URL+"/old/NES-Tetris.mp4" {
+			t.Fatalf("v=%+v item=%s err=%v", v, item, err)
+		}
+	}
+	if hits["/old/old_files.xml"] != 1 || hits["/gone/gone_files.xml"] != 2 {
+		t.Fatalf("hits %v", hits)
+	}
+	if _, _, err := l.Videos(context.Background(), "gone"); err == nil {
+		t.Fatal("no error when nothing is reachable")
+	}
+}

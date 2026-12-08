@@ -310,3 +310,74 @@ func TestStopJumpsTheQueue(t *testing.T) {
 		t.Fatalf("%+v %v", res, r.l.launched)
 	}
 }
+
+type videoPicker struct {
+	picks []picker.Pick
+	i     int
+}
+
+func (v *videoPicker) Next() (picker.Pick, error) {
+	p := v.picks[v.i%len(v.picks)]
+	v.i++
+	return p, nil
+}
+func (v *videoPicker) NextOn(string) (picker.Pick, error) { return v.Next() }
+func (v *videoPicker) Drop(string)                        {}
+func (v *videoPicker) Exclude(string, string)             {}
+
+func videoRig(picks ...picker.Pick) (*rig, chan string, chan struct{}) {
+	r := newRig("nes")
+	r.core = "MENU"
+	started := make(chan string, 10)
+	release := make(chan struct{})
+	r.s.cfg.Picker = &videoPicker{picks: picks}
+	r.s.cfg.Video = func(ctx context.Context, file string) error {
+		started <- file
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-release:
+			return nil
+		}
+	}
+	return r, started, release
+}
+
+func TestCommercialThenItsGame(t *testing.T) {
+	r, started, release := videoRig(picker.Pick{Core: "nes", Path: "/g/Zelda.nes", Video: "zelda.mp4"})
+	done := r.start(context.Background(), "")
+	if f := <-started; f != "zelda.mp4" {
+		t.Fatal(f)
+	}
+	release <- struct{}{} // the commercial ends
+	if g := r.waitLaunch(t); g.Path != "/g/Zelda.nes" {
+		t.Fatal(g)
+	}
+	r.events <- Event{Kind: CmdStop}
+	r.finish(t, done)
+}
+
+func TestStartDuringCommercialPlaysTheGame(t *testing.T) {
+	r, started, _ := videoRig(picker.Pick{Core: "nes", Path: "/g/Zelda.nes", Video: "zelda.mp4"})
+	done := r.start(context.Background(), "")
+	<-started
+	r.events <- Event{Kind: InputStart}
+	r.waitLaunch(t)
+	if res := r.finish(t, done); res.end != EndPlay {
+		t.Fatalf("%+v", res)
+	}
+}
+
+func TestNextSkipsVideoAndStopEndsIt(t *testing.T) {
+	r, started, _ := videoRig(picker.Pick{Video: "a.mp4"}, picker.Pick{Video: "b.mp4"})
+	done := r.start(context.Background(), "")
+	<-started
+	r.events <- Event{Kind: CmdNext}
+	if f := <-started; f != "b.mp4" {
+		t.Fatal(f)
+	}
+	r.events <- Event{Kind: InputOther}
+	if res := r.finish(t, done); res.end != EndMenu || len(r.l.launched) != 0 {
+		t.Fatalf("%+v %v", res, r.l.launched)
+	}
+}
