@@ -29,8 +29,62 @@ type Picker struct {
 	Rand        *rand.Rand
 	Log         func(format string, a ...any)
 
+	// Recent remembers the last commercials across sessions (the daemon
+	// keeps one); nil keeps them for this session only.
+	Recent *Recent
+
 	mu sync.Mutex
 	n  int
+}
+
+// Recent is the last commercials played, not repeated soon.
+type Recent struct {
+	mu    sync.Mutex
+	names []string
+}
+
+func (p *Picker) rec() *Recent {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.Recent == nil {
+		p.Recent = &Recent{}
+	}
+	return p.Recent
+}
+
+// recentMax is how many of the last commercials are skipped while others
+// can play.
+const recentMax = 20
+
+func (p *Picker) played(name string) bool {
+	r := p.rec()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, r := range r.names {
+		if r == name {
+			return true
+		}
+	}
+	return false
+}
+
+func (p *Picker) newRound() {
+	r := p.rec()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if n := len(r.names); n > 0 {
+		r.names = r.names[n-1:]
+	}
+}
+
+func (p *Picker) remember(name string) {
+	r := p.rec()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.names = append(r.names, name)
+	if len(r.names) > recentMax {
+		r.names = r.names[1:]
+	}
 }
 
 func (p *Picker) videoTurn() bool {
@@ -96,21 +150,30 @@ func (p *Picker) video() (picker.Pick, bool) {
 		for _, c := range p.Cores {
 			enabled[c] = true
 		}
-		for _, i := range p.Rand.Perm(len(tvc)) {
-			c := tvc[i]
-			if !enabled[c.Core] {
-				continue
+		// A commercial played lately waits while another one can play.
+		// When every one has played, a new round starts (but not with the
+		// one just shown).
+		for pass := 0; pass < 3; pass++ {
+			if pass == 1 {
+				p.newRound()
 			}
-			game := FindGame(p.Master(c.Core), c.Title)
-			if game == "" {
-				continue
+			for _, i := range p.Rand.Perm(len(tvc)) {
+				c := tvc[i]
+				if !enabled[c.Core] || pass < 2 && p.played(c.Video.Name) {
+					continue
+				}
+				game := FindGame(p.Master(c.Core), c.Title)
+				if game == "" {
+					continue
+				}
+				file, err := p.Fetch(ctx, c.Video)
+				if err != nil {
+					p.Log("commercial %s: %v", c.Video.Name, err)
+					return picker.Pick{}, false
+				}
+				p.remember(c.Video.Name)
+				return picker.Pick{Core: c.Core, Path: game, Video: file}, true
 			}
-			file, err := p.Fetch(ctx, c.Video)
-			if err != nil {
-				p.Log("commercial %s: %v", c.Video.Name, err)
-				return picker.Pick{}, false
-			}
-			return picker.Pick{Core: c.Core, Path: game, Video: file}, true
 		}
 		p.Log("no commercial matches a game you have; playing a plain video")
 	}

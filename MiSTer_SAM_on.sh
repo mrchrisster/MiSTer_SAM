@@ -3364,9 +3364,9 @@ function sam_update() { # sam_update (next command)
 		if [ ! -f "${mrsampath}/sam_controllers.json" ]; then
 			get_samstuff .MiSTer_SAM/sam_controllers.json
 		fi
-		if [ "${samvideo}" == "yes" ]; then
-			get_samvideo
-		fi
+		case "${mode,,}" in
+			video|commercials) get_samvideo ;;
+		esac
 		# The bash engine's helpers, gone since samd is the only engine.
 		rm -f "${mrsampath}/MiSTer_SAM_MCP" "${mrsampath}/MiSTer_SAM_MCP.py" "${mrsampath}/MiSTer_SAM_joy.py" \
 		      "${mrsampath}/MiSTer_SAM_keyboard.py" "${mrsampath}/MiSTer_SAM_mouse.py" "${mrsampath}/samindex" \
@@ -3383,6 +3383,9 @@ function sam_update() { # sam_update (next command)
 
 		if [ -f "${samini_file}" ]; then
 			echo " MiSTer SAM INI already exists... Merging with new ini."
+			# mode= first, from the old switches (samvideo, m82, sam_goat_list),
+			# which the new ini no longer has: the merge drops them.
+			samd_migrate_mode
 			get_samstuff MiSTer_SAM.ini /tmp
 			echo " Backing up MiSTer_SAM.ini to MiSTer_SAM.ini.bak"
 			cp "${samini_file}" "${samini_file}".bak

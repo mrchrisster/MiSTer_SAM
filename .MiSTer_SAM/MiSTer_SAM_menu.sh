@@ -77,8 +77,8 @@ function menu_preset_svc() {
   samini_mod mode commercials
   samini_mod corelist "arcade,atarilynx,gb,gbc,genesis,gg,megacd,n64,nes,psx,saturn,s32x,sgb,sms,snes,tgfx16,tgfx16cd"
   samini_mod samvideo_source Archive
-  samini_mod samvideo_tvc Yes
   enable_samvideo || return
+  samini_mod mode commercials
   sam_menu_start
 }
 
@@ -91,7 +91,6 @@ function menu_preset_goat_mode() {
          --msgbox "GOAT Attract Mode will only play games deemed to have the Greatest of All Time Attract Modes.\n\nPress OK to prepare the lists and return to the menu." \
          0 0
 		
-  samini_mod sam_goat_list yes
   samini_mod mode goat
 
   # 4) Back to main menu
@@ -145,8 +144,7 @@ menu_preset_m82_mode() {
 	reset_ini
 	dialog --clear --no-cancel --ascii-lines \
 		--backtitle "Super Attract Mode" --title "[ M82 MODE ]" \
-		--msgbox "SAM will act as an M82 unit for NES. To disable this, go to MiSTer_SAM.ini and find m82 option or change to another preset.\n\nPlease make sure you configure Gamepad in SAM's menu\n\nGame Timer is set to ${m82_game_timer}s per Game - Change m82_game_timer in SAM's ini\n\nMiSter will restart now. " 0 0
-		samini_mod m82 Yes
+		--msgbox "SAM will act as an M82 unit for NES. To disable this, go to MiSTer_SAM.ini and set mode to normal or pick another preset.\n\nPlease make sure you configure Gamepad in SAM's menu\n\nGame Timer is set to ${m82_game_timer}s per Game - Change m82_game_timer in SAM's ini\n\nMiSter will restart now. " 0 0
 		samini_mod mode m82
 		sam_menu_start; return
 	
@@ -826,7 +824,6 @@ function enable_samvideo() {
     get_tvc_lists >/dev/null 2>&1
   fi
   samd_h264_player >/dev/null
-  samini_mod samvideo Yes
   # The mode decides: video, or commercials if already chosen.
   if [[ "$(ini_get mode)" != commercials ]]; then
     samini_mod mode video
@@ -868,9 +865,9 @@ function menu_addons_samd() {
     case "${choice,,}" in
       sv_header|bgm_header|tty_header) continue ;;
       enablesv)    enable_samvideo || continue ;;
-      disablesv)   samini_mod samvideo No; samini_mod mode normal ;;
-      tvcon)       samini_mod samvideo_tvc Yes; enable_samvideo && samini_mod mode commercials ;;
-      tvcoff)      samini_mod samvideo_tvc No; [[ "$(ini_get mode)" == commercials ]] && samini_mod mode video ;;
+      disablesv)   samini_mod mode normal ;;
+      tvcon)       enable_samvideo && samini_mod mode commercials ;;
+      tvcoff)      [[ "$(ini_get mode)" == commercials ]] && samini_mod mode video ;;
       freqalt)     samini_mod samvideo_freq alternate ;;
       freqcore)    samini_mod samvideo_freq core ;;
       freqonly)    samini_mod samvideo_freq only ;;
@@ -1158,7 +1155,8 @@ function ini_load() {
 # setting_note sets NOTE when a mode or another setting overrides this
 # one, so the page never shows a value that isn't what SAM will do.
 function setting_note() { # setting_note key (after ini_load)
-  local m82v=${INI[m82],,} goat=${INI[sam_goat_list],,} bgmv=${INI[bgm],,} samdv=${INI[samd],,}
+  local m82v=no bgmv=${INI[bgm],,}
+  [[ "${INI[mode],,}" == m82 ]] && m82v=yes
   NOTE=""
   case "$1" in
     gametimer) [[ "$m82v" == yes ]] && NOTE=" (M82 uses its own timers)" ;;
@@ -1166,9 +1164,7 @@ function setting_note() { # setting_note key (after ini_load)
           [[ -z "$NOTE" && "$m82v" == yes ]] && NOTE=" (M82 uses m82_muted)" ;;
     rating|arcadeorient|coreweight) [[ "$m82v" == yes ]] && NOTE=" (not used in M82)" ;;
     samvideo*|keep_local_copy) [[ "$m82v" == yes ]] && NOTE=" (not used in M82)" ;;
-    static_*) [[ "$samdv" == no ]] && NOTE=" (samd only)"
-              [[ -z "$NOTE" && "$m82v" == yes ]] && NOTE=" (off in M82)" ;;
-    sam_goat_list) [[ "$goat" == yes && "$m82v" == yes ]] && NOTE=" (M82 wins)" ;;
+    static_*) [[ "$m82v" == yes ]] && NOTE=" (off in M82)" ;;
   esac
 }
 
@@ -1210,7 +1206,6 @@ function edit_setting() { # edit_setting key
       if [[ "${val,,}" == yes ]]; then new=No; else new=Yes; fi
       # Some switches need more than the key.
       case "$k$new" in
-        samvideoYes) enable_samvideo; return ;;
         bgmYes) dialog --yesno "Turn on BGM? This installs the music player if needed and starts SAM." 0 0 && enablebgm; return ;;
         bgmNo) bgm_stop force ;;
       esac
@@ -1590,11 +1585,10 @@ function menu_resetini() {
         samini_mod bgm No
         ;;
       samvideo)
-        samini_mod samvideo No
-        samini_mod samvideo_source ""   # clear any selected source
+        [[ "$(ini_get mode)" == video || "$(ini_get mode)" == commercials ]] && samini_mod mode normal
         ;;
       m82)
-        samini_mod m82 No
+        [[ "$(ini_get mode)" == m82 ]] && samini_mod mode normal
         ;;
       *)
         echo "Warning: unknown reset target '$key'" >&2
@@ -1673,7 +1667,7 @@ function menu_changes_saved() {
 # user's own setup keeps a copy of the keys presets touch; "Default" puts
 # them back, so GOAT or Kids and then Default returns the user's corelist,
 # mute, BGM, video and filter choices.
-PRESET_KEYS=(corelist mute bgm samvideo samvideo_tvc rating coreweight arcadeorient disable_blacklist dupe_mode kids_safe)
+PRESET_KEYS=(corelist mute bgm rating coreweight arcadeorient disable_blacklist dupe_mode kids_safe)
 preset_saved="/media/fat/Scripts/.MiSTer_SAM/preset_saved.ini"
 
 function reset_ini() { # args ${nextcore}
@@ -1689,10 +1683,6 @@ function reset_ini() { # args ${nextcore}
 		done > "${preset_saved}"
 	fi
 	# Leave every mode: each preset then turns on its own.
-	samini_mod m82 no
-	samini_mod sam_goat_list No
-	samini_mod samvideo No
-	samini_mod samvideo_tvc No
 	samini_mod mode normal
 }
 

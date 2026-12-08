@@ -81,12 +81,24 @@ func (d *Daemon) withVideo(v ini.Values, inner session.Picker, cores []string, m
 		Cores:  cores,
 		Master: master,
 		Fetch:  f.Fetch,
+		Recent: &d.tvcRecent,
 		Rand:   rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0)),
 		Log:    d.o.Log,
 	}
 	if v.Bool("samvideo_tvc", false) {
 		vp.TVC = true
 		vp.Commercials = video.Commercials(vids, video.LoadTVC(d.o.Gamelists, d.j(Gamelists), d.j(SamDir+"/tvc")))
+		in := map[string]bool{}
+		for _, c := range cores {
+			in[c] = true
+		}
+		mine := 0
+		for _, c := range vp.Commercials {
+			if in[c.Core] {
+				mine++
+			}
+		}
+		d.o.Log("SAM video: %d videos, %d commercials, %d of them for your cores", len(vids), len(vp.Commercials), mine)
 	}
 	play := func(ctx context.Context, file string) error {
 		err := p.Play(ctx, file)

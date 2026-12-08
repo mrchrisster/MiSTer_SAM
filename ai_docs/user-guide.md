@@ -199,7 +199,8 @@ and similar are replaced) and then starts SAM:
 The `mode=` key picks one way of playing. It replaces the older separate
 switches (`m82`, `sam_goat_list`, `samvideo`, `samvideo_tvc`), so two modes can
 never be on at once. An ini from before `mode=` existed is converted once, the
-first time samd starts, with a backup at `MiSTer_SAM.ini.before-mode`.
+first time samd starts (or by Update SAM), with a backup at
+`MiSTer_SAM.ini.before-mode`; the update then drops the old switches from the ini.
 
 | `mode=` | Behaviour |
 |---|---|
@@ -266,9 +267,10 @@ full-size frame buffer; every other core keeps your settings.
 | `core` | Videos take a turn like one more core in the rotation |
 | `only` | Videos only, no games |
 
-**Commercials mode** (`mode=commercials`, or `samvideo_tvc="Yes"`): each video
+**Commercials mode** (`mode=commercials`): each video
 turn picks a commercial whose game you own on an enabled core, plays it, then
-launches that game. The commercial-to-game lists are
+launches that game. The last 20 commercials played (across sessions) wait
+until the others have had a turn. The commercial-to-game lists are
 `SAM_Gamelists/<core>_tvc.txt`. If no commercial matches a game you have, a plain
 video plays.
 

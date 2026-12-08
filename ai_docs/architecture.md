@@ -337,7 +337,7 @@ updater refreshes the shipped list.
 
 ## SAM video
 
-`daemon.withVideo` wraps the picker in `video.Picker` when `samvideo` is on and
+`daemon.withVideo` wraps the picker in `video.Picker` when `samvideo` is on (from `mode=video` / `commercials`) and
 `/media/fat/h264player/h264player` exists. The H264 core's player
 (`h264player play FILE`) loads the H264 core itself, plays the file through the
 FPGA decoder with sound, and exits when it ends; SAM stops it with SIGTERM (kill

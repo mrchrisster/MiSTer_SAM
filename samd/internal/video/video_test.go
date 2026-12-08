@@ -2,6 +2,7 @@ package video
 
 import (
 	"context"
+	"fmt"
 	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
@@ -353,5 +354,30 @@ func TestTooBigVideosSkipped(t *testing.T) {
 	p.Unplayable("/tmp/.SAM_tmp/SAMvideos/c.mp4")
 	if len(p.Videos) != 1 || len(p.Commercials) != 0 {
 		t.Fatalf("%v %v", p.Videos, p.Commercials)
+	}
+}
+
+// On the device the same commercial came back again and again: one
+// played lately waits while another can play.
+func TestCommercialsDontRepeatSoon(t *testing.T) {
+	p, _, fetched := newPicker("only")
+	p.TVC = true
+	for i := 0; i < 5; i++ {
+		p.Commercials = append(p.Commercials, Commercial{Video: Video{Name: fmt.Sprintf("c%d.mp4", i), URL: "u"}, Core: "nes", Title: "Tetris"})
+	}
+	for i := 0; i < 10; i++ {
+		p.Next()
+	}
+	for i := 0; i+5 <= len(*fetched); i += 5 {
+		seen := map[string]bool{}
+		for _, n := range (*fetched)[i : i+5] {
+			if seen[n] {
+				t.Fatalf("repeat within 5: %v", *fetched)
+			}
+			seen[n] = true
+		}
+	}
+	if len(*fetched) != 10 {
+		t.Fatalf("%v", *fetched)
 	}
 }

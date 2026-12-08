@@ -32,6 +32,7 @@ import (
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/screen"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/search"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/session"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/video"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/watch"
 )
 
@@ -97,6 +98,7 @@ type Daemon struct {
 
 	wmu       sync.Mutex // the idle watcher, restarted when its settings change
 	watcher   *watch.Watcher
+	tvcRecent video.Recent // commercials played lately, across sessions
 	watchKey  string
 	watchStop context.CancelFunc
 	watchDone chan struct{}

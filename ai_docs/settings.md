@@ -25,7 +25,7 @@ samd assumes when a key is absent.
 
 | Key | Shipped | If missing | Read by | Meaning |
 |---|---|---|---|---|
-| `mode` | `""` | old switches | samd, menu | `normal`, `goat`, `m82`, `video` or `commercials`. Decides `m82`, `sam_goat_list`, `samvideo` and `samvideo_tvc` in memory. Empty: the old switches decide; samd's first start fills it in from them, after backing the ini up to `MiSTer_SAM.ini.before-mode` |
+| `mode` | `normal` | old switches | samd, menu | `normal`, `goat`, `m82`, `video` or `commercials`: the only switch for these modes. Empty or missing (an ini from before `mode=`): the old switches decide; samd's first start, and Update SAM before it merges the new ini, fill it in from them, after backing the ini up to `MiSTer_SAM.ini.before-mode` |
 | `branch` | `main` | main | updater | Branch updates come from: `main`, `test`, or another (`sam-rewrite-2027` to try this branch) |
 
 ## When SAM starts and how long it shows a game
@@ -87,8 +87,7 @@ Gamepad Start / Next buttons are not ini keys: they are in
 
 | Key | Shipped | If missing | Read by | Meaning |
 |---|---|---|---|---|
-| `sam_goat_list` | `no` | no | samd | GOAT mode. Set by `mode=` when that is set |
-| `m82` | `no` | no | samd | M82 kiosk. Set by `mode=` when that is set |
+| `sam_goat_list`, `m82` | (removed) | no | samd | Old switches for GOAT and M82, read only to fill in an empty `mode=`. Update SAM drops them from the ini |
 | `m82_game_timer` | `180` | 180 | samd | Seconds a player gets on an M82 game after pressing a button |
 | `m82_muted` | `no` | no | samd | M82 silent until a button is pressed |
 
@@ -96,13 +95,12 @@ Gamepad Start / Next buttons are not ini keys: they are in
 
 | Key | Shipped | If missing | Read by | Meaning |
 |---|---|---|---|---|
-| `samvideo` | `No` | no | samd, menu | Videos on. Set by `mode=video` / `commercials` when `mode=` is set |
-| `samvideo_tvc` | `no` | no | samd | Commercials mode. Set by `mode=` (only for the two video modes) |
+| `samvideo`, `samvideo_tvc` | (removed) | no | samd | Old switches for video and commercials, read only to fill in an empty `mode=`. Update SAM drops them from the ini |
 | `samvideo_freq` | `alternate` | alternate | samd | `alternate`, `core` or `only` |
 | `samvideo_source` | `archive` | archive | samd | `archive` or `local`. Anything else (`youtube`) falls back to archive.org with a log line |
 | `samvideo_path` | `/media/fat/video` | /media/fat/video | samd | Local videos, and where `keep_local_copy` saves downloads |
 | `keep_local_copy` | `no` | no | samd | Save archive.org downloads to `samvideo_path` instead of `/tmp` |
-| `samvideo_output`, `samvideo_displaywait`, `download_manager`, `sv_aspectfix_vmode`, `sv_inimod`, `sv_inibackup`, `samvideo_crtmode640`, `samvideo_crtmode320`, `sv_archive_hdmilist`, `sv_archive_crtlist`, `sv_youtube_hdmilist`, `sv_youtube_crtlist` | | | bash | mplayer-era settings. samd does not use them: the H264 core handles HDMI and CRT itself and MiSTer.ini is not modified (except the one `[H264] fb_terminal=1` section described in the user guide) |
+| `samvideo_output`, `samvideo_displaywait`, `download_manager`, `sv_aspectfix_vmode`, `sv_inimod`, `sv_inibackup`, `samvideo_crtmode640`, `samvideo_crtmode320`, `sv_archive_hdmilist`, `sv_archive_crtlist`, `sv_youtube_hdmilist`, `sv_youtube_crtlist` | (removed) | | | mplayer-era settings, gone from the shipped ini (Update SAM drops them). The H264 core handles HDMI and CRT itself |
 
 ## Static screen detection (samd only)
 
