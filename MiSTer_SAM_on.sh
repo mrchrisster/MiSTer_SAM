@@ -3352,6 +3352,17 @@ function sam_update() { # sam_update (next command)
 			exit 1
 		fi
 	else # We're running from /tmp - download dependencies and proceed
+		# An update from an older SAM (main's bash engine): stop its loop
+		# and its MCP first, so they don't run beside samd until a reboot.
+		local old_engine=0
+		if tmux has-session -t SAM 2>/dev/null || tmux has-session -t MCP 2>/dev/null || pidof MiSTer_SAM_MCP &>/dev/null; then
+			old_engine=1
+			echo " Stopping the old SAM engine..."
+			tmux kill-session -t SAM &>/dev/null
+			tmux kill-session -t MCP &>/dev/null
+			killall -q MiSTer_SAM_MCP MiSTer_SAM_joy.py MiSTer_SAM_keyboard.py MiSTer_SAM_mouse.py 2>/dev/null
+			ps -o pid,args | grep -E "MiSTer_SAM_on.sh (loop_core|initial_start)" | grep -v grep | awk '{print $1}' | xargs -r kill 2>/dev/null
+		fi
 		cp --force "/tmp/MiSTer_SAM_on.sh" "/media/fat/Scripts/MiSTer_SAM_on.sh"
 
 		get_partun
@@ -3402,6 +3413,11 @@ function sam_update() { # sam_update (next command)
 		
 	fi
 
+	# The old engine was stopped: start samd in its place if SAM starts
+	# at boot, so attract mode carries on without a reboot.
+	if [ "${old_engine:-0}" = 1 ] && grep -q "MiSTer_SAM" "${userstartup}" 2>/dev/null; then
+		samd_daemon
+	fi
 	echo " Update complete!"
 	# Started from the menu: go back to it (the new menu, just downloaded).
 	if [ "${SAM_RETURN_MENU:-0}" = 1 ]; then
