@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
+	"unsafe"
 )
 
 // DefaultCmdPath is Main's command FIFO.
@@ -60,7 +62,23 @@ func (c Cmd) Send(cmd string) error {
 	}
 }
 
+// sendMu keeps samd's own commands from interleaving.
+var sendMu sync.Mutex
+
+// drainWait is how long a command waits for Main to read what is already
+// in the FIFO, before and after its own write.
+var drainWait = time.Second
+
+// Main reads the FIFO with one read() of up to 1023 bytes and treats the
+// whole read as one command. Two commands that arrive together become one
+// garbled command and the second is lost: "volume mute" written just
+// before "load_core" made a healthy Main skip the launch on the device.
+// So each write waits for the FIFO to be empty first, and for Main to
+// have read it after. A hung Main only costs the wait; the launch check
+// reports it.
 func (c Cmd) write(line []byte) error {
+	sendMu.Lock()
+	defer sendMu.Unlock()
 	f, err := os.OpenFile(c.path(), os.O_WRONLY|syscall.O_NONBLOCK|os.O_APPEND, 0)
 	if err != nil {
 		if errors.Is(err, syscall.ENXIO) {
@@ -69,6 +87,8 @@ func (c Cmd) write(line []byte) error {
 		return err
 	}
 	defer f.Close()
+	waitDrained(f, drainWait)
+	defer waitDrained(f, drainWait)
 	n, err := f.Write(line)
 	if err != nil {
 		return err
@@ -77,6 +97,26 @@ func (c Cmd) write(line []byte) error {
 		return syscall.EAGAIN
 	}
 	return nil
+}
+
+// fionread is Linux's FIONREAD: bytes waiting in a pipe, from either end.
+const fionread = 0x541B
+
+// pending is how many bytes sit unread in the FIFO; -1 if unknown.
+func pending(f *os.File) int {
+	var n int32
+	_, _, e := syscall.Syscall(syscall.SYS_IOCTL, f.Fd(), fionread, uintptr(unsafe.Pointer(&n)))
+	if e != 0 {
+		return -1
+	}
+	return int(n)
+}
+
+func waitDrained(f *os.File, max time.Duration) {
+	deadline := time.Now().Add(max)
+	for pending(f) > 0 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
 }
 
 // Recorder is a Commander for tests.

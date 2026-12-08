@@ -54,3 +54,46 @@ func TestCoreName(t *testing.T) {
 		t.Fatal("missing file")
 	}
 }
+
+// Main reads the FIFO in one read() and takes it as one command. Two quick
+// commands must arrive in separate reads, as Main's poll loop would see them.
+func TestCommandsNeverShareARead(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "cmd")
+	if err := syscall.Mkfifo(p, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	reads := make(chan string, 10)
+	go func() {
+		f, err := os.OpenFile(p, os.O_RDWR, 0) // like Main: never sees EOF
+		if err != nil {
+			return
+		}
+		defer f.Close()
+		buf := make([]byte, 1023)
+		for {
+			time.Sleep(50 * time.Millisecond) // Main polls between other work
+			n, err := f.Read(buf)
+			if err != nil {
+				return
+			}
+			reads <- string(buf[:n])
+		}
+	}()
+	c := Cmd{Path: p, Timeout: 2 * time.Second}
+	if err := c.Send("volume mute"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Send("load_core /tmp/SAM_Game.mgl"); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"volume mute\n", "load_core /tmp/SAM_Game.mgl\n"} {
+		select {
+		case g := <-reads:
+			if g != want {
+				t.Fatalf("read %q, want %q", g, want)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatal("nothing read")
+		}
+	}
+}

@@ -80,29 +80,33 @@ type Commercial struct {
 	Title string
 }
 
-// LoadTVC reads SAM's <core>_tvc.json files (commercial file name to game
-// title). Keys are matched without their extension, so the .avi names in
-// the files match the MP4 collection's names.
-func LoadTVC(dir string) map[string]map[string]string {
+// LoadTVC reads SAM's commercial lists (commercial file name to game
+// title): <core>_tvc.txt in SAM_Gamelists, which the updater installs, or
+// <core>_tvc.json. Both hold the same JSON. For a core found in several
+// dirs the first wins. Keys are matched without their extension, so the
+// .avi names in the files match the MP4 collection's names.
+func LoadTVC(dirs ...string) map[string]map[string]string {
 	out := map[string]map[string]string{}
-	entries, _ := os.ReadDir(dir)
-	for _, e := range entries {
-		n := e.Name()
-		if !strings.HasSuffix(n, "_tvc.json") {
-			continue
-		}
-		b, err := os.ReadFile(filepath.Join(dir, n))
-		if err != nil {
-			continue
-		}
-		var m map[string]string
-		if json.Unmarshal(b, &m) != nil {
-			continue
-		}
-		core := strings.TrimSuffix(n, "_tvc.json")
-		out[core] = map[string]string{}
-		for k, v := range m {
-			out[core][strings.ToLower(stem(k))] = v
+	for _, dir := range dirs {
+		entries, _ := os.ReadDir(dir)
+		for _, e := range entries {
+			n := e.Name()
+			core := strings.TrimSuffix(strings.TrimSuffix(n, "_tvc.json"), "_tvc.txt")
+			if core == n || core == "" || out[core] != nil {
+				continue
+			}
+			b, err := os.ReadFile(filepath.Join(dir, n))
+			if err != nil {
+				continue
+			}
+			var m map[string]string
+			if json.Unmarshal(b, &m) != nil {
+				continue
+			}
+			out[core] = map[string]string{}
+			for k, v := range m {
+				out[core][strings.ToLower(stem(k))] = v
+			}
 		}
 	}
 	return out

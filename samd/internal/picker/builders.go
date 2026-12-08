@@ -152,7 +152,16 @@ func (b Builder) find(dir, ext string, skipDot bool) ([]string, error) {
 			if skipDot && strings.HasPrefix(name, ".") {
 				continue
 			}
+			if e.Type()&fs.ModeSymlink != 0 {
+				// main's find -type f skips links. update_all's _Arcade/
+				// _Organized is all links to the same MRAs: following them
+				// listed Mario Bros. 11 times and weighted the shuffle.
+				continue
+			}
 			p := path.Join(d, name)
+			if e.IsDir() && strings.EqualFold(name, "_Organized") {
+				continue // the same MRAs again, sorted by genre, year...
+			}
 			if e.IsDir() {
 				if err := walk(p); err != nil {
 					problems = append(problems, p)

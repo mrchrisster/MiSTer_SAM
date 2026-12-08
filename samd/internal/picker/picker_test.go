@@ -192,6 +192,11 @@ func TestFileStoreAndBuilder(t *testing.T) {
 	mk("media/fat/_Arcade/_ST-V/Astra.mra")
 	mk("media/fat/_Arcade/.hidden/Old.mra")
 	mk("media/fat/_Arcade/cores/x.rbf")
+	// update_all's arcade organizer: links, and folders of links or copies.
+	mk("media/fat/_Arcade/_Organized/_2 Year/1980/Pac-Man.mra")
+	os.MkdirAll(filepath.Join(root, "media/fat/_Arcade/_Alt"), 0o755)
+	os.Symlink("../Pac-Man.mra", filepath.Join(root, "media/fat/_Arcade/_Alt/Pac-Man.mra"))
+	os.Symlink("_Alt", filepath.Join(root, "media/fat/_Arcade/_Linked"))
 	mk("media/fat/_DOS Games/Doom.MGL")
 	mk("media/fat/games/Amiga/listings/games.txt")
 	os.WriteFile(filepath.Join(root, "media/fat/games/Amiga/listings/games.txt"), []byte("Turrican\nLemmings\n"), 0o644)

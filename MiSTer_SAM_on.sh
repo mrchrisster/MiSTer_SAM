@@ -1272,7 +1272,7 @@ function samindex() {
 # SAM video needs no setup.
 function samd_video_setup() {
 	local ini="/media/fat/Scripts/MiSTer_SAM.ini" mode sv
-	[ -x "${h264_player}" ] && return 0
+	[ -x "${h264_player}" ] && [ -f "${mrsampath}/SAM_Gamelists/nes_tvc.txt" ] && return 0
 	mode=$(sed -n 's/^mode="\{0,1\}\([^"]*\).*/\1/p' "${ini}" 2>/dev/null | head -1)
 	sv=$(sed -n 's/^samvideo="\{0,1\}\([^"]*\).*/\1/p' "${ini}" 2>/dev/null | head -1)
 	case "${mode,,}" in
@@ -1281,7 +1281,8 @@ function samd_video_setup() {
 		*) return 0 ;;
 	esac
 	echo "Setting up SAM video (H264 core)..."
-	get_h264player
+	[ -x "${h264_player}" ] || get_h264player
+	[ -f "${mrsampath}/SAM_Gamelists/nes_tvc.txt" ] || get_tvc_lists
 }
 
 function samd_monitor() {
@@ -4660,7 +4661,25 @@ function get_samindex() {
 }
 
 
+# get_tvc_lists fetches the commercial-to-game lists (SAM_Gamelists/
+# <core>_tvc.txt) that TV commercial mode needs, under either engine.
+function get_tvc_lists() {
+	local key
+	echo "Checking and updating the TV commercial lists..."
+	mkdir -p "${mrsampath}/SAM_Gamelists"
+	for key in "${!SV_TVC[@]}"; do
+		check_and_update "${raw_base}/.MiSTer_SAM/SAM_Gamelists/${key}_tvc.txt" "/tmp/${key}_tvc.txt" \
+			"${mrsampath}/SAM_Gamelists/${key}_tvc.txt" "${key}_tvc gamelist" >/dev/null
+	done
+}
+
 function get_samvideo() {
+    # Under samd, SAM video is the H264 core: no mplayer, no yt-dlp.
+    if use_samd; then
+        get_h264player
+        get_tvc_lists
+        return
+    fi
     echo "Checking and updating components for SAM video playback..."
     echo "Created for MiSTer by wizzo"
     echo "https://github.com/wizzomafizzo/mrext"
@@ -4690,15 +4709,7 @@ function get_samvideo() {
     check_and_update "$latest_ytdl" "$tmp_ytdl" "$local_ytdl" "yt-dlp" 
 
 
-    # Check and update SAM gamelists
-	echo "Checking and updating SAM gamelists..."
-	for key in "${!SV_TVC[@]}"; do
-		local_file="${mrsampath}/SAM_Gamelists/${key}_tvc.txt"
-		tmp_file="/tmp/${key}_tvc.txt"
-		remote_url="${raw_base}/.MiSTer_SAM/SAM_Gamelists/${key}_tvc.txt"
-
-		check_and_update "$remote_url" "$tmp_file" "$local_file" "${key}_tvc gamelist"
-	done
+    get_tvc_lists
 
     echo "Done."
 }

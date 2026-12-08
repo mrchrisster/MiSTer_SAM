@@ -13,7 +13,6 @@ reader=
 cleanup() {
 	killall -q samd; sleep 1
 	[ -n "$reader" ] && kill "$reader" 2>/dev/null
-	pkill -f "cat /dev/MiSTer_cmd"
 	for m in $(grep -o " $M[^ ]*" /proc/mounts); do umount -l "$m"; done
 	rm -f /dev/MiSTer_cmd /tmp/SAM_* /tmp/samd.log /tmp/CORENAME /tmp/mister_cmd.log
 	rm -rf /tmp/.SAM_List /tmp/.SAM_tmp
@@ -33,7 +32,17 @@ echo x >"$M/games/SNES/F-Zero.sfc"
 printf '\x02' >$M/config/Volume.dat
 echo x >$M/Bootrom/boot.rom
 mkfifo /dev/MiSTer_cmd
-(while true; do cat /dev/MiSTer_cmd >>/tmp/mister_cmd.log; done) </dev/null >/dev/null 2>&1 &
+# A fake Main: logs commands and, like Main restarting into a core,
+# rewrites CORENAME on load_core (samd checks that every launch happened).
+(while true; do
+	while IFS= read -r l; do
+		echo "$l" >>/tmp/mister_cmd.log
+		case $l in
+		"load_core "*menu.rbf) echo MENU >/tmp/CORENAME ;;
+		"load_core "*) echo GAME >/tmp/CORENAME ;;
+		esac
+	done </dev/MiSTer_cmd
+done) </dev/null >/dev/null 2>&1 &
 reader=$!
 echo MENU >/tmp/CORENAME
 S=$M/Scripts/.MiSTer_SAM/samd

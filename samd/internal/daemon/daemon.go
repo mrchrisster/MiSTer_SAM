@@ -386,8 +386,20 @@ func (d *Daemon) build() (*session.Session, error) {
 	ext := d.extras(v, bgmOn)
 	static := d.staticWatch(v, mode)
 	afterVideo := false
+	var coreStamp func() time.Time
+	if d.o.LaunchVerify > 0 {
+		// Same signal as the launch check: CORENAME rewritten means a load.
+		coreStamp = func() time.Time {
+			st, err := os.Stat(d.j("/tmp/CORENAME"))
+			if err != nil {
+				return time.Time{}
+			}
+			return st.ModTime()
+		}
+	}
 	return session.New(session.Config{
-		Picker: sp, Launcher: l, Cmd: d.o.Cmd, Extend: extend, GameTimer: gameTimer, Mode: mode,
+		CoreStamp: coreStamp,
+		Picker:    sp, Launcher: l, Cmd: d.o.Cmd, Extend: extend, GameTimer: gameTimer, Mode: mode,
 		ListenJoy:      listenJoy,
 		ListenKeyboard: v.Bool("listenkeyboard", true),
 		ListenMouse:    v.Bool("listenmouse", true),

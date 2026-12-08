@@ -390,3 +390,28 @@ func TestDryRunWritesNothing(t *testing.T) {
 		t.Errorf("dry run wrote %v", entries)
 	}
 }
+
+// Main adds and removes its own virtual inputs on every core load. The
+// device run logged a rescan 1-5 times per game; readers now stay put
+// unless a controller or keyboard actually came or went.
+func TestCoreLoadNoiseKeepsReaders(t *testing.T) {
+	f := newFake(t)
+	f.devices(padBlock("js0", "Pad"))
+	f.writePad("js0")
+	_, lb, stop := f.watcher(Config{})
+	defer stop()
+	eventually(t, "pad", func() bool { return lb.has("watching controller /dev/input/js0") })
+	for i := 0; i < 3; i++ {
+		os.WriteFile(f.p("dev/input/event9"), nil, 0o644)
+		time.Sleep(20 * time.Millisecond)
+		os.Remove(f.p("dev/input/event9"))
+		time.Sleep(100 * time.Millisecond)
+	}
+	if lb.has("rescanning") {
+		t.Fatal("rescanned for a change that added no controller")
+	}
+	// A real change still rescans.
+	f.devices(padBlock("js0", "Pad") + padBlock("js1", "Second"))
+	f.writePad("js1")
+	eventually(t, "second pad", func() bool { return lb.has("watching controller /dev/input/js1") })
+}

@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -42,6 +43,8 @@ type Watcher struct {
 	mu       sync.Mutex
 	lastSent map[Kind]time.Time
 	starting bool
+
+	gone atomic.Int32 // readers that lost their device since the last scan
 }
 
 func New(cfg Config) *Watcher {
@@ -90,21 +93,28 @@ func (w *Watcher) Run(ctx context.Context) error {
 	for {
 		devCtx, stop := context.WithCancel(ctx)
 		var devWG sync.WaitGroup
-		w.startDevices(devCtx, &devWG)
-		select {
-		case <-ctx.Done():
-			stop()
-			devWG.Wait()
-			return nil
-		case <-changes:
+		cur := w.startDevices(devCtx, &devWG)
+		for {
+			select {
+			case <-ctx.Done():
+				stop()
+				devWG.Wait()
+				return nil
+			case <-changes:
+			}
+			// Let the device settle, as main did, and fold a burst of
+			// events into one rescan.
+			select {
+			case <-ctx.Done():
+			case <-time.After(w.cfg.Rescan):
+			}
+			drain(changes)
+			// Every core load adds and removes Main's own virtual inputs;
+			// keep the readers unless a controller or keyboard came or went.
+			if ctx.Err() != nil || w.gone.Load() > 0 || w.signature() != cur {
+				break
+			}
 		}
-		// Let the device settle, as main did, and fold a burst of events
-		// into one rescan.
-		select {
-		case <-ctx.Done():
-		case <-time.After(w.cfg.Rescan):
-		}
-		drain(changes)
 		stop()
 		devWG.Wait()
 		if ctx.Err() != nil {
@@ -112,6 +122,19 @@ func (w *Watcher) Run(ctx context.Context) error {
 		}
 		w.cfg.Log("input devices changed, rescanning")
 	}
+}
+
+// signature names the controllers and keyboards the watcher would read.
+func (w *Watcher) signature() string {
+	devs, _ := w.p.LoadDevices()
+	var b strings.Builder
+	for _, pad := range input.Pads(devs) {
+		fmt.Fprintf(&b, "%s=%s;", pad.Node, pad.Device.ID())
+	}
+	for _, node := range w.p.KeyboardHidraw(devs) {
+		fmt.Fprintf(&b, "%s;", node)
+	}
+	return b.String()
 }
 
 func drain(c chan struct{}) {
@@ -124,7 +147,9 @@ func drain(c chan struct{}) {
 	}
 }
 
-func (w *Watcher) startDevices(ctx context.Context, wg *sync.WaitGroup) {
+func (w *Watcher) startDevices(ctx context.Context, wg *sync.WaitGroup) string {
+	w.gone.Store(0)
+	sig := w.signature()
 	devs, err := w.p.LoadDevices()
 	if err != nil {
 		w.cfg.Log("reading input devices: %v", err)
@@ -149,6 +174,7 @@ func (w *Watcher) startDevices(ctx context.Context, wg *sync.WaitGroup) {
 			w.rawReader(ctx, "/dev/input/mice", Mouse, "Mouse moved", 400*time.Millisecond)
 		}()
 	}
+	return sig
 }
 
 // pad polls one joystick's snapshot until it disappears or ctx ends.
@@ -161,6 +187,7 @@ func (w *Watcher) pad(ctx context.Context, pad input.Pad, m input.Mapping) {
 		s, err := input.ReadSnapshot(node)
 		if errors.Is(err, input.ErrGone) {
 			w.cfg.Log("controller %s disconnected", pad.Node)
+			w.gone.Add(1)
 			return
 		}
 		if err == nil {
@@ -196,6 +223,7 @@ func (w *Watcher) rawReader(ctx context.Context, node string, k Kind, text strin
 		if err != nil {
 			if ctx.Err() == nil && !errors.Is(err, os.ErrClosed) {
 				w.cfg.Log("%s %s stopped: %v", k, node, err)
+				w.gone.Add(1)
 			}
 			return
 		}

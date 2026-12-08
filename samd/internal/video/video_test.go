@@ -324,3 +324,17 @@ func TestListingFallsBackAndCaches(t *testing.T) {
 		t.Fatal("no error when nothing is reachable")
 	}
 }
+
+// A fresh install has SAM_Gamelists/<core>_tvc.txt (what the updater
+// downloads), not the tvc/*.json files; both must work, the first dir wins.
+func TestTVCFromInstalledLists(t *testing.T) {
+	lists, extra := t.TempDir(), t.TempDir()
+	os.WriteFile(filepath.Join(lists, "nes_tvc.txt"), []byte(`{"NES-Paperboy.avi": "Paperboy"}`), 0o644)
+	os.WriteFile(filepath.Join(lists, "nes_gamelist.txt"), []byte("/media/fat/games/NES/a.nes\n"), 0o644)
+	os.WriteFile(filepath.Join(extra, "nes_tvc.json"), []byte(`{"NES-Other.avi": "Other"}`), 0o644)
+	os.WriteFile(filepath.Join(extra, "gb_tvc.json"), []byte(`{"GB-Tetris.avi": "Tetris"}`), 0o644)
+	tvc := LoadTVC(lists, filepath.Join(lists, "missing"), extra)
+	if len(tvc) != 2 || tvc["nes"]["nes-paperboy"] != "Paperboy" || tvc["gb"]["gb-tetris"] != "Tetris" {
+		t.Fatalf("%v", tvc)
+	}
+}

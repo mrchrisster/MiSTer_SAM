@@ -85,7 +85,7 @@ func (d *Daemon) withVideo(v ini.Values, inner session.Picker, cores []string, m
 	}
 	if v.Bool("samvideo_tvc", false) {
 		vp.TVC = true
-		vp.Commercials = video.Commercials(vids, video.LoadTVC(d.j(SamDir+"/tvc")))
+		vp.Commercials = video.Commercials(vids, video.LoadTVC(d.o.Gamelists, d.j(Gamelists), d.j(SamDir+"/tvc")))
 	}
 	return videoSetup{picker: vp, play: p.Play}, true
 }

@@ -865,6 +865,9 @@ function enable_samvideo() {
     dialog --infobox "Setting up SAM video: downloading the H264 core and player..." 5 60
     get_h264player >/dev/null 2>&1 || { dialog --msgbox "SAM video could not be set up: the H264 core did not download. Check the network and try again." 0 0; return 1; }
   fi
+  if use_samd && [ ! -f "${gamelistpath}/nes_tvc.txt" ]; then
+    get_tvc_lists >/dev/null 2>&1
+  fi
   samini_mod samvideo Yes
   # Under samd the mode decides: video, or commercials if already chosen.
   if use_samd && [[ "$(ini_get mode)" != commercials ]]; then

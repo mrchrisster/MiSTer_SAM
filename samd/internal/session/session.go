@@ -40,11 +40,14 @@ const (
 	CmdStop   // end SAM and go to the menu
 	CmdIgnore // never show this game again, then skip
 	CmdPause  // stop or restart the game timer (the controller's space)
+	// CoreChanged: something other than SAM loaded a core (the user from
+	// the OSD, a script, MiSTer Remote). SAM steps aside and leaves it.
+	CoreChanged
 )
 
 func (k EventKind) String() string {
 	return [...]string{"start button", "next button", "controller", "keyboard", "mouse", "zaparoo",
-		"next", "play", "stop", "ignore", "pause"}[k]
+		"next", "play", "stop", "ignore", "pause", "core loaded by something else"}[k]
 }
 
 // Ending says how a session ended.
@@ -53,13 +56,13 @@ type Ending int
 const (
 	EndMenu     Ending = iota // stopped: back to MiSTer's menu
 	EndPlay                   // the user kept the current game
-	EndZaparoo                // Zaparoo took over: leave the core alone
+	EndZaparoo                // Zaparoo or something else took over: leave the core alone
 	EndShutdown               // samd itself is stopping
 	EndError                  // no game could be launched
 )
 
 func (e Ending) String() string {
-	return [...]string{"menu", "play", "zaparoo", "shutdown", "error"}[e]
+	return [...]string{"menu", "play", "taken over", "shutdown", "error"}[e]
 }
 
 // Picker is picker.Picker's session API.
@@ -108,8 +111,13 @@ type Config struct {
 	Video       func(ctx context.Context, file string) error
 	BeforeVideo func()
 
-	MenuPath     string        // default /media/fat/menu.rbf
-	CoreName     func() string // default reads /tmp/CORENAME
+	MenuPath string        // default /media/fat/menu.rbf
+	CoreName func() string // default reads /tmp/CORENAME
+	// CoreStamp, when set, is CORENAME's modification time. Main rewrites
+	// CORENAME on every core load, so a change while a game plays means
+	// someone else loaded something. Checked every CoreCheck (default 2s).
+	CoreStamp    func() time.Time
+	CoreCheck    time.Duration
 	MenuWait     time.Duration // per menu load attempt; default 2s
 	LaunchFailed int           // consecutive launch failures before giving up; default 3
 
@@ -150,6 +158,9 @@ func New(cfg Config) *Session {
 	}
 	if cfg.LaunchFailed == 0 {
 		cfg.LaunchFailed = 3
+	}
+	if cfg.CoreCheck == 0 {
+		cfg.CoreCheck = 2 * time.Second
 	}
 	if cfg.Now == nil {
 		cfg.Now = time.Now
@@ -259,7 +270,11 @@ func (s *Session) RunGame(ctx context.Context, events <-chan Event, first, first
 			}
 			continue // the timer ran out
 		}
-		s.cfg.Log("%s", ev.Kind)
+		if ev.Path != "" {
+			s.cfg.Log("launch %s: %s", ev.Core, ev.Path)
+		} else {
+			s.cfg.Log("%s", ev.Kind)
+		}
 		switch end, core := s.react(ev, game); {
 		case end >= 0:
 			ending = end
@@ -405,6 +420,14 @@ wait:
 func (s *Session) countdown(ctx context.Context, events <-chan Event, g launch.Game) (Event, bool) {
 	t := time.NewTimer(s.cfg.GameTimer)
 	defer t.Stop()
+	var check <-chan time.Time
+	var base time.Time
+	if s.cfg.CoreStamp != nil {
+		base = s.cfg.CoreStamp()
+		tk := time.NewTicker(s.cfg.CoreCheck)
+		defer tk.Stop()
+		check = tk.C
+	}
 	for {
 		select {
 		case <-s.stop:
@@ -418,6 +441,10 @@ func (s *Session) countdown(ctx context.Context, events <-chan Event, g launch.G
 			return Event{}, false
 		case <-t.C:
 			return Event{}, false
+		case <-check:
+			if now := s.cfg.CoreStamp(); !now.Equal(base) {
+				return Event{Kind: CoreChanged}, true
+			}
 		case ev := <-events:
 			if !s.listening(ev.Kind) {
 				continue
@@ -429,6 +456,7 @@ func (s *Session) countdown(ctx context.Context, events <-chan Event, g launch.G
 					// Resume with what was left.
 					st.Paused, st.StartedAt, st.Timer = false, s.cfg.Now(), st.Left
 					t.Reset(st.Left)
+					s.cfg.Log("resumed, %v left", st.Left.Round(time.Second))
 				} else {
 					left := st.Timer - s.cfg.Now().Sub(st.StartedAt)
 					if left < time.Second {
@@ -441,6 +469,7 @@ func (s *Session) countdown(ctx context.Context, events <-chan Event, g launch.G
 						}
 					}
 					st.Paused, st.Left = true, left
+					s.cfg.Log("paused, %v left", left.Round(time.Second))
 				}
 				s.status = st
 				s.mu.Unlock()
@@ -488,7 +517,7 @@ func (s *Session) react(ev Event, g launch.Game) (Ending, string) {
 	switch ev.Kind {
 	case InputStart, CmdPlay:
 		return EndPlay, ""
-	case InputZaparoo:
+	case InputZaparoo, CoreChanged:
 		return EndZaparoo, ""
 	case CmdStop:
 		return EndMenu, ""
