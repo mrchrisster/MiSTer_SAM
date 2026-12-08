@@ -48,7 +48,7 @@ func TestBGMAndTTYFollowTheSession(t *testing.T) {
 	var bgm *sockLog
 	r := newRigWith(t, `corelist="nes,psx,n64"
 gametimer="120"
-mute="Yes"
+mute="No"
 bgm="Yes"
 bgmstop="No"
 ttyenable="Yes"
@@ -84,9 +84,13 @@ while read line < "$pipe"; do echo "$line" >> "`+root+`/ttylog"; [ "$line" = sto
 		b, _ := os.ReadFile(r.root + "/ttylog")
 		return string(b) == "display_info\n"
 	})
-	// The core-only mute: BGM keeps the global volume.
+	// The core-only mute, even with mute=No (what the menu's BGM switch
+	// sets): the music plays, the game doesn't.
 	if r.m.Mounted(r.root + ConfigDir + "/Volume.dat") {
 		t.Fatal("global mute with BGM on")
+	}
+	if !r.m.Mounted(r.root + ConfigDir + "/NES_volume.cfg") {
+		t.Fatal("game not muted under BGM", r.m.Binds)
 	}
 	r.call(t, "stop", "")
 	r.waitFor(t, "the end", func() bool { return !r.status(t).Active })

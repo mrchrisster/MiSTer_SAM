@@ -1207,6 +1207,32 @@ function samd_cmd() {
 	"${samd_bin}" "$@"
 }
 
+# get_h264player installs the MiSTer H264 core and its file player (by
+# owenb321, github.com/owenb321/MiSTer_h264_decoder), which SAM video uses
+# under samd instead of mplayer. Only the core (_Other/) and the player
+# (h264player/) are taken from the release zip.
+declare -g h264_version="v1.1.0"
+declare -g h264_player="/media/fat/h264player/h264player"
+
+function get_h264player() {
+	local zip="/tmp/MiSTer_h264_decoder.zip"
+	local url="https://github.com/owenb321/MiSTer_h264_decoder/releases/download/${h264_version}/MiSTer_h264_decoder_${h264_version}.zip"
+	echo "Downloading the MiSTer H264 core and video player ${h264_version} (by owenb321)..."
+	if ! curl_download "${zip}" "${url}"; then
+		echo "Download failed: ${url}" >&2
+		rm -f "${zip}"
+		return 1
+	fi
+	if ! unzip -oq "${zip}" '_Other/*' 'h264player/*' -d /media/fat; then
+		echo "Could not unpack ${zip}" >&2
+		rm -f "${zip}"
+		return 1
+	fi
+	rm -f "${zip}"
+	sync
+	[ -x "${h264_player}" ] && echo "Installed: ${h264_player}"
+}
+
 function samd_monitor() {
 	echo "SAM log (${samd_log}). Push Ctrl-C to leave; SAM keeps running."
 	"${samd_bin}" status 2>/dev/null

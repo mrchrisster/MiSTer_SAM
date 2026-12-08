@@ -40,13 +40,17 @@ Build the ARM binary:
       against a fake /media/fat in CI
 - [x] stop now answers after cleanup; binds whose /tmp source was deleted are still recognised
       (mountinfo) and undone; found by the bridge test (main's tmp_reset wiped /tmp/.SAM_tmp mid-stop)
+- [x] menu under samd: Add-ons has one switch per video/BGM/tty2oled setting; video on offers to install
+      the H264 core + player (pinned v1.1.0, only _Other/ and h264player/ from the zip; tested download);
+      SVC preset skips the CRT/HDMI and mplayer steps; Game Roulette entry fixed (called a missing function);
+      BGM always mutes games, as main (the BGM switch sets mute=No)
 - [x] Hardware: watcher dry run + samindex comparison (Dec 8)
 
 ## In progress / next
 - [ ] Hardware: real attract run with samd daemon (sent to the device Dec 8 07:00 UTC)
 - [ ] modes: categories (Sources done), kids/mature (filters done), `mode=` key per the layout doc
-- [ ] SAM video: opt-in install of the H264 release from the menu; device check of TLS roots and of how many
-      shipped tvc entries match the MP4 item's names
+- [ ] SAM video: device check of TLS roots (Go reads /etc/ssl/certs/*) and of how many shipped tvc entries
+      match the MP4 item's names; the full Add-ons > Video settings page from the layout doc
 - [ ] bgm/tty2oled install from the menu, and a device run with both on
 - [ ] bash: menu items that call bash-engine internals directly (roulette, presets) checked one by one
 - [ ] menu: regrouped top level, every item a Settings toggle, Kids Safe -> rating key (agreed Dec 8)

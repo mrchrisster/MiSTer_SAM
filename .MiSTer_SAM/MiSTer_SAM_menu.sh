@@ -28,7 +28,7 @@ function menu_presets() {
              menu_preset_maturetgfx    "Play Games rated mature for TurboGrafx-CD." \
              menu_preset_kids          "All-Ages ESRB games only (Kids Safe)" \
              menu_preset_m82_mode      "Turn your MiSTer into a NES M82 unit." \
-             menu_preset_roulette      "Game Roulette (timed random games)" \
+             menu_preset_roulette_mode "Game Roulette (timed random games)" \
       2> "${sam_menu_file}"
 
     local rc=$? choice=$(<"${sam_menu_file}")
@@ -63,6 +63,16 @@ function menu_preset_svc() {
          --backtitle "Super Attract Mode" --title "[ SAMVIDEO MODE ]" \
          --msgbox "This mode will download commercials from archive.org, play them on your MiSTer,\nand then attempt to launch the advertised game.\n\nExperimental: results may vary!" \
          0 0
+
+  # Under samd: the H264 core plays on HDMI and CRT alike; no output choice,
+  # no mplayer.
+  if use_samd; then
+    samini_mod corelist "arcade,atarilynx,gb,gbc,genesis,gg,megacd,n64,nes,psx,saturn,s32x,sgb,sms,snes,tgfx16,tgfx16cd"
+    samini_mod samvideo_source Archive
+    samini_mod samvideo_tvc Yes
+    enable_samvideo || return
+    exec "$0" start
+  fi
 
   # 3) Choose video output
   exec 3>&1
@@ -841,8 +851,91 @@ function menu_cat_exclude() {
 #-------------------------------------------------------------------------------
 # $mrsampath/MiSTer_SAM_menu.sh
 
+# enable_samvideo turns SAM video on. Under samd it plays on the H264 core,
+# whose player is installed here if it is missing (no mplayer, no MiSTer.ini
+# changes).
+function enable_samvideo() {
+  if use_samd && [ ! -x "${h264_player}" ]; then
+    dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ SAMVIDEO ]" \
+           --yesno "SAM video plays on the MiSTer H264 core by owenb321, which is not installed.\n\nIt is a proof of concept and not supported by its author.\n\nDownload and install it now (core in _Other, player in /media/fat/h264player)?" 0 0 || return 1
+    clear
+    get_h264player || { dialog --msgbox "The H264 core could not be installed. SAM video stays off." 0 0; return 1; }
+  fi
+  samini_mod samvideo Yes
+}
+
+# menu_addons_samd is the add-ons menu under samd: one switch per feature.
+function menu_addons_samd() {
+  local rc choice
+  while true; do
+    dialog --clear --ascii-lines --no-tags \
+           --backtitle "Super Attract Mode" --title "[ SAMVIDEO, BGM & TTY2OLED ]" \
+           --ok-label "Select" --cancel-label "Back" \
+           --menu "Pick an option:" 0 0 0 \
+             sv_header   "--- SAM video (H264 core) ---" \
+             enablesv    "  Video on (installs the H264 core if needed)" \
+             disablesv   "  Video off" \
+             tvcon       "  TV commercials, then the advertised game" \
+             tvcoff      "  Any video, no game after it" \
+             freqalt     "  A video between every game" \
+             freqcore    "  Videos as one more core in the rotation" \
+             freqonly    "  Only videos" \
+             enablear    "  Videos from archive.org" \
+             enablelocal "  Videos from ${samvideo_path:-/media/fat/video}" \
+             keepon      "  Keep downloaded videos on the SD card" \
+             keepoff     "  Keep downloads in RAM only (default)" \
+             bgm_header  "--- BGM ---" \
+             enablebgm   "  Enable BGM" \
+             disablebgm  "  Disable BGM" \
+             tty_header  "--- TTY2OLED ---" \
+             enabletty   "  Enable TTY2OLED" \
+             disabletty  "  Disable TTY2OLED" \
+      2> "${sam_menu_file}"
+
+    rc=$? choice=$(<"${sam_menu_file}")
+    clear
+    (( rc != 0 )) && return
+
+    case "${choice,,}" in
+      sv_header|bgm_header|tty_header) continue ;;
+      enablesv)    enable_samvideo || continue ;;
+      disablesv)   samini_mod samvideo No ;;
+      tvcon)       samini_mod samvideo_tvc Yes ;;
+      tvcoff)      samini_mod samvideo_tvc No ;;
+      freqalt)     samini_mod samvideo_freq alternate ;;
+      freqcore)    samini_mod samvideo_freq core ;;
+      freqonly)    samini_mod samvideo_freq only ;;
+      enablear)    samini_mod samvideo_source Archive ;;
+      enablelocal) samini_mod samvideo_source Local ;;
+      keepon)      samini_mod keep_local_copy Yes ;;
+      keepoff)     samini_mod keep_local_copy No ;;
+      enablebgm)   enablebgm ;;
+      disablebgm)
+        bgm_stop force
+        rm -f /media/fat/Scripts/bgm.sh /media/fat/music/bgm.ini
+        sed -i '/bgm.sh/d;/Startup BGM/d' "${userstartup}"
+        samini_mod bgm No
+        ;;
+      enabletty)   samini_mod ttyenable Yes ;;
+      disabletty)  samini_mod ttyenable No ;;
+      *)
+        dialog --msgbox "Unknown selection: $choice" 0 0
+        continue
+        ;;
+    esac
+
+    dialog --clear --ascii-lines --no-cancel \
+           --backtitle "Super Attract Mode" --title "[ SAMVIDEO, BGM & TTY2OLED ]" \
+           --msgbox "Changes saved! They apply the next time SAM starts." 0 0
+  done
+}
+
 function menu_addons() {
   local rc choice
+  if use_samd; then
+    menu_addons_samd
+    return
+  fi
 
   # Show intro only once (no change here)
   if [[ -z $shown_bgmmenu ]]; then

@@ -298,8 +298,10 @@ func (d *Daemon) build() (*session.Session, error) {
 	})
 
 	muteMode := audio.ParseMode(v["mute"])
-	if v.Bool("bgm", false) && muteMode != audio.Off {
-		muteMode = audio.Core // BGM keeps playing; only the game is muted
+	if v.Bool("bgm", false) {
+		// As main: with BGM the games are always muted, the music never.
+		// (The menu's BGM switch sets mute=No, so mute can't decide this.)
+		muteMode = audio.Core
 	}
 	a := d.audio()
 	br := d.bootROMs()
