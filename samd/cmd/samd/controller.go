@@ -361,12 +361,18 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 	rule()
 	var mid, bottom []string
 	if c.searching {
-		line("   " + col("1;95", "Search for games in SAM's game lists (every core)"))
+		line("   " + col("1;95", "Search for games in SAM's database"))
 		line("")
 		line("   " + col("36", "Find: ") + col("1;97", c.query+"_"))
 		line("")
 		used += 4
-		for i, r := range c.results {
+		// scroll so the selection stays on screen
+		from := 0
+		if room := rows - 3 - used - 1; room > 0 && c.sel >= room {
+			from = c.sel - room + 1
+		}
+		for i := from; i < len(c.results); i++ {
+			r := c.results[i]
 			if used >= rows-3 {
 				break
 			}

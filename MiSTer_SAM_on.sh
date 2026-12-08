@@ -1497,7 +1497,7 @@ function sam_menu_status() {
       fi
       return
     fi
-    echo "SAM is stopped. It starts after ${samtimeout:-60} s idle on the menu."
+    echo "SAM is stopped. It starts after ${samtimeout:-60} s without input, once this menu is closed."
     return
   fi
   echo "Use arrow keys or d-pad to navigate"

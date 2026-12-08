@@ -1,6 +1,7 @@
 package search
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -86,5 +87,34 @@ func TestFindOncePerCore(t *testing.T) {
 	r := Find(lists, "mario", 50)
 	if len(r) != 2 {
 		t.Fatal(r)
+	}
+}
+
+// "zelda" finds "Legend of Zelda" ahead of names that only contain the
+// letters, and one big collection doesn't fill the list.
+func TestFindRanksWordsAndSpreadsSystems(t *testing.T) {
+	var a26 []string
+	for i := 0; i < 30; i++ {
+		a26 = append(a26, fmt.Sprintf("/a/Zelda Clone %02d.a26", i))
+	}
+	lists := map[string][]string{
+		"atari2600": a26,
+		"nes":       {"/n/Legend of Zelda, The (USA).nes", "/n/Zeldarado.nes"},
+		"snes":      {"/s/Zelda no Densetsu (Japan).sfc"},
+	}
+	r := Find(lists, "zelda", 12)
+	got := map[string]int{}
+	for _, x := range r {
+		got[x.Core]++
+	}
+	if got["snes"] != 1 || got["nes"] != 2 || got["atari2600"] > 9 || r[len(r)-1].Name == "Zeldarado" && len(r) < 12 {
+		t.Fatalf("%v %v", got, r)
+	}
+	pos := map[string]int{}
+	for i, x := range r {
+		pos[x.Name] = i
+	}
+	if pos["Legend of Zelda, The (USA)"] > pos["Zeldarado"] {
+		t.Fatal("a whole word anywhere should rank above letters inside a word", r)
 	}
 }

@@ -95,11 +95,23 @@ func find(lists map[string][]entry, query string, limit int) []Result {
 			if !ok {
 				continue
 			}
+			// 0: the name starts with the query as whole words; 1: every
+			// word of the query is a word of the name ("zelda" in "Legend
+			// of Zelda"); 2: anywhere ("Zeldarado").
 			rank := 2
-			if strings.HasPrefix(n, q) {
+			if strings.HasPrefix(n+" ", q+" ") {
 				rank = 0
-			} else if strings.Contains(" "+n, " "+words[0]) {
-				rank = 1
+			} else {
+				all := true
+				for _, w := range words {
+					if !strings.Contains(" "+n+" ", " "+w+" ") {
+						all = false
+						break
+					}
+				}
+				if all {
+					rank = 1
+				}
 			}
 			hits = append(hits, hit{Result{e.core, e.name, e.path}, rank, n})
 		}
@@ -119,13 +131,30 @@ func find(lists map[string][]entry, query string, limit int) []Result {
 	})
 	// The same game in several folders, zips or sets shows once per core.
 	seen := map[string]bool{}
-	var out []Result
+	var uniq []hit
 	for _, h := range hits {
 		k := h.r.Core + "\x00" + strings.ToLower(h.r.Name)
-		if seen[k] {
-			continue
+		if !seen[k] {
+			seen[k] = true
+			uniq = append(uniq, h)
 		}
-		seen[k] = true
+	}
+	// Spread across systems: the best perCore of each core first (in rank
+	// order), then the rest, so one big collection doesn't fill the list.
+	const perCore = 5
+	var first, rest []hit
+	count := map[string]int{}
+	for _, h := range uniq {
+		if count[h.r.Core] < perCore {
+			count[h.r.Core]++
+			first = append(first, h)
+		} else {
+			rest = append(rest, h)
+		}
+	}
+	ordered := append(first, rest...)
+	var out []Result
+	for _, h := range ordered {
 		out = append(out, h.r)
 		if limit > 0 && len(out) == limit {
 			break

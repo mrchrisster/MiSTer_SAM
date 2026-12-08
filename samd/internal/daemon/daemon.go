@@ -342,6 +342,10 @@ func (d *Daemon) startGame(core, path string, idle bool) error {
 			s = next
 			end, err = s.RunGame(d.ctx, events, "", "")
 		}
+		// The idle clock starts again now, as the old MCP's did: without
+		// this the watcher saw the input from before the session and
+		// started SAM again the moment it stopped.
+		(&watch.Files{Dir: d.j(TmpDir)}).Clear()
 		if err != nil {
 			d.o.Log("SAM stopped (%s): %v", end, err)
 		} else {
