@@ -65,6 +65,10 @@ type Options struct {
 	// LaunchVerify is how long a launch waits for Main to restart into the
 	// core; default 15s with the real command FIFO, off with a test Cmd.
 	LaunchVerify time.Duration
+	// MainPID and MainArgs find MiSTer Main in /proc; default with the real
+	// command FIFO, off (nil) with a test Cmd.
+	MainPID  func() int
+	MainArgs func() []string
 
 	Player      Player       // SAM video player; default the H264 core's
 	ArchiveBase string       // tests: archive.org download base URL
@@ -106,6 +110,11 @@ func New(o Options) *Daemon {
 		o.Cmd = mister.Cmd{Path: o.Root + mister.DefaultCmdPath}
 		if o.LaunchVerify == 0 {
 			o.LaunchVerify = 15 * time.Second
+		}
+		if o.MainPID == nil {
+			p := mister.Proc{Root: o.Root}
+			o.MainPID = p.MainPID
+			o.MainArgs = func() []string { _, a := p.Main(); return a }
 		}
 	}
 	if o.Mount == nil {
@@ -403,6 +412,7 @@ func (d *Daemon) build() (*session.Session, error) {
 		NeoGeoName: v.Bool("useneogeotitles", true),
 		Log:        d.o.Log,
 		Verify:     d.o.LaunchVerify,
+		MainPID:    d.o.MainPID,
 	}
 	state := StateFile{Path: d.j("/tmp/SAM_state")}
 	gameTimer := time.Duration(v.Int("gametimer", 120)) * time.Second

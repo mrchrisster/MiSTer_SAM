@@ -319,3 +319,35 @@ func TestLaunchVerify(t *testing.T) {
 		t.Fatalf("cancelled: %v", err)
 	}
 }
+
+// Christoph saw CORENAME update late. Main's new pid proves the load first;
+// a pid seen only once (the double fork in between) does not.
+func TestLaunchVerifiedByMainPID(t *testing.T) {
+	l, _, _ := newLauncher(t)
+	sim := &mainSim{path: l.Root + "/tmp/CORENAME", hung: true} // CORENAME never moves
+	l.Cmd, l.Verify = sim, time.Second
+	// Before the send: 100. Then a fork flashes by (101), then Main is 102.
+	calls := 0
+	l.MainPID = func() int {
+		calls++
+		switch {
+		case calls == 1:
+			return 100
+		case calls == 2:
+			return 101
+		default:
+			return 102
+		}
+	}
+	if _, err := l.Launch(context.Background(), "nes", "/media/fat/games/NES/a.nes"); err != nil {
+		t.Fatalf("new Main pid, yet: %v", err)
+	}
+	if calls < 4 {
+		t.Fatalf("accepted after %d looks; the fork pid must not count", calls)
+	}
+	// Main never restarts: same pid throughout.
+	l.MainPID = func() int { return 100 }
+	if _, err := l.Launch(context.Background(), "nes", "/media/fat/games/NES/b.nes"); !errors.Is(err, ErrNotLoaded) {
+		t.Fatalf("same pid: %v", err)
+	}
+}

@@ -121,8 +121,9 @@ func waitDrained(f *os.File, max time.Duration) {
 
 // Recorder is a Commander for tests.
 type Recorder struct {
-	Cmds []string
-	Err  error
+	Cmds   []string
+	Err    error
+	OnSend func(cmd string) // tests: act like Main
 }
 
 func (r *Recorder) Send(cmd string) error {
@@ -130,6 +131,9 @@ func (r *Recorder) Send(cmd string) error {
 		return r.Err
 	}
 	r.Cmds = append(r.Cmds, cmd)
+	if r.OnSend != nil {
+		r.OnSend(cmd)
+	}
 	return nil
 }
 

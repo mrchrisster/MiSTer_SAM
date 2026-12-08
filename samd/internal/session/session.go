@@ -123,7 +123,12 @@ type Config struct {
 	CoreCheck time.Duration
 	// Reload, when it reports true between games, ends the session with
 	// EndReload so the daemon can rebuild it from the changed ini.
-	Reload       func() bool
+	Reload func() bool
+	// MainPID, if set, finds Main's pid and MainArgs its arguments. Main
+	// re-executes itself for every core load, so the takeover check and
+	// the menu wait use them before CORENAME, which can lag by seconds.
+	MainPID      func() int
+	MainArgs     func() []string
 	MenuWait     time.Duration // per menu load attempt; default 2s
 	LaunchFailed int           // consecutive launch failures before giving up; default 3
 
@@ -432,8 +437,12 @@ func (s *Session) countdown(ctx context.Context, events <-chan Event, g launch.G
 	defer t.Stop()
 	var check <-chan time.Time
 	var base string
+	basePID, newPID := 0, 0
 	if s.cfg.Takeover {
 		base = s.cfg.CoreName()
+		if s.cfg.MainPID != nil {
+			basePID = s.cfg.MainPID()
+		}
 		tk := time.NewTicker(s.cfg.CoreCheck)
 		defer tk.Stop()
 		check = tk.C
@@ -452,6 +461,20 @@ func (s *Session) countdown(ctx context.Context, events <-chan Event, g launch.G
 		case <-t.C:
 			return Event{}, false
 		case <-check:
+			if basePID != 0 {
+				// A new Main seen on two checks in a row: a core load SAM
+				// didn't make.
+				switch pid := s.cfg.MainPID(); {
+				case pid == 0 || pid == basePID:
+					newPID = 0
+				case pid == newPID:
+					s.cfg.Log("MiSTer restarted into another core (pid %d, was %d)", pid, basePID)
+					return Event{Kind: CoreChanged}, true
+				default:
+					newPID = pid
+				}
+				continue
+			}
 			now := s.cfg.CoreName()
 			switch {
 			case now == "": // mid-write or unreadable: look again next time
@@ -601,6 +624,10 @@ func (s *Session) finish(end Ending, g launch.Game) {
 
 func (s *Session) loadMenu() {
 	for i := 0; i < 3; i++ {
+		before := 0
+		if s.cfg.MainPID != nil {
+			before = s.cfg.MainPID()
+		}
 		if err := s.cfg.Cmd.Send("load_core " + s.cfg.MenuPath); err != nil {
 			s.cfg.Log("loading the menu: %v", err)
 		}
@@ -608,6 +635,12 @@ func (s *Session) loadMenu() {
 		for time.Now().Before(deadline) {
 			if s.cfg.CoreName() == "MENU" {
 				return
+			}
+			// Main restarted on menu.rbf: loaded, even if CORENAME lags.
+			if before != 0 && s.cfg.MainArgs != nil {
+				if pid := s.cfg.MainPID(); pid != 0 && pid != before && mister.IsMenu(s.cfg.MainArgs()) {
+					return
+				}
 			}
 			time.Sleep(100 * time.Millisecond)
 		}

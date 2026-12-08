@@ -78,6 +78,11 @@ type Launcher struct {
 	// /tmp/CORENAME on start, so a newer CORENAME means the load happened.
 	Verify   time.Duration
 	CoreName string // default <Root>/tmp/CORENAME
+	// MainPID, if set, finds Main's pid. Main re-executes itself for every
+	// core, so a new pid (seen twice, past the fork in between) proves the
+	// load sooner than CORENAME, which Main writes only once the core's
+	// BIOS and ROMs are up.
+	MainPID func() int
 
 	wg sync.WaitGroup
 }
@@ -250,10 +255,14 @@ func (l *Launcher) Launch(ctx context.Context, core, path string) (Game, error) 
 	}
 	l.record(g)
 	before := l.coreNameTime()
+	beforePID := 0
+	if l.MainPID != nil {
+		beforePID = l.MainPID()
+	}
 	if err := l.Cmd.Send(g.Cmd); err != nil {
 		return g, err
 	}
-	if err := l.verify(ctx, before); err != nil {
+	if err := l.verify(ctx, before, beforePID); err != nil {
 		return g, err
 	}
 	l.afterLaunch(ctx, g)
@@ -275,15 +284,28 @@ func (l *Launcher) coreNameTime() time.Time {
 	return st.ModTime()
 }
 
-// verify waits until Main has rewritten CORENAME since before.
-func (l *Launcher) verify(ctx context.Context, before time.Time) error {
+// verify waits until Main has restarted: a new Main pid seen on two polls
+// in a row, or CORENAME rewritten since before.
+func (l *Launcher) verify(ctx context.Context, before time.Time, beforePID int) error {
 	if l.Verify <= 0 {
 		return nil
 	}
 	const step = 250 * time.Millisecond
+	seen := 0
 	for waited := time.Duration(0); ; waited += step {
 		if t := l.coreNameTime(); !t.IsZero() && t.After(before) {
 			return nil
+		}
+		if l.MainPID != nil && beforePID != 0 {
+			pid := l.MainPID()
+			switch {
+			case pid == 0 || pid == beforePID:
+				seen = 0
+			case pid == seen:
+				return nil
+			default:
+				seen = pid
+			}
 		}
 		if waited >= l.Verify {
 			return fmt.Errorf("%w within %v", ErrNotLoaded, l.Verify)

@@ -430,3 +430,64 @@ func TestCoreLoadedElsewhere(t *testing.T) {
 		t.Fatalf("%+v cmds %v restored %d", res, r.cmd.Cmds, r.restored)
 	}
 }
+
+// With Main's pid known, a core load by someone else is seen at once (CORENAME
+// may lag); a pid that shows once and is gone (a fork) is not a takeover.
+func TestTakeoverByMainPID(t *testing.T) {
+	r := newRig("nes")
+	r.s.cfg.Takeover = true
+	r.s.cfg.CoreCheck = 40 * time.Millisecond
+	r.s.cfg.CoreName = func() string { return "NES" } // never changes
+	var mu sync.Mutex
+	pid := 100
+	r.s.cfg.MainPID = func() int { mu.Lock(); defer mu.Unlock(); return pid }
+	set := func(p int) { mu.Lock(); pid = p; mu.Unlock() }
+	done := r.start(context.Background(), "")
+	r.waitLaunch(t)
+	time.Sleep(60 * time.Millisecond)
+	set(101) // a fork, gone well before the next check
+	time.Sleep(5 * time.Millisecond)
+	set(100)
+	time.Sleep(120 * time.Millisecond)
+	select {
+	case <-done:
+		t.Fatal("a passing fork ended the session")
+	default:
+	}
+	set(200)
+	if res := r.finish(t, done); res.end != EndZaparoo {
+		t.Fatalf("%+v", res)
+	}
+}
+
+// The menu counts as loaded once Main restarts on menu.rbf, before CORENAME
+// says MENU: no second and third load_core.
+func TestMenuLoadSeenByMainPID(t *testing.T) {
+	r := newRig("nes")
+	r.core = "NES" // CORENAME lags
+	r.s.cfg.MenuWait = 500 * time.Millisecond
+	var mu sync.Mutex
+	pid, args := 100, []string{"/media/fat/MiSTer", "/media/fat/_Console/NES.rbf", "/tmp/SAM_Game.mgl"}
+	r.s.cfg.MainPID = func() int { mu.Lock(); defer mu.Unlock(); return pid }
+	r.s.cfg.MainArgs = func() []string { mu.Lock(); defer mu.Unlock(); return args }
+	r.cmd.OnSend = func(c string) {
+		if strings.Contains(c, "menu.rbf") {
+			mu.Lock()
+			pid, args = 300, []string{"/media/fat/MiSTer", "/media/fat/menu.rbf", ""}
+			mu.Unlock()
+		}
+	}
+	done := r.start(context.Background(), "")
+	r.waitLaunch(t)
+	r.s.Stop()
+	r.finish(t, done)
+	n := 0
+	for _, c := range r.cmd.Cmds {
+		if strings.Contains(c, "menu.rbf") {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("menu loads: %v", r.cmd.Cmds)
+	}
+}
