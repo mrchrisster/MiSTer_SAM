@@ -26,6 +26,7 @@ import (
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/modes"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/mounts"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/picker"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/screen"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/session"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/watch"
 )
@@ -62,6 +63,9 @@ type Options struct {
 	Player      Player       // SAM video player; default the H264 core's
 	ArchiveBase string       // tests: archive.org download base URL
 	HTTP        *http.Client // tests: client for archive.org
+
+	Screen         screen.Source                       // tests: frames; default the scaler
+	StaticDetector func(screen.Source) screen.Detector // tests: timings
 }
 
 // Daemon owns the socket, the watcher and the current session.
@@ -74,6 +78,9 @@ type Daemon struct {
 	events chan session.Event
 	wg     sync.WaitGroup
 	ctx    context.Context
+
+	scrOnce sync.Once
+	scr     screen.Source
 }
 
 func New(o Options) *Daemon {
@@ -343,6 +350,7 @@ func (d *Daemon) build() (*session.Session, error) {
 	}
 	hideBoot := v.Bool("disablebootrom", true)
 	ext := d.extras(v, bgmOn)
+	static := d.staticWatch(v, mode)
 	afterVideo := false
 	return session.New(session.Config{
 		Picker: sp, Launcher: l, Cmd: d.o.Cmd, Extend: extend, GameTimer: gameTimer, Mode: mode,
@@ -371,8 +379,10 @@ func (d *Daemon) build() (*session.Session, error) {
 				ext.resume()
 			}
 			ext.show(g, gameTimer)
+			static.launched(g)
 		},
 		OnEnd: func(e session.Ending, g launch.Game) {
+			static.stop()
 			ext.stop()
 			if mode == "roulette" {
 				// The overlay is for one session; the next idle start is normal.
@@ -387,6 +397,7 @@ func (d *Daemon) build() (*session.Session, error) {
 		// mutes again as it launches.
 		Video: playVideo,
 		BeforeVideo: func() {
+			static.stop()
 			afterVideo = true
 			ext.pause()
 			if err := a.Restore(); err != nil {
