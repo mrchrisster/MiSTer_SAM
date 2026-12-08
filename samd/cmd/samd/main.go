@@ -226,7 +226,7 @@ func cmdDaemon(args []string) error {
 // cmdFind prints the games matching words: core, name and path, tab
 // separated, best first.
 func cmdFind(words string) int {
-	rep, err := control.Call(daemon.Socket, control.Request{Cmd: "find", Text: words}, 5*time.Second)
+	rep, err := control.Call(daemon.Socket, control.Request{Cmd: "find", Text: words}, time.Minute) // a first search reads every list
 	if err == nil && !rep.OK {
 		err = errors.New(rep.Error)
 	}

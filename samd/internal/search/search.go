@@ -78,11 +78,14 @@ func find(lists map[string][]entry, query string, limit int) []Result {
 	}
 	words := strings.Fields(q)
 	type hit struct {
-		r              Result
-		rank, bad, reg int
-		base           string
+		r                   Result
+		bad, rank, pop, reg int
+		base                string
 	}
 	var hits []hit
+	// pop counts the distinct file names of a title on a core (regions,
+	// revisions): a well-known game has many, a hack or a curiosity one.
+	pop := map[string]map[string]bool{}
 	for _, es := range lists {
 		for _, e := range es {
 			n := e.norm
@@ -97,34 +100,51 @@ func find(lists map[string][]entry, query string, limit int) []Result {
 				continue
 			}
 			base := Normalize(Title(e.name))
-			hits = append(hits, hit{Result{e.core, e.name, e.path}, matchRank(base, n, q, words), Flawed(e.name), region(e.name), base})
+			k := e.core + "\x00" + base
+			if pop[k] == nil {
+				pop[k] = map[string]bool{}
+			}
+			pop[k][strings.ToLower(e.name)] = true
+			hits = append(hits, hit{r: Result{e.core, e.name, e.path}, bad: Flawed(e.name), rank: matchRank(base, q, words), reg: region(e.name), base: base})
+		}
+	}
+	for i := range hits {
+		hits[i].pop = len(pop[hits[i].r.Core+"\x00"+hits[i].base])
+		if hits[i].pop > 6 {
+			hits[i].pop = 6
+		}
+		if hits[i].bad > 0 {
+			hits[i].bad = 1
 		}
 	}
 	sort.Slice(hits, func(i, j int) bool {
 		a, b := hits[i], hits[j]
 		switch {
-		case a.rank != b.rank:
-			return a.rank < b.rank
 		case a.bad != b.bad:
 			return a.bad < b.bad
-		case a.reg != b.reg:
-			return a.reg < b.reg
+		case a.rank != b.rank:
+			return a.rank < b.rank
+		case a.pop != b.pop:
+			return a.pop > b.pop
 		case len(a.base) != len(b.base):
 			return len(a.base) < len(b.base)
 		case a.base != b.base:
 			return a.base < b.base
+		case a.reg != b.reg:
+			return a.reg < b.reg
 		case a.r.Core != b.r.Core:
 			return a.r.Core < b.r.Core
+		case len(a.r.Name) != len(b.r.Name):
+			return len(a.r.Name) < len(b.r.Name) // the original before (Rev 1)
 		}
 		return a.r.Name < b.r.Name
 	})
 	// The same game in several folders, zips, sets or regions shows once
-	// per core: the best of them (an original before a hack, USA / World /
-	// Europe before other regions). A hack keeps its own line.
+	// per core: the best of them. A hack keeps its own line.
 	seen := map[string]bool{}
 	var uniq []hit
 	for _, h := range hits {
-		k := fmt.Sprintf("%s\x00%s\x00%v", h.r.Core, h.base, h.bad > 0)
+		k := fmt.Sprintf("%s\x00%s\x00%d", h.r.Core, h.base, h.bad)
 		if !seen[k] {
 			seen[k] = true
 			uniq = append(uniq, h)
@@ -154,16 +174,23 @@ func find(lists map[string][]entry, query string, limit int) []Result {
 	return out
 }
 
-// matchRank: 0 the title is the query ("zelda" -> "Zelda", "legend of
-// zelda" -> "Legend of Zelda, The"); 1 every word of the query is a whole
-// word of the name, wherever it stands ("mario" in "Mario Paint" and in
-// "Super Mario World" alike); 2 the letters anywhere ("Zeldarado").
-func matchRank(base, n, q string, words []string) int {
+// matchRank looks at the title alone, never the (tags): "(Mario Walther)"
+// is an author and "(Dr. Mario Hack)" a hack's origin. 0 the title is the
+// query ("legend of zelda" -> "Legend of Zelda, The"); 1 every word of
+// the query is a whole word of the title, wherever it stands ("mario" in
+// "Mario Paint" and "Super Mario World" alike); 2 the letters inside a
+// word of the title ("Zeldarado"); 3 only in the tags.
+func matchRank(base, q string, words []string) int {
 	if base == q || base == q+" the" || base == "the "+q {
 		return 0
 	}
 	for _, w := range words {
-		if !strings.Contains(" "+n+" ", " "+w+" ") {
+		if !strings.Contains(base, w) {
+			return 3
+		}
+	}
+	for _, w := range words {
+		if !strings.Contains(" "+base+" ", " "+w+" ") {
 			return 2
 		}
 	}
@@ -192,51 +219,83 @@ func Title(name string) string {
 	return t
 }
 
-// flawTags mark a release that isn't the original game: hacks, betas,
-// demos, prototypes, unlicensed and public-domain carts, translations and
-// bad or modified dumps (No-Intro's and GoodTools' names).
-var flawTags = []string{"hack", "beta", "demo", "proto", "sample", "pirate", "unl", "pd", "aftermarket", "homebrew", "translat", "t+", "t-", "b1", "b2", "b ", "h1", "h2", "h ", "a1", "a2", "o1", "o2", "f1", "f2", "p1"}
+// flawWords in a tag mark a release that isn't the original game:
+// "(Hack)", "(Zelda Hack)", "(Ponpoko bootleg with Mario)", "(Debug)",
+// "(MSU1)" and so on.
+var flawWords = map[string]bool{"hack": true, "hacked": true, "beta": true, "demo": true, "proto": true, "prototype": true, "debug": true, "sample": true, "pirate": true, "bootleg": true, "unl": true, "unlicensed": true, "pd": true, "bios": true, "msu1": true, "msu": true, "aftermarket": true, "homebrew": true, "translation": true, "translated": true, "kiosk": true}
 
-// Flawed counts a name's tags that mark it as other than the original.
+// Flawed counts a name's tags that mark it as other than the original:
+// any tag holding one of flawWords, and GoodTools' [T+..], [h..], [b..],
+// [a..], [o..], [f..], [p..] flags.
 func Flawed(name string) int {
 	n := 0
+	sq := map[string]bool{}
+	for _, f := range squareTags(name) {
+		sq[f] = true
+	}
 	for _, tag := range tags(name) {
-		for _, f := range flawTags {
-			if tag == strings.TrimSpace(f) || strings.HasPrefix(tag, f) {
-				n++
-				break
+		bad := false
+		for _, w := range strings.Fields(Normalize(tag)) {
+			if flawWords[w] {
+				bad = true
 			}
+		}
+		if sq[tag] && len(tag) >= 2 && strings.ContainsRune("thbaofp", rune(tag[0])) && strings.ContainsRune("+-0123456789", rune(tag[1])) {
+			bad = true
+		}
+		if sq[tag] && (tag == "h" || tag == "b" || tag == "t") {
+			bad = true
+		}
+		if bad {
+			n++
 		}
 	}
 	return n
 }
 
-// region: 0 USA / World / Europe or no region at all (arcade sets, most
-// computer software), 1 any other.
+// region: 0 USA, 1 World or no region at all (arcade sets, most computer
+// software), 2 Europe, 3 any other.
 func region(name string) int {
-	known := []string{"usa", "world", "europe", "japan", "jp", "eu", "us", "germany", "france", "spain", "italy", "korea", "china", "brazil", "asia", "australia", "sweden", "netherlands", "taiwan", "hong kong", "russia", "canada", "uk"}
-	other := false
+	best := 1
+	found := false
 	for _, tag := range tags(name) {
 		for _, part := range strings.Split(tag, ",") {
-			part = strings.TrimSpace(part)
-			switch part {
-			case "usa", "world", "europe", "us", "eu", "u", "e", "w", "ue", "jue", "ju":
-				return 0
+			r := -1
+			switch strings.TrimSpace(part) {
+			case "usa", "us", "u", "ue", "jue", "ju":
+				r = 0
+			case "world", "w":
+				r = 1
+			case "europe", "eu", "e", "uk":
+				r = 2
+			case "japan", "jp", "j", "germany", "de", "france", "fr", "spain", "es", "italy", "it", "korea", "k", "china", "brazil", "asia", "australia", "sweden", "netherlands", "taiwan", "hong kong", "russia", "canada", "g", "f":
+				r = 3
 			}
-			for _, k := range known {
-				if part == k {
-					other = true
-				}
-			}
-			if part == "j" || part == "f" || part == "g" || part == "k" {
-				other = true
+			if r >= 0 && (!found || r < best) {
+				best, found = r, true
 			}
 		}
 	}
-	if other {
-		return 1
+	return best
+}
+
+// squareTags are the lowercased contents of a name's [..] groups only:
+// GoodTools' and TOSEC's dump flags, where "(A500)" is an Amiga model.
+func squareTags(name string) []string {
+	var out []string
+	l := strings.ToLower(name)
+	for {
+		i := strings.IndexByte(l, '[')
+		if i < 0 {
+			return out
+		}
+		j := strings.IndexByte(l[i:], ']')
+		if j < 0 {
+			return out
+		}
+		out = append(out, strings.TrimSpace(l[i+1:i+j]))
+		l = l[i+j+1:]
 	}
-	return 0
 }
 
 // tags are the lowercased contents of a name's (..) and [..] groups.

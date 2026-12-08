@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -147,7 +148,40 @@ func TestFindPrefersOriginals(t *testing.T) {
 	if r = Find(map[string][]string{"nes": nes}, "legend of zelda", 10); r[0].Name != "Legend of Zelda, The (USA) (Rev 1)" {
 		t.Fatalf("%v", names(r))
 	}
-	if Flawed("Super Mario World (USA)") != 0 || Flawed("Mario (Hack)") == 0 || Flawed("Zelda [T+Eng]") == 0 || Flawed("Zelda [h1C]") == 0 {
+	if Flawed("Super Mario World (USA)") != 0 || Flawed("Mario (Hack)") == 0 || Flawed("Zelda [T+Eng]") == 0 || Flawed("Zelda [h1C]") == 0 || Flawed("Turrican (1990)(A500)") != 0 || Flawed("Blink 4 (Zelda Hack)") == 0 || Flawed("Candory (Ponpoko bootleg with Mario)") == 0 {
 		t.Fatal("flaw tags")
+	}
+}
+
+// From the device: names only in the tags (authors, a hack's origin)
+// don't match the title, a hack with the original's name in its tag sits
+// below the originals, USA before Europe, and a known game (many regions)
+// before a one-off.
+func TestFindTitleOnlyAndPopular(t *testing.T) {
+	lists := map[string][]string{
+		"c64":  {"/c/Airfight (19xx)(Mario Walther)(de).prg", "/c/Mario (19xx)(-)(de).prg"},
+		"nes":  {"/n/Dr. Fred (Dr. Mario Hack).nes", "/n/Zelda 2.nes", "/n/Blink 4 (Zelda Hack).nes", "/n/Legend of Zelda, The (USA).nes", "/n/Legend of Zelda, The (USA) (Rev A).nes", "/n/Legend of Zelda, The (Europe).nes", "/n/Zelda no Densetsu (Japan).nes"},
+		"n64":  {"/6/Legend of Zelda, The - Majora's Mask (Europe).z64", "/6/Legend of Zelda, The - Majora's Mask (USA).z64"},
+		"snes": {"/s/Mario Paint (USA).sfc", "/s/Super Mario World (USA).sfc", "/s/Super Mario World (Europe).sfc", "/s/Super Mario World (Japan).sfc", "/s/Super Mario World (USA) (Rev 1).sfc"},
+	}
+	r := Find(lists, "mario", 50)
+	pos := map[string]int{}
+	for i, x := range r {
+		pos[x.Name] = i
+	}
+	if pos["Super Mario World (USA)"] > pos["Mario Paint (USA)"] || pos["Airfight (19xx)(Mario Walther)(de)"] < pos["Mario Paint (USA)"] || pos["Dr. Fred (Dr. Mario Hack)"] < pos["Airfight (19xx)(Mario Walther)(de)"] {
+		t.Fatalf("%v", names(r))
+	}
+	r = Find(lists, "zelda", 50)
+	if r[0].Name != "Legend of Zelda, The (USA)" {
+		t.Fatalf("%v", names(r))
+	}
+	for _, x := range r {
+		if strings.Contains(x.Name, "Majora") && x.Name != "Legend of Zelda, The - Majora's Mask (USA)" {
+			t.Fatalf("Europe chosen over USA: %v", names(r))
+		}
+	}
+	if r[len(r)-1].Name != "Blink 4 (Zelda Hack)" {
+		t.Fatalf("hack not last: %v", names(r))
 	}
 }
