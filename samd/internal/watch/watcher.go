@@ -291,6 +291,10 @@ func (w *Watcher) remoteLog(ctx context.Context) {
 
 // idleLoop starts SAM after samtimeout without input, like main's MCP.
 func (w *Watcher) idleLoop(ctx context.Context) {
+	// The idle clock starts now: a watcher (re)started while the MiSTer
+	// sits in the menu waits samtimeout like everyone else, rather than
+	// starting SAM before it has read the first button.
+	w.cfg.Activity.Clear()
 	t := time.NewTicker(w.cfg.Tick)
 	defer t.Stop()
 	for {
