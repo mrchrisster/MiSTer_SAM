@@ -289,3 +289,17 @@ func TestCoreWrittenFoldersNotStamped(t *testing.T) {
 		t.Fatal(StampChanged(root, stamps))
 	}
 }
+
+// Lists stamped by an older samd hold /Amiga/shared: it no longer counts.
+func TestOldSharedStampIgnored(t *testing.T) {
+	root := t.TempDir()
+	shared := filepath.Join(root, "games", "Amiga", "shared")
+	os.MkdirAll(shared, 0o755)
+	st, _ := os.Stat(shared)
+	stamps := stampLine(st, "/games/Amiga/shared")
+	os.WriteFile(filepath.Join(shared, "ags_current"), []byte("x"), 0o644)
+	os.Chtimes(shared, time.Now().Add(time.Hour), time.Now().Add(time.Hour))
+	if !StampsHold(root, stamps) {
+		t.Fatal(StampChanged(root, stamps))
+	}
+}

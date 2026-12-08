@@ -103,6 +103,11 @@ func StampChanged(root, stamps string) string {
 		if len(parts) != 3 {
 			return "a damaged stamp line"
 		}
+		// Lists stamped before coreWrites existed hold /Amiga/shared: it
+		// changes with every Amiga game, so it is not a reason to rescan.
+		if coreWrites(path.Base(parts[2])) {
+			continue
+		}
 		st, err := os.Stat(root + parts[2])
 		if err != nil {
 			return parts[2] + " is gone"

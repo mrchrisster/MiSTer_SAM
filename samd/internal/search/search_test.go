@@ -29,7 +29,7 @@ func names(r []Result) []string {
 
 func TestFindRanksAndMatchesAllWords(t *testing.T) {
 	got := names(Find(lists, "mario", 0))
-	want := []string{"Mario Bros.", "Dr. Mario (USA)", "Super Mario World (USA)", "Super Mario Bros. 3 (USA)", "Super Mario Bros. (World)"}
+	want := []string{"Dr. Mario (USA)", "Mario Bros.", "Super Mario Bros. (World)", "Super Mario World (USA)", "Super Mario Bros. 3 (USA)"}
 	if len(got) != len(want) {
 		t.Fatalf("%v", got)
 	}
@@ -116,5 +116,38 @@ func TestFindRanksWordsAndSpreadsSystems(t *testing.T) {
 	}
 	if pos["Legend of Zelda, The (USA)"] > pos["Zeldarado"] {
 		t.Fatal("a whole word anywhere should rank above letters inside a word", r)
+	}
+}
+
+// On the device "mario" listed 50 "Mario ..." hacks before Super Mario
+// World and "zelda" buried the NES Legend of Zelda under "Zelda ..." hacks:
+// a word anywhere counts as much as a word at the start, originals come
+// before hacks / translations / betas, USA / World / Europe before other
+// regions, and one region of a game is shown.
+func TestFindPrefersOriginals(t *testing.T) {
+	var snes []string
+	for i := 0; i < 20; i++ {
+		snes = append(snes, fmt.Sprintf("/s/Mario Hack %02d (Hack).sfc", i), fmt.Sprintf("/s/Mario %02d (PD).sfc", i))
+	}
+	snes = append(snes, "/s/Super Mario World (Japan).sfc", "/s/Super Mario World (USA).sfc", "/s/Super Mario World (Europe) [T+Ger].sfc")
+	nes := []string{"/n/Zelda Hack [h1].nes", "/n/Zelda II (Beta).nes", "/n/Legend of Zelda, The (Japan).nes", "/n/Legend of Zelda, The (USA) (Rev 1).nes", "/n/BS Zelda (Japan) [T+Eng].nes"}
+	r := Find(map[string][]string{"snes": snes}, "mario", 5)
+	if len(r) == 0 || r[0].Name != "Super Mario World (USA)" {
+		t.Fatalf("%v", names(r))
+	}
+	r = Find(map[string][]string{"nes": nes}, "zelda", 10)
+	if r[0].Name != "Legend of Zelda, The (USA) (Rev 1)" {
+		t.Fatalf("%v", names(r))
+	}
+	for _, x := range r {
+		if x.Name == "Legend of Zelda, The (Japan).nes" || x.Name == "Legend of Zelda, The (Japan)" {
+			t.Fatalf("second region shown: %v", names(r))
+		}
+	}
+	if r = Find(map[string][]string{"nes": nes}, "legend of zelda", 10); r[0].Name != "Legend of Zelda, The (USA) (Rev 1)" {
+		t.Fatalf("%v", names(r))
+	}
+	if Flawed("Super Mario World (USA)") != 0 || Flawed("Mario (Hack)") == 0 || Flawed("Zelda [T+Eng]") == 0 || Flawed("Zelda [h1C]") == 0 {
+		t.Fatal("flaw tags")
 	}
 }

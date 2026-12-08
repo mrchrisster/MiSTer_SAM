@@ -321,7 +321,14 @@ func (d *Daemon) startGame(core, path string, idle bool) error {
 	go func() {
 		defer d.wg.Done()
 		defer close(done)
-		d.o.Log("SAM started")
+		switch {
+		case idle:
+			d.o.Log("SAM started (idle)")
+		case path != "":
+			d.o.Log("SAM started (launch command: %s)", core)
+		default:
+			d.o.Log("SAM started (start command)")
+		}
 		end, err := s.RunGame(d.ctx, events, core, path)
 		// Settings changed while SAM ran: carry on with the new ones from
 		// the game that is showing, without a trip to the menu.

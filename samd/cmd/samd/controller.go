@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"regexp"
 	"strconv"
 	"strings"
 	"syscall"
@@ -117,11 +116,11 @@ func (c *ctrl) key(k string) {
 				}
 				c.searching, c.query, c.results = false, "", nil
 			}
-		case "\x1b[A":
+		case "\x1b[A", "\x1bOA":
 			if c.sel > 0 {
 				c.sel--
 			}
-		case "\x1b[B":
+		case "\x1b[B", "\x1bOB":
 			if c.sel+1 < len(c.results) {
 				c.sel++
 			}
@@ -268,8 +267,6 @@ var banner = []string{
 
 // bannerColors run from cyan to magenta down the banner.
 var bannerColors = []string{"1;96", "1;36", "1;94", "1;35", "1;95"}
-
-var ansiRE = regexp.MustCompile("\x1b\\[[0-9;]*[A-Za-z]")
 
 // clip cuts s to n visible columns, skipping ANSI escapes, and resets the
 // colour after a cut.
