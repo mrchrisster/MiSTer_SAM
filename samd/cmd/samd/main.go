@@ -11,6 +11,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -27,6 +28,7 @@ import (
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/index"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/ini"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/input"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/search"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/watch"
 )
 
@@ -55,6 +57,22 @@ func main() {
 		err = cmdDaemon(os.Args[2:])
 	case "start", "stop", "next", "skip", "play", "playcurrent", "ignore", "status", "ping":
 		os.Exit(cmdClient(os.Args[1], os.Args[2:]))
+	case "find":
+		os.Exit(cmdFind(strings.Join(os.Args[2:], " ")))
+	case "launch":
+		if len(os.Args) != 4 {
+			usage()
+		}
+		rep, err := control.Call(daemon.Socket, control.Request{Cmd: "launch", Core: strings.ToLower(os.Args[2]), Path: os.Args[3]}, 2*time.Second)
+		if err == nil && !rep.OK {
+			err = errors.New(rep.Error)
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "samd:", err)
+			os.Exit(1)
+		}
+	case "controller", "c":
+		err = cmdController()
 	case "watch":
 		err = cmdWatch(os.Args[2:])
 	case "joy":
@@ -73,7 +91,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: samd daemon [-v] | start|stop|next|play|ignore|status [core] | watch [-dry-run] [-v] | index [samindex flags] | joy id|button /dev/input/jsN | version")
+	fmt.Fprintln(os.Stderr, "usage: samd daemon [-v] | start|stop|next|play|ignore|status [core] | find WORDS | launch CORE PATH | controller | watch [-dry-run] [-v] | index [samindex flags] | joy id|button /dev/input/jsN | version")
 	os.Exit(2)
 }
 
@@ -193,6 +211,28 @@ func cmdDaemon(args []string) error {
 	defer cancel()
 	d := daemon.New(daemon.Options{Version: version, Log: logf, Gamelists: *lists})
 	return d.Run(ctx, func() { logf("samd %s ready on %s", version, daemon.Socket) })
+}
+
+// cmdFind prints the games matching words: core, name and path, tab
+// separated, best first.
+func cmdFind(words string) int {
+	rep, err := control.Call(daemon.Socket, control.Request{Cmd: "find", Text: words}, 5*time.Second)
+	if err == nil && !rep.OK {
+		err = errors.New(rep.Error)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "samd:", err)
+		return 1
+	}
+	var res []search.Result
+	json.Unmarshal(rep.Data, &res)
+	for _, r := range res {
+		fmt.Printf("%s\t%s\t%s\n", r.Core, r.Name, r.Path)
+	}
+	if len(res) == 0 {
+		return 1
+	}
+	return 0
 }
 
 // cmdClient sends one command to the daemon and prints the answer.

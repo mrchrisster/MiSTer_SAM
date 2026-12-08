@@ -1,0 +1,97 @@
+package main
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/control"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/search"
+)
+
+func fakeDaemon(sent *[]control.Request) caller {
+	return func(r control.Request) (control.Reply, error) {
+		*sent = append(*sent, r)
+		switch r.Cmd {
+		case "status":
+			return control.OK(map[string]any{"active": true, "core": "nes", "game": "Zelda", "remaining": 41}), nil
+		case "find":
+			var out []search.Result
+			if strings.Contains("zelda", r.Text) {
+				out = []search.Result{{Core: "nes", Name: "Zelda", Path: "/g/Zelda.nes"}, {Core: "snes", Name: "Zelda 3", Path: "/g/Zelda3.sfc"}}
+			}
+			return control.OK(out), nil
+		}
+		return control.OK(nil), nil
+	}
+}
+
+func TestControllerKeys(t *testing.T) {
+	var sent []control.Request
+	c := &ctrl{call: fakeDaemon(&sent)}
+	for _, k := range []string{"n", "p", "i", "x", "s"} {
+		c.key(k)
+	}
+	var cmds []string
+	for _, r := range sent {
+		cmds = append(cmds, r.Cmd)
+	}
+	if strings.Join(cmds, ",") != "next,play,ignore,stop,start" {
+		t.Fatal(cmds)
+	}
+	c.key("q")
+	if !c.quit {
+		t.Fatal("q did not quit")
+	}
+}
+
+func TestControllerSearchAndLaunch(t *testing.T) {
+	var sent []control.Request
+	c := &ctrl{call: fakeDaemon(&sent)}
+	c.key("/")
+	for _, k := range []string{"z", "e", "l", "x", "\x7f"} {
+		c.key(k)
+	}
+	if c.query != "zel" || len(c.results) != 2 {
+		t.Fatalf("query %q results %v", c.query, c.results)
+	}
+	c.key("\x1b[B")
+	c.key("\r")
+	last := sent[len(sent)-1]
+	if last.Cmd != "launch" || last.Core != "snes" || last.Path != "/g/Zelda3.sfc" || c.searching {
+		t.Fatalf("%+v searching=%v", last, c.searching)
+	}
+	c.key("/")
+	c.key("z")
+	c.key("\x1b")
+	if c.searching || c.query != "" {
+		t.Fatal("Esc did not leave search")
+	}
+	c.key("n") // back to normal keys
+	if sent[len(sent)-1].Cmd != "next" {
+		t.Fatal("keys after search")
+	}
+}
+
+func TestControllerRender(t *testing.T) {
+	var sent []control.Request
+	c := &ctrl{call: fakeDaemon(&sent)}
+	c.refresh()
+	var b strings.Builder
+	c.render(&b, 12, 60, []string{"08:00:01 playing Zelda", "08:00:00 SAM started"})
+	out := b.String()
+	for _, want := range []string{"playing  NES  Zelda", "next in 41 s", "playing Zelda", "/ search"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("missing %q in\n%s", want, out)
+		}
+	}
+	if n := strings.Count(out, "\r\n"); n != 11 {
+		t.Fatalf("%d lines for 12 rows", n)
+	}
+	c.running = false
+	b.Reset()
+	c.render(&b, 12, 60, nil)
+	if !strings.Contains(b.String(), "not running") {
+		t.Fatal(b.String())
+	}
+
+}

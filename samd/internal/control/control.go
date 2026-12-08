@@ -27,6 +27,8 @@ const DefaultSocket = "/tmp/.SAM_tmp/samd.sock"
 type Request struct {
 	Cmd  string `json:"cmd"`
 	Core string `json:"core,omitempty"`
+	Path string `json:"path,omitempty"` // launch: the game
+	Text string `json:"text,omitempty"` // find: the words
 }
 
 // Reply answers one request.

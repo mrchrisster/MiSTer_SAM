@@ -21,6 +21,7 @@ import (
 type Event struct {
 	Kind EventKind
 	Core string // KindNext: play this core next ("next on snes")
+	Path string // KindNext with Core: play this game next (search)
 }
 
 type EventKind int
@@ -191,6 +192,12 @@ var ErrNothingToPlay = errors.New("no game could be launched")
 // Run plays games until an event or ctx ends the session. first, if set,
 // is the core of the first game. Run always cleans up before it returns.
 func (s *Session) Run(ctx context.Context, events <-chan Event, first string) (Ending, error) {
+	return s.RunGame(ctx, events, first, "")
+}
+
+// RunGame is Run starting with one game (core and path), as the search
+// does; with no path it is Run.
+func (s *Session) RunGame(ctx context.Context, events <-chan Event, first, firstPath string) (Ending, error) {
 	var game launch.Game
 	ending, err := EndShutdown, error(nil)
 	defer func() {
@@ -202,7 +209,7 @@ func (s *Session) Run(ctx context.Context, events <-chan Event, first string) (E
 			s.cfg.Log("prepare: %v", err)
 		}
 	}
-	next := first
+	next, nextPath := first, firstPath
 	for {
 		var gameCtx context.Context
 		var cancelGame context.CancelFunc
@@ -211,7 +218,7 @@ func (s *Session) Run(ctx context.Context, events <-chan Event, first string) (E
 			return ending, nil
 		}
 		var pending *Event
-		game, gameCtx, cancelGame, pending, err = s.launchNext(ctx, next, events)
+		game, gameCtx, cancelGame, pending, err = s.launchNext(ctx, next, nextPath, events)
 		if err == nil && cancelGame == nil {
 			// A video ended the session before any game started.
 			end, _ := s.react(*pending, game)
@@ -228,7 +235,7 @@ func (s *Session) Run(ctx context.Context, events <-chan Event, first string) (E
 			}
 			return ending, err
 		}
-		next = ""
+		next, nextPath = "", ""
 		// Input from before the game appeared is stale (main's
 		// activity_reset); a command sent meanwhile still counts.
 		ev, ok := dropInput(events)
@@ -255,7 +262,10 @@ func (s *Session) Run(ctx context.Context, events <-chan Event, first string) (E
 			ending = end
 			return ending, nil
 		default:
-			next = core
+			next, nextPath = core, ""
+			if core != "" {
+				nextPath = ev.Path
+			}
 		}
 	}
 }
@@ -265,7 +275,7 @@ func (s *Session) Run(ctx context.Context, events <-chan Event, first string) (E
 // skip key presses. A pick's video plays first; an event during it that
 // ends the session comes back as pending (with no game context if no game
 // was launched).
-func (s *Session) launchNext(ctx context.Context, core string, events <-chan Event) (launch.Game, context.Context, context.CancelFunc, *Event, error) {
+func (s *Session) launchNext(ctx context.Context, core, path string, events <-chan Event) (launch.Game, context.Context, context.CancelFunc, *Event, error) {
 	failures := 0
 	for {
 		if err := ctx.Err(); err != nil {
@@ -276,7 +286,11 @@ func (s *Session) launchNext(ctx context.Context, core string, events <-chan Eve
 		}
 		var pick picker.Pick
 		var err error
-		if core != "" {
+		if core != "" && path != "" {
+			// One chosen game (search); if it fails, the normal rotation.
+			pick = picker.Pick{Core: core, Path: path}
+			path = ""
+		} else if core != "" {
 			pick, err = s.cfg.Picker.NextOn(core)
 			if err != nil {
 				s.cfg.Log("%s: %v; picking any core", core, err)

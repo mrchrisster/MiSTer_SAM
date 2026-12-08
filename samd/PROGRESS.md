@@ -53,6 +53,9 @@ Build the ARM binary:
 - [x] internal/screen + daemon: static screen detection (static_skip, static_timeout, static_blacklist);
       samples a 32x24 grid of the scaler frame buffer (0x20000000, header as Main_MiSTer's screenshot
       reader) every 2 s after a 15 s grace; tiny blinks don't count as motion; off in M82 and videos
+- [x] SAM controller (`samd controller`, menu "Start + SAM controller", `m monitor`): status, log, keys
+      n/p/i/x/s/q and "/" search over the game lists (internal/search, in memory, reloads changed lists);
+      `samd find WORDS`, `samd launch CORE PATH` (plays it next, or starts SAM on it). Tested in a pty
 - [x] Hardware: watcher dry run + samindex comparison (Dec 8)
 
 ## In progress / next
@@ -63,7 +66,7 @@ Build the ARM binary:
 - [ ] bgm/tty2oled install from the menu, and a device run with both on
 - [ ] bash: menu items that call bash-engine internals directly (roulette, presets) checked one by one
 - [ ] menu: regrouped top level, every item a Settings toggle, Kids Safe -> rating key (agreed Dec 8)
-- [ ] controller (was monitor), keyboard search
+- [ ] controller: pause and mute keys; physical keyboard search on the TV (after controller search)
 - [ ] static screen: verify the /dev/mem scaler read on the device and tune Delta/Changed on real games
 - [ ] cfgcore_subfolder for core volume.cfg (main reads it from MiSTer.ini)
 

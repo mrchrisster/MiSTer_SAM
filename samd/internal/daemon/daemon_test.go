@@ -359,3 +359,31 @@ func TestCategoryIncludeFromSessionLists(t *testing.T) {
 	}
 	r.call(t, "stop", "")
 }
+
+func TestFindAndLaunch(t *testing.T) {
+	r := newRig(t, baseIni)
+	defer r.shutdown(t)
+	put(t, r.root, Gamelists+"/nes_gamelist.txt", "/media/fat/games/NES/Mario.nes\n/media/fat/games/NES/Zelda.nes\n")
+	put(t, r.root, Gamelists+"/snes_gamelist.txt", "/media/fat/games/SNES/Mario World.sfc\n")
+	rep, err := control.Call(r.sock, control.Request{Cmd: "find", Text: "mario"}, 0)
+	if err != nil || !rep.OK {
+		t.Fatal(err, rep.Error)
+	}
+	var res []struct{ Core, Name, Path string }
+	json.Unmarshal(rep.Data, &res)
+	if len(res) != 2 || res[0].Name != "Mario" || res[1].Core != "snes" {
+		t.Fatalf("%+v", res)
+	}
+	// Not running: launch starts SAM on that game.
+	if rep, _ := control.Call(r.sock, control.Request{Cmd: "launch", Core: "snes", Path: res[1].Path}, 0); !rep.OK {
+		t.Fatal(rep.Error)
+	}
+	r.waitFor(t, "the chosen game", func() bool { return r.status(t).Path == res[1].Path })
+	// Running: launch plays it next.
+	control.Call(r.sock, control.Request{Cmd: "launch", Core: "nes", Path: "/media/fat/games/NES/Zelda.nes"}, 0)
+	r.waitFor(t, "the next chosen game", func() bool { return strings.HasSuffix(r.status(t).Path, "Zelda.nes") })
+	if rep, _ := control.Call(r.sock, control.Request{Cmd: "launch", Core: "nope", Path: "x"}, 0); rep.OK {
+		t.Fatal("unknown core accepted")
+	}
+	r.call(t, "stop", "")
+}

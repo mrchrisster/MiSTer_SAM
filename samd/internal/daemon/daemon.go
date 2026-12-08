@@ -19,6 +19,7 @@ import (
 
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/audio"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/control"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/cores"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/index"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/ini"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/launch"
@@ -27,6 +28,7 @@ import (
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/mounts"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/picker"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/screen"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/search"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/session"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/watch"
 )
@@ -79,6 +81,8 @@ type Daemon struct {
 	wg     sync.WaitGroup
 	ctx    context.Context
 
+	catalog *search.Catalog
+
 	scrOnce sync.Once
 	scr     screen.Source
 }
@@ -102,7 +106,7 @@ func New(o Options) *Daemon {
 	if o.CoreName == nil {
 		o.CoreName = func() string { return mister.CoreName(o.Root + "/tmp/CORENAME") }
 	}
-	return &Daemon{o: o}
+	return &Daemon{o: o, catalog: &search.Catalog{Dir: o.Gamelists}}
 }
 
 func (d *Daemon) j(p string) string { return d.o.Root + p }
@@ -213,9 +217,13 @@ func (d *Daemon) deliver(ev session.Event) bool {
 var errRunning = errors.New("SAM is already running")
 
 // Start begins a session, or with a core while one runs, plays that core next.
-func (d *Daemon) Start(core string) error {
+func (d *Daemon) Start(core string) error { return d.StartGame(core, "") }
+
+// StartGame starts SAM on one game (core and path), or plays it next if
+// SAM is running. With no path it is Start.
+func (d *Daemon) StartGame(core, path string) error {
 	if core != "" {
-		if d.deliver(session.Event{Kind: session.CmdNext, Core: core}) {
+		if d.deliver(session.Event{Kind: session.CmdNext, Core: core, Path: path}) {
 			return nil
 		}
 	}
@@ -241,7 +249,7 @@ func (d *Daemon) Start(core string) error {
 		defer d.wg.Done()
 		defer close(done)
 		d.o.Log("SAM started")
-		end, err := s.Run(d.ctx, events, core)
+		end, err := s.RunGame(d.ctx, events, core, path)
 		if err != nil {
 			d.o.Log("SAM stopped (%s): %v", end, err)
 		} else {
@@ -524,6 +532,19 @@ func (d *Daemon) handle(r control.Request) control.Reply {
 			return control.Fail("%v", err)
 		}
 		return control.OK(nil)
+	case "launch":
+		if r.Core == "" || r.Path == "" {
+			return control.Fail("launch needs a core and a game")
+		}
+		if _, ok := cores.Get(r.Core); !ok {
+			return control.Fail("unknown core %q", r.Core)
+		}
+		if err := d.StartGame(r.Core, r.Path); err != nil {
+			return control.Fail("%v", err)
+		}
+		return control.OK(nil)
+	case "find":
+		return control.OK(search.Find(d.catalog.Lists(), r.Text, 50))
 	case "stop":
 		// Answer once the session has cleaned up (menu loaded, sound and
 		// boot ROMs back), so a script can tidy /tmp right after.

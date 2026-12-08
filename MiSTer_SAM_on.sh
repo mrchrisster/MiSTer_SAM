@@ -1243,10 +1243,11 @@ function samindex() {
 	fi
 }
 
+# samd_monitor opens the SAM controller: what SAM plays, its log, keys to
+# skip, play, ignore, search and stop. q leaves; SAM keeps running.
 function samd_monitor() {
-	echo "SAM log (${samd_log}). Push Ctrl-C to leave; SAM keeps running."
-	"${samd_bin}" status 2>/dev/null
-	tail -n 30 -f "${samd_log}"
+	samd_daemon || return 1
+	"${samd_bin}" controller
 }
 
 # ============== PARSE COMMANDS ===============
@@ -1387,7 +1388,7 @@ function sam_menu() {
            --backtitle "Super Attract Mode" --title "[ Main Menu ]" \
            --menu "Use arrow keys or d-pad to navigate" 0 0 0 \
               Start              "Start SAM" \
-              Startmonitor       "Start + Monitor (SSH)" \
+              Startmonitor       "Start + SAM controller (SSH)" \
               Stop               "Stop SAM" \
               Skip               "Skip Game" \
               Update             "Update to latest" \
