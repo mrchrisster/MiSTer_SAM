@@ -117,12 +117,19 @@ func find(lists map[string][]entry, query string, limit int) []Result {
 		}
 		return a.r.Core < b.r.Core
 	})
-	if limit > 0 && len(hits) > limit {
-		hits = hits[:limit]
-	}
-	out := make([]Result, len(hits))
-	for i, h := range hits {
-		out[i] = h.r
+	// The same game in several folders, zips or sets shows once per core.
+	seen := map[string]bool{}
+	var out []Result
+	for _, h := range hits {
+		k := h.r.Core + "\x00" + strings.ToLower(h.r.Name)
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
+		out = append(out, h.r)
+		if limit > 0 && len(out) == limit {
+			break
+		}
 	}
 	return out
 }

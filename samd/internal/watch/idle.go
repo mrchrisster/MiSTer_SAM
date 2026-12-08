@@ -39,6 +39,29 @@ func ShouldStart(s IdleState, r IdleRules) bool {
 	return s.Now.Sub(s.LastActivity) > r.Timeout
 }
 
+// IdleLeft is how long until ShouldStart turns true with no more input,
+// or why it never will as things stand: "waiting for the menu" (menu
+// only, a core is loaded), "MiSTer Main not found". The core settling time
+// counts toward it.
+func IdleLeft(s IdleState, r IdleRules) (time.Duration, string) {
+	if !s.Main {
+		return 0, "MiSTer Main not found"
+	}
+	if r.MenuOnly && !s.Menu {
+		return 0, "waiting for the menu (menu only)"
+	}
+	left := r.Timeout - s.Now.Sub(s.LastActivity)
+	if !s.CoreSince.IsZero() {
+		if settle := coreSettle - s.Now.Sub(s.CoreSince); settle > left {
+			left = settle
+		}
+	}
+	if left < 0 {
+		left = 0
+	}
+	return left, ""
+}
+
 // blockingProcess reports whether SAM itself or an updater is running, in
 // which case main's MCP does not start SAM. It looks for "mister_sam_on" or
 // "update" in any command line, as main's ps | grep did.

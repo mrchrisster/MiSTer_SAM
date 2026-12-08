@@ -96,6 +96,7 @@ type Daemon struct {
 	reload atomic.Bool // the ini changed; rebuild the session after this game
 
 	wmu       sync.Mutex // the idle watcher, restarted when its settings change
+	watcher   *watch.Watcher
 	watchKey  string
 	watchStop context.CancelFunc
 	watchDone chan struct{}
@@ -257,7 +258,7 @@ func (d *Daemon) startWatcher(ctx context.Context) error {
 	})
 	wctx, stop := context.WithCancel(ctx)
 	done := make(chan struct{})
-	d.watchKey, d.watchStop, d.watchDone = key, stop, done
+	d.watchKey, d.watchStop, d.watchDone, d.watcher = key, stop, done, w
 	d.wg.Add(1)
 	go func() {
 		defer d.wg.Done()
@@ -633,6 +634,10 @@ type StatusData struct {
 	Remaining int    `json:"remaining,omitempty"`
 	Paused    bool   `json:"paused,omitempty"`
 	Version   string `json:"version"`
+	// While no session runs: seconds until SAM starts on its own, or why
+	// it won't (IdleNote); IdleIn is absent when there is no watcher.
+	IdleIn   *int   `json:"idle_in,omitempty"`
+	IdleNote string `json:"idle_note,omitempty"`
 }
 
 func (d *Daemon) status() StatusData {
@@ -641,6 +646,15 @@ func (d *Daemon) status() StatusData {
 	d.mu.Unlock()
 	out := StatusData{Version: d.o.Version}
 	if s == nil {
+		d.wmu.Lock()
+		w := d.watcher
+		d.wmu.Unlock()
+		if w != nil {
+			if left, why, ok := w.Idle(); ok {
+				sec := int((left + time.Second - 1) / time.Second)
+				out.IdleIn, out.IdleNote = &sec, why
+			}
+		}
 		return out
 	}
 	st := s.Status()

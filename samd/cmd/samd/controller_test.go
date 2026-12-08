@@ -220,3 +220,24 @@ func TestControllerColorFits(t *testing.T) {
 }
 
 var ansi = regexp.MustCompile("\x1b\\[[0-9;]*[A-Za-z]")
+
+// While SAM waits, the controller counts down to the idle start, or says
+// why it won't start.
+func TestControllerIdleCountdown(t *testing.T) {
+	for _, c := range []struct {
+		status map[string]any
+		want   string
+	}{
+		{map[string]any{"active": false, "idle_in": 42}, "SAM starts in 0:42 without input"},
+		{map[string]any{"active": false, "idle_in": 0, "idle_note": "waiting for the menu (menu only)"}, "SAM starts    waiting for the menu"},
+	} {
+		st := c.status
+		ct := &ctrl{call: func(r control.Request) (control.Reply, error) { return control.OK(st), nil }}
+		ct.refresh()
+		var b strings.Builder
+		ct.render(&b, 30, 80, nil)
+		if !strings.Contains(b.String(), c.want) {
+			t.Errorf("missing %q in\n%s", c.want, b.String())
+		}
+	}
+}

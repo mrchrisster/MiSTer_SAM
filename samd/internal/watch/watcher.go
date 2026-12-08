@@ -46,6 +46,8 @@ type Watcher struct {
 	mu       sync.Mutex
 	lastSent map[Kind]time.Time
 	starting bool
+	idle     IdleState // the idle loop's last look, for Idle
+	idleSeen bool
 
 	gone atomic.Int32 // readers that lost their device since the last scan
 }
@@ -342,6 +344,25 @@ func (w *Watcher) remoteLog(ctx context.Context) {
 	}
 }
 
+// Idle says how long until SAM starts on its own, from the idle loop's
+// last look (at most a tick old), or why it won't; ok is false before the
+// first look.
+func (w *Watcher) Idle() (left time.Duration, why string, ok bool) {
+	w.mu.Lock()
+	s, seen := w.idle, w.idleSeen
+	w.mu.Unlock()
+	if !seen {
+		return 0, "", false
+	}
+	// input since the last look restarts the clock
+	if last := w.cfg.Activity.Last(); last.After(s.LastActivity) {
+		s.LastActivity = last
+	}
+	s.Now = time.Now()
+	left, why = IdleLeft(s, w.cfg.Rules)
+	return left, why, true
+}
+
 // idleLoop starts SAM after samtimeout without input, like main's MCP.
 func (w *Watcher) idleLoop(ctx context.Context) {
 	// The idle clock starts now: a watcher (re)started while the MiSTer
@@ -359,6 +380,9 @@ func (w *Watcher) idleLoop(ctx context.Context) {
 		m := w.cfg.Main()
 		s := IdleState{Now: time.Now(), LastActivity: w.cfg.Activity.Last(),
 			Main: m.PID != 0, Menu: m.Menu(), CoreSince: m.Since}
+		w.mu.Lock()
+		w.idle, w.idleSeen = s, true
+		w.mu.Unlock()
 		if !ShouldStart(s, w.cfg.Rules) {
 			continue
 		}

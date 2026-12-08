@@ -75,3 +75,16 @@ func TestCatalogReloadsOnlyChangedLists(t *testing.T) {
 		t.Fatalf("deleted list kept: %v", l)
 	}
 }
+
+// The same game in many folders showed many times (Mario Bros. on
+// atari2600 24 times on the device): once per core now.
+func TestFindOncePerCore(t *testing.T) {
+	lists := map[string][]string{
+		"atari2600": {"/a/Mario Bros. (USA).a26", "/b/Mario Bros. (USA).a26", "/c.zip/Mario Bros. (USA).bin"},
+		"atari5200": {"/d/Mario Bros. (USA).a52"},
+	}
+	r := Find(lists, "mario", 50)
+	if len(r) != 2 {
+		t.Fatal(r)
+	}
+}

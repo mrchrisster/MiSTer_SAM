@@ -291,7 +291,9 @@ func clip(s string, n int) string {
 			continue
 		}
 		if w == n {
-			b.WriteString("\x1b[0m")
+			if strings.ContainsRune(s, '\x1b') {
+				b.WriteString("\x1b[0m")
+			}
 			return b.String()
 		}
 		b.WriteRune(r)
@@ -329,7 +331,7 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 	used := 2
 	switch {
 	case !c.debug:
-		state, sc := "waiting: attract mode starts when the MiSTer is idle", "1;33"
+		state, sc := "waiting", "1;33"
 		switch {
 		case !c.running:
 			state, sc = "samd is not running", "1;31"
@@ -372,7 +374,7 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 			if i == c.sel {
 				mark = "> "
 			}
-			line(fmt.Sprintf(" %s%-8s %s", mark, r.Core, r.Name))
+			line(fmt.Sprintf(" %s%-10s %s", mark, r.Core, r.Name))
 			used++
 		}
 		switch {
@@ -410,6 +412,13 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 			}
 		} else if c.running && c.status.Active {
 			mid = append(mid, col("1;33", "Starting: picking and loading a game..."))
+		} else if c.running && c.status.IdleIn != nil {
+			label := func(l string) string { return col("36", fmt.Sprintf("%-14s", l)) }
+			if c.status.IdleNote != "" {
+				mid = append(mid, label("SAM starts")+col("1;33", c.status.IdleNote))
+			} else {
+				mid = append(mid, label("SAM starts in")+col("1;32", clock(*c.status.IdleIn))+" without input")
+			}
 		}
 		if len(inputs) > 0 {
 			bottom = append(bottom, "", "   "+col("1;95", "Input"))
