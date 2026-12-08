@@ -31,7 +31,7 @@ if [[ "${1:-}" == --engine-adapter ]]; then
     sam_engine_adapter_main "${1:-}"
     exit $?
 fi
-if [[ "${1,,}" == loop_core && "${SAM_ENGINE:-python}" != legacy ]]; then
+if [[ "${1,,}" == loop_core && "${SAM_ENGINE:-bash}" == python ]]; then
     shift
     exec python3 -S "$sam_root/sam/session_engine.py" --root "$sam_root" \
         --entry "${SAM_ENTRY:-${BASH_SOURCE[0]}}" --target "${1:-}"
@@ -83,10 +83,13 @@ case "${1,,}" in
                     case $? in
                         0) exit 0 ;;
                         1) echo 'SAM: command refused; session is inactive, changed, or command failed.' >&2; exit 1 ;;
+                        # Bash engine Stop: run the owner-bound backend in this
+                        # process, exactly as the Python gateway would launch it.
+                        3) sam_gateway_backend=1; set -- "${1,,}" "$sam_fast_pid" "$sam_fast_start" ;;
                     esac
                 fi
             fi
-            exec python3 -S "$sam_root/samctl.py" "$@"
+            [[ "$sam_gateway_backend" == 1 ]] || exec python3 -S "$sam_root/samctl.py" "$@"
         fi ;;
 esac
 if [[ "$sam_gateway_backend" == 1 || "${1:-}" == --source-only || "${1,,}" == loop_core || "${1,,}" == validate_start ]]; then

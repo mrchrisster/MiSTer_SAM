@@ -295,10 +295,8 @@ sam_normal_loop() {
     printf '\n' > "$sam_game_log"
     while :; do
         sam_config_game_boundary || return 1
-        if ((SECONDS != last_prepare)); then
-            sam_schedule_preparation
-            last_prepare=$SECONDS
-        fi
+        # Launch an already prepared game first; the refill job is scheduled
+        # after the launch, or below when nothing is ready yet.
         sam_replaying=0
         if [[ "$SAM_ACTION" == previous && -f "$sam_session/previous" ]]; then
             cp "$sam_session/previous" "$sam_session/ready/00000000.record"
@@ -316,6 +314,11 @@ sam_normal_loop() {
                 printf '\nSAM ERROR: %s. Current game retained; restart SAM to retry.\n' "$error" >&2
                 sam_record_empty_autostart || true
                 return 1
+            fi
+            if ((SECONDS != last_prepare)); then
+                sam_schedule_preparation
+                last_prepare=$SECONDS
+                continue
             fi
             local key
             read -r -s -t 0.1 -n 1 key || { [[ $? != 1 ]] || sleep 0.1; }

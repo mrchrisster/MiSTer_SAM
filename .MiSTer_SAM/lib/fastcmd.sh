@@ -3,6 +3,28 @@
 # A Python client costs about a second per command on a busy DE10-Nano. This
 # path handles only the common case, a verified live owner that advertises its
 # mailbox; anything else returns 2 so the caller uses the Python gateway.
+# The Bash engine owns its tmux pane and reads keys from it. Send keys to the
+# owner's exact pane ID (never the session name), and give Stop to the
+# owner-bound backend (status 3, with sam_fast_pid/sam_fast_start set).
+sam_fast_bash_engine() {
+    local action=$1 key line pane pane_pid found=
+    case "$action" in
+        stop|exit_to_menu) sam_fast_pid=$pid sam_fast_start=$start; return 3 ;;
+        next) key=n ;; previous) key=p ;; mute) key=m ;;
+        *) return 2 ;;
+    esac
+    command -v tmux >/dev/null || return 2
+    while read -r pane pane_pid; do
+        [[ "$pane_pid" == "$pid" && "$pane" =~ ^%[0-9]+$ ]] || continue
+        [[ -z "$found" ]] || return 1
+        found=$pane
+    done < <(timeout 2 tmux list-panes -t =SAM -F '#{pane_id} #{pane_pid}' 2>/dev/null)
+    [[ -n "$found" ]] || return 1
+    # Pane IDs are never reused by this tmux server; recheck the owner itself.
+    sam_fast_owner_alive || return 1
+    timeout 2 tmux send-keys -t "$found" "$key"
+}
+
 sam_fast_command() { # next|skip|previous|mute|stop|exit_to_menu
     local action=${1,,} runtime=${SAM_TMP_ROOT:-/tmp/.SAM_tmp} line pid= start= launch=0 stat_line fields
     local session commands receipts marker_pid= marker_start= token= uptime rest request ack reply prefix=req- timeout=2
@@ -30,6 +52,9 @@ sam_fast_command() { # next|skip|previous|mute|stop|exit_to_menu
     }
     sam_fast_owner_alive || return 2
     session="$runtime/session-$pid:$start" commands="$session/commands" receipts="$runtime/engine-receipts"
+    if [[ ! -e "$session/prototype-controls" ]]; then
+        sam_fast_bash_engine "$action"; return $?
+    fi
     [[ -r "$session/prototype-controls" && -d "$commands" && -d "$receipts" ]] || return 2
     while IFS= read -r line; do
         case "$line" in

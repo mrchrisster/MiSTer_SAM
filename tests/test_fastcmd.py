@@ -51,12 +51,40 @@ class FastCommand(unittest.TestCase):
         self.addCleanup(thread.join)
         self.addCleanup(self.stop_engine.set)
 
-    def run_command(self, action):
-        script = 'source "$1"; sam_fast_command "$2"; echo "rc=$?"'
+    def run_command(self, action, path=None):
+        script = 'source "$1"; sam_fast_command "$2"; echo "rc=$? ${sam_fast_pid:-}:${sam_fast_start:-}"'
+        env = dict(os.environ, SAM_TMP_ROOT=str(self.runtime))
+        if path:
+            env['PATH'] = path + ':' + env['PATH']
         result = subprocess.run(['bash', '-c', script, '_', str(FASTCMD), action],
-                                env=dict(os.environ, SAM_TMP_ROOT=str(self.runtime)),
-                                capture_output=True, text=True, timeout=30)
-        return result.stdout.strip()
+                                env=env, capture_output=True, text=True, timeout=30)
+        return result.stdout.strip().split(' ')[0] if ' :' in result.stdout else result.stdout.strip()
+
+    def fake_tmux(self, panes):
+        bin_dir = self.runtime / 'bin'
+        bin_dir.mkdir(exist_ok=True)
+        (bin_dir / 'tmux').write_text('#!/bin/bash\necho "$*" >> %s/tmux.log\n'
+                                      'if [[ $1 == list-panes ]]; then printf "%%s\\n" %s; fi\n'
+                                      % (self.runtime, ' '.join("'%s'" % p for p in panes)))
+        (bin_dir / 'tmux').chmod(0o755)
+        (self.session / 'prototype-controls').unlink()
+        return str(bin_dir)
+
+    def test_bash_engine_keys_go_to_the_owner_pane(self):
+        path = self.fake_tmux(['%3 1', '%7 ' + self.pid])
+        self.assertEqual(self.run_command('skip', path), 'rc=0')
+        log = (self.runtime / 'tmux.log').read_text()
+        self.assertIn('list-panes -t =SAM', log)
+        self.assertIn('send-keys -t %7 n', log)
+
+    def test_bash_engine_refuses_ambiguous_or_missing_pane(self):
+        path = self.fake_tmux(['%3 1'])
+        self.assertEqual(self.run_command('next', path), 'rc=1')
+        self.assertNotIn('send-keys', (self.runtime / 'tmux.log').read_text())
+
+    def test_bash_engine_stop_uses_owner_bound_backend(self):
+        path = self.fake_tmux([])
+        self.assertEqual(self.run_command('stop', path), 'rc=3 %s:%s' % (self.pid, self.start))
 
     def test_next_is_accepted_by_owner_validation(self):
         self.engine()
@@ -78,8 +106,8 @@ class FastCommand(unittest.TestCase):
         self.engine(ok=False)
         self.assertEqual(self.run_command('previous'), 'rc=1')
 
-    def test_without_mailbox_defers_to_python(self):
-        (self.session / 'prototype-controls').unlink()
+    def test_incomplete_mailbox_defers_to_python(self):
+        (self.session / 'commands').rmdir()
         self.assertEqual(self.run_command('next'), 'rc=2')
 
     def test_dead_or_reused_owner_defers_to_python(self):

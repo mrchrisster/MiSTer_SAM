@@ -98,7 +98,7 @@ sam_start_admitted() { # caller holds session-start.lock; outputs caller-local p
     # its explicit unlock. Close only the inherited copy in spawned children.
     (exec {start_lock_fd}>&-; unset SAM_START_FROM_UI SAM_ENGINE; mcp_start)
     printf -v command 'SAM_START_FROM_UI=%q SAM_ENGINE=%q exec %q loop_core %q' \
-        "${SAM_START_FROM_UI:-0}" "${SAM_ENGINE:-python}" "${SAM_ENTRY:-$misterpath/Scripts/MiSTer_SAM_on.sh}" "$core"
+        "${SAM_START_FROM_UI:-0}" "${SAM_ENGINE:-bash}" "${SAM_ENTRY:-$misterpath/Scripts/MiSTer_SAM_on.sh}" "$core"
     pane_pid=$(exec {start_lock_fd}>&-; tmux new-session -P -F '#{pane_pid}' -d -x 180 -y 40 -n 'SAM: next / previous / mute' -s SAM "$command") || {
         echo 'SAM ERROR: Could not create the SAM session.' >&2; return 1;
     }
