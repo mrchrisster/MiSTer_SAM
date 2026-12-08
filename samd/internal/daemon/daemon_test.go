@@ -313,3 +313,21 @@ func TestGOATMode(t *testing.T) {
 	r.call(t, "stop", "")
 	r.waitFor(t, "stop", func() bool { return !r.status(t).Active })
 }
+
+// stop answers only after the session has cleaned up, so a script can
+// tidy /tmp right after it.
+func TestStopWaitsForCleanup(t *testing.T) {
+	r := newRig(t, baseIni)
+	defer r.shutdown(t)
+	r.call(t, "start", "")
+	r.waitFor(t, "a game", func() bool { return r.status(t).Core != "" })
+	if rep := r.call(t, "stop", ""); !rep.OK {
+		t.Fatal(rep.Error)
+	}
+	if r.status(t).Active || r.m.Mounted(r.root+ConfigDir+"/Volume.dat") || r.m.Mounted(r.root+"/media/fat/Bootrom") {
+		t.Fatal("stop answered before the cleanup", r.m.Binds)
+	}
+	if rep := r.call(t, "stop", ""); !rep.OK {
+		t.Fatal("stop with nothing running should be fine:", rep.Error)
+	}
+}

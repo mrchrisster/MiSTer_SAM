@@ -34,6 +34,12 @@ Build the ARM binary:
       videos, stop at the end, bgmstop stops the player; n64/psx left out; core-only mute) and tty2oled
       (helper started without tmux, tty_currentinfo written bash-safe, display_info/stop over the pipe
       without blocking, sleep file)
+- [x] bash bridge: with samd="Yes" (default) MiSTer_SAM_on.sh hands start/stop/next/playcurrent/ignore/
+      status/monitor/bootstart to samd (started detached, log in /tmp/samd.log); tmp_reset keeps the
+      engine's socket and sound record; init stop and disable SIGTERM samd. samd/test/bridge.sh runs it
+      against a fake /media/fat in CI
+- [x] stop now answers after cleanup; binds whose /tmp source was deleted are still recognised
+      (mountinfo) and undone; found by the bridge test (main's tmp_reset wiped /tmp/.SAM_tmp mid-stop)
 - [x] Hardware: watcher dry run + samindex comparison (Dec 8)
 
 ## In progress / next
@@ -42,7 +48,7 @@ Build the ARM binary:
 - [ ] SAM video: opt-in install of the H264 release from the menu; device check of TLS roots and of how many
       shipped tvc entries match the MP4 item's names
 - [ ] bgm/tty2oled install from the menu, and a device run with both on
-- [ ] bash: MiSTer_SAM_on.sh / menu talk to samd; `m <cmd>` compat; init starts `samd daemon`
+- [ ] bash: menu items that call bash-engine internals directly (roulette, presets) checked one by one
 - [ ] menu: regrouped top level, every item a Settings toggle, Kids Safe -> rating key (agreed Dec 8)
 - [ ] controller (was monitor), keyboard search, static screen detector
 - [ ] cfgcore_subfolder for core volume.cfg (main reads it from MiSTer.ini)

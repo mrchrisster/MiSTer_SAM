@@ -201,7 +201,11 @@ func cmdClient(cmd string, args []string) int {
 	if len(args) > 0 {
 		req.Core = strings.ToLower(args[0])
 	}
-	rep, err := control.Call(daemon.Socket, req, 2*time.Second)
+	deadline := 2 * time.Second
+	if cmd == "stop" {
+		deadline = daemon.StopWait + 5*time.Second
+	}
+	rep, err := control.Call(daemon.Socket, req, deadline)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "samd:", err)
 		return 1

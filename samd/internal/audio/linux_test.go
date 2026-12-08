@@ -66,3 +66,84 @@ func TestRealBindMounts(t *testing.T) {
 		t.Fatal("SNES still bound")
 	}
 }
+
+// A script that wipes /tmp/.SAM_tmp mid-session (main's tmp_reset) deletes
+// the bind sources; SAM must still give the sound back.
+func TestRealBindRestoreAfterTmpWiped(t *testing.T) {
+	d := t.TempDir()
+	m := mounts.Linux{}
+	probe := filepath.Join(d, "p")
+	os.WriteFile(probe, nil, 0o644)
+	if err := m.Bind(probe, probe); err != nil {
+		t.Skipf("bind mounts not allowed here: %v", err)
+	}
+	m.Unmount(probe)
+	cfg := filepath.Join(d, "config")
+	os.MkdirAll(cfg, 0o755)
+	vol := filepath.Join(cfg, "Volume.dat")
+	core := filepath.Join(cfg, "NES_volume.cfg")
+	os.WriteFile(vol, []byte{0x02}, 0o644)
+	tmp := filepath.Join(d, ".SAM_tmp")
+	a := &Audio{ConfigDir: cfg, TmpDir: tmp, Cmd: &mister.Recorder{}, Mount: m}
+	t.Cleanup(func() { m.Unmount(vol); m.Unmount(core) })
+	wipe := func(keepRecord bool) {
+		rec, _ := os.ReadFile(a.record())
+		os.RemoveAll(tmp)
+		if keepRecord {
+			os.MkdirAll(tmp, 0o755)
+			os.WriteFile(a.record(), rec, 0o644)
+		}
+	}
+	for _, keep := range []bool{true, false} {
+		if err := a.MuteGlobal(); err != nil {
+			t.Fatal(err)
+		}
+		wipe(keep)
+		if !m.Owned(vol, a.copy()) {
+			t.Fatal("deleted-source Volume.dat bind not recognised as SAM's")
+		}
+		if err := a.Restore(); err != nil {
+			t.Fatal(err)
+		}
+		if m.Mounted(vol) {
+			t.Fatalf("Volume.dat still bound (record kept: %v)", keep)
+		}
+		if b, _ := readByte(vol); b != 0x02 {
+			t.Fatalf("SD byte %x", b)
+		}
+	}
+	if err := a.MuteCore("NES"); err != nil {
+		t.Fatal(err)
+	}
+	wipe(false)
+	if err := a.Restore(); err != nil {
+		t.Fatal(err)
+	}
+	if m.Mounted(core) {
+		t.Fatal("core volume.cfg still bound")
+	}
+}
+
+// A bind from somewhere else is never touched.
+func TestRealBindForeignLeftAlone(t *testing.T) {
+	d := t.TempDir()
+	m := mounts.Linux{}
+	cfg := filepath.Join(d, "config")
+	os.MkdirAll(cfg, 0o755)
+	vol := filepath.Join(cfg, "Volume.dat")
+	os.WriteFile(vol, []byte{0x02}, 0o644)
+	other := filepath.Join(d, "other.dat")
+	os.WriteFile(other, []byte{0x12}, 0o644)
+	if err := m.Bind(other, vol); err != nil {
+		t.Skipf("bind mounts not allowed here: %v", err)
+	}
+	t.Cleanup(func() { m.Unmount(vol) })
+	a := &Audio{ConfigDir: cfg, TmpDir: filepath.Join(d, ".SAM_tmp"), Cmd: &mister.Recorder{}, Mount: m}
+	if m.Owned(vol, a.copy()) {
+		t.Fatal("foreign bind taken as SAM's")
+	}
+	a.RestoreGlobal()
+	if !m.Mounted(vol) {
+		t.Fatal("foreign bind removed")
+	}
+}

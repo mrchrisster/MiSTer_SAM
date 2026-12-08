@@ -8,6 +8,7 @@ package mounts
 import (
 	"bufio"
 	"os"
+	"path/filepath"
 	"strings"
 	"syscall"
 )
@@ -26,6 +27,7 @@ type Mounter interface {
 // Linux is the real Mounter.
 type Linux struct {
 	MountsFile string // default /proc/mounts
+	MountInfo  string // default /proc/self/mountinfo
 }
 
 func (l Linux) Bind(src, dst string) error {
@@ -59,7 +61,41 @@ func (l Linux) Mounted(dst string) bool {
 }
 
 func (l Linux) Owned(dst, src string) bool {
-	return l.Mounted(dst) && sameFile(dst, src)
+	if !l.Mounted(dst) {
+		return false
+	}
+	return sameFile(dst, src) || l.boundFrom(dst, src)
+}
+
+// boundFrom reports whether the top mount on dst was bound from a file
+// named like src (its folder and name), even if that file has since been
+// deleted or replaced: a script that wipes /tmp/.SAM_tmp mid-session must
+// not leave SAM unable to undo its own binds.
+func (l Linux) boundFrom(dst, src string) bool {
+	p := l.MountInfo
+	if p == "" {
+		p = "/proc/self/mountinfo"
+	}
+	f, err := os.Open(p)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	root := ""
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		// id parent major:minor root mountpoint ...
+		fl := strings.Fields(sc.Text())
+		if len(fl) >= 5 && Unescape(fl[4]) == dst {
+			root = Unescape(fl[3]) // the last line is the top mount
+		}
+	}
+	if root == "" {
+		return false
+	}
+	root = strings.TrimSuffix(root, "//deleted")
+	want := "/" + filepath.Base(filepath.Dir(src)) + "/" + filepath.Base(src)
+	return strings.HasSuffix(root, want)
 }
 
 func sameFile(a, b string) bool {

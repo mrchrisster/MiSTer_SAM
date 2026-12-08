@@ -251,7 +251,12 @@ func (a *Audio) RestoreGlobal() error {
 		}
 		// Bound without a record (died between bind and record). SAM only
 		// binds over an unmuted file, so the original mute bit was clear.
-		cur, err := readByte(a.copy())
+		// Read through the bind if the copy itself was deleted.
+		src := a.copy()
+		if _, err := os.Stat(src); err != nil {
+			src = a.real()
+		}
+		cur, err := readByte(src)
 		if err != nil {
 			return err
 		}
@@ -265,13 +270,19 @@ func (a *Audio) RestoreGlobal() error {
 		return err
 	}
 	if a.Mount.Owned(r.Path, a.copy()) {
-		cur, err := readByte(a.copy())
+		// The copy, or r.Path (the bound copy until the unmount) if
+		// something wiped /tmp/.SAM_tmp.
+		bound := a.copy()
+		if _, err := os.Stat(bound); err != nil {
+			bound = r.Path
+		}
+		cur, err := readByte(bound)
 		if err != nil {
 			return err
 		}
 		// Record the live state in the bound copy first: if the unmount
 		// fails, the next MuteGlobal sees the bit clear and mutes again.
-		if err := writeByte(a.copy(), cur&^muteBit|r.Byte&muteBit); err != nil {
+		if err := writeByte(bound, cur&^muteBit|r.Byte&muteBit); err != nil {
 			return err
 		}
 		if err := a.Mount.Unmount(r.Path); err != nil {

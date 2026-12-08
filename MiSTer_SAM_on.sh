@@ -80,6 +80,7 @@ function init_vars() {
 	declare -gl coreweight="No"
 	declare -gi gamelists_created=0
 	declare -gl playcurrentgame="No"
+	declare -gl samd="Yes"
 	declare -gl kids_safe="No"
 	declare -gl rating="No"
 	declare -gl dupe_mode="normal"
@@ -1168,6 +1169,50 @@ function update_samini() {
 
 }
 
+# ======== samd (the Go engine) ========
+# samd runs the attract loop, the idle watcher, input and mute in one
+# process. This script keeps the menu and the installer and hands session
+# commands to samd. Set samd="No" in MiSTer_SAM.ini to use the bash engine.
+declare -g samd_bin="/media/fat/Scripts/.MiSTer_SAM/samd"
+declare -g samd_log="/tmp/samd.log"
+
+function use_samd() {
+	[ -x "${samd_bin}" ] && [ "${samd,,}" != "no" ]
+}
+
+function samd_running() {
+	"${samd_bin}" ping &>/dev/null
+}
+
+# samd_daemon starts the engine if it isn't running. The bash engine's
+# watcher must not run beside it.
+function samd_daemon() {
+	samd_running && return 0
+	tmux kill-session -t MCP &>/dev/null
+	killall -q MiSTer_SAM_MCP MiSTer_SAM_joy.py MiSTer_SAM_keyboard.py MiSTer_SAM_mouse.py 2>/dev/null
+	# Keep the log in RAM and small.
+	[ -f "${samd_log}" ] && [ "$(stat -c %s "${samd_log}" 2>/dev/null || echo 0)" -gt 1048576 ] && mv -f "${samd_log}" "${samd_log}.1"
+	setsid "${samd_bin}" daemon -v </dev/null >>"${samd_log}" 2>&1 &
+	for _ in $(seq 1 50); do
+		samd_running && return 0
+		sleep 0.1
+	done
+	echo "SAM's engine did not start. See ${samd_log}" >&2
+	return 1
+}
+
+# samd_cmd sends one command (start, stop, next, play, playcurrent,
+# ignore, status) to the engine.
+function samd_cmd() {
+	"${samd_bin}" "$@"
+}
+
+function samd_monitor() {
+	echo "SAM log (${samd_log}). Push Ctrl-C to leave; SAM keeps running."
+	"${samd_bin}" status 2>/dev/null
+	tail -n 30 -f "${samd_log}"
+}
+
 # ============== PARSE COMMANDS ===============
 
 
@@ -1181,6 +1226,7 @@ function parse_cmd() {
 
   # 3) Single core shorthand
   if [[ -n ${CORE_PRETTY[$first]} ]]; then
+    use_samd && samd_cmd stop &>/dev/null
     tmp_reset
     echo $first > "${corelistfile}.single"
     echo "${CORE_PRETTY[$first]} selected!"
@@ -1192,16 +1238,18 @@ function parse_cmd() {
   case "$first" in
     start|restart)      sam_start "$@" ;;
     startmonitor|sm)    sam_start "$@"; sleep 1; sam_monitor ;;
-    skip|next)          echo "Skipping…"; tmux send-keys -t SAM C-c ENTER ;;
-    stop|kill)          tmp_reset; parse_cmd juststop ;;
+    skip|next)          echo "Skipping…"
+                        if use_samd; then samd_cmd next; else tmux send-keys -t SAM C-c ENTER; fi ;;
+    stop|kill)          if use_samd; then samd_cmd stop; tmp_reset; else tmp_reset; parse_cmd juststop; fi ;;
     update)             sam_update ;;
     monitor)            sam_monitor ;;
-    playcurrent)        playcurrentgame=yes; play_or_exit ;;
-    juststop)           kill_all_sams; playcurrentgame=no; play_or_exit ;;
+    playcurrent)        if use_samd; then samd_cmd playcurrent; else playcurrentgame=yes; play_or_exit; fi ;;
+    juststop)           if use_samd; then samd_cmd stop; else kill_all_sams; playcurrentgame=no; play_or_exit; fi ;;
+    status)             if use_samd; then samd_cmd status; else tmux has-session -t SAM 2>/dev/null && echo running || echo stopped; fi ;;
     
     enable)             env_check enable; sam_enable ;;
     disable)            sam_cleanup; sam_disable ;;
-    ignore)             ignoregame ;;
+    ignore)             if use_samd; then samd_cmd ignore; else ignoregame; fi ;;
     
     default)            sam_update autoconfig ;;
     autoconfig|defaultb)
@@ -1210,6 +1258,7 @@ function parse_cmd() {
                         sam_update; mcp_start; sam_enable
                         ;;
     bootstart)          env_check bootstart; boot_sleep; mcp_start ;;
+    daemon)             samd_daemon ;;
     loop_core)          loop_core ;;
     
     menu|back)          sam_menu ;;
@@ -2847,6 +2896,13 @@ function load_core() { # load_core core [/path/to/rom] [name_of_rom]
 
 function sam_start() {
 	local core="$1"
+	if use_samd; then
+		env_check
+		samd_daemon || return 1
+		echo "Starting SAM."
+		samd_cmd start ${core}
+		return
+	fi
 	env_check
 	# Terminate any other running SAM processes
 	there_can_be_only_one
@@ -2976,6 +3032,11 @@ function play_or_exit() {
 function mcp_start() {
 	# MCP monitors when SAM should be launched. 
 	# "menuonly" and "samtimeout" determine when MCP launches SAM
+	# With samd, the engine is the watcher.
+	if use_samd; then
+		samd_daemon
+		return
+	fi
 	
 	if [ -z "$(pidof MiSTer_SAM_MCP)" ]; then
 		tmux new-session -s MCP -d "${mrsampath}/MiSTer_SAM_MCP"
@@ -2989,7 +3050,13 @@ function activity_reset() {
 }
 								 
 function tmp_reset() {
-	[[ -d /tmp/.SAM_List ]] && rm -rf /tmp/.SAM* /tmp/SAM* /tmp/MiSTer_SAM*
+	if use_samd; then
+		# Keep the engine's socket and its sound-restore record.
+		rm -rf /tmp/.SAM_List /tmp/SAM* /tmp/MiSTer_SAM*
+		find /tmp/.SAM_tmp -mindepth 1 -maxdepth 1 ! -name 'samd.sock*' ! -name volume-restore -exec rm -rf {} + 2>/dev/null
+	else
+		[[ -d /tmp/.SAM_List ]] && rm -rf /tmp/.SAM* /tmp/SAM* /tmp/MiSTer_SAM*
+	fi
 	mkdir -p /tmp/.SAM_List  /tmp/.SAM_tmp 
 }
 
@@ -3168,6 +3235,10 @@ function sam_cleanup() {
 }
 
 function sam_monitor() {
+	if use_samd; then
+		samd_monitor
+		return
+	fi
 
     tmux attach-session -t SAM
 }
@@ -3238,6 +3309,11 @@ function sam_disable() { # Disable autoplay
 		[ "$RO_ROOT" == "true" ] && mount / -o remount,ro
 	fi
 
+	if [ -x "${samd_bin}" ]; then
+		# SIGTERM: samd ends its session and gives the sound back first.
+		samd_cmd stop &>/dev/null
+		killall -q samd 2>/dev/null
+	fi
 	there_can_be_only_one
 	sed -i '/MiSTer_SAM/d' ${userstartup}
 	: > /tmp/ACTIVEGAME

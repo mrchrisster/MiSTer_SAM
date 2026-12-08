@@ -8,10 +8,12 @@ on:
       - sam-rewrite-2027
     paths:
       - 'samd/**'
+      - 'MiSTer_SAM_on.sh'
       - '.github/workflows/samd.yml'
   pull_request:
     paths:
       - 'samd/**'
+      - 'MiSTer_SAM_on.sh'
       - '.github/workflows/samd.yml'
   workflow_dispatch:
 
@@ -48,7 +50,10 @@ jobs:
 
       # The audio tests with real bind mounts need root; they skip otherwise.
       - name: go test (root, bind mounts)
-        run: sudo env "PATH=$PATH" "GOCACHE=$(go env GOCACHE)" "GOMODCACHE=$(go env GOMODCACHE)" go test -count=1 -run 'RealBind' ./internal/audio/
+        run: sudo env "PATH=$PATH" "GOCACHE=$(go env GOCACHE)" "GOMODCACHE=$(go env GOMODCACHE)" go test -count=1 -run 'RealBind' ./internal/audio/ ./internal/mounts/
+      - name: MiSTer_SAM_on.sh with samd (fake /media/fat, as root)
+        working-directory: .
+        run: sudo env "PATH=$PATH" "GOCACHE=$(go env GOCACHE)" "GOMODCACHE=$(go env GOMODCACHE)" samd/test/bridge.sh
 
       - name: Build for MiSTer (ARMv7, static)
         run: |

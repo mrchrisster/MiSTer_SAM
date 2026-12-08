@@ -43,6 +43,9 @@ const (
 	Socket     = TmpDir + "/samd.sock"
 )
 
+// StopWait is how long a stop command waits for the session to clean up.
+const StopWait = 25 * time.Second
+
 // Options configures a daemon. Zero values are the real device.
 type Options struct {
 	Root      string
@@ -67,6 +70,7 @@ type Daemon struct {
 
 	mu     sync.Mutex
 	cur    *session.Session
+	done   chan struct{} // closed when cur has ended and cleaned up
 	events chan session.Event
 	wg     sync.WaitGroup
 	ctx    context.Context
@@ -221,11 +225,14 @@ func (d *Daemon) Start(core string) error {
 		return err
 	}
 	d.cur = s
+	d.done = make(chan struct{})
+	done := d.done
 	d.events = make(chan session.Event, 8)
 	events := d.events
 	d.wg.Add(1)
 	go func() {
 		defer d.wg.Done()
+		defer close(done)
 		d.o.Log("SAM started")
 		end, err := s.Run(d.ctx, events, core)
 		if err != nil {
@@ -501,11 +508,18 @@ func (d *Daemon) handle(r control.Request) control.Reply {
 		}
 		return control.OK(nil)
 	case "stop":
+		// Answer once the session has cleaned up (menu loaded, sound and
+		// boot ROMs back), so a script can tidy /tmp right after.
 		d.mu.Lock()
-		s := d.cur
+		s, done := d.cur, d.done
 		d.mu.Unlock()
 		if s != nil {
 			s.Stop()
+			select {
+			case <-done:
+			case <-time.After(StopWait):
+				return control.Fail("SAM is still stopping")
+			}
 		}
 		return control.OK(nil)
 	case "next", "skip", "play", "playcurrent", "ignore":
