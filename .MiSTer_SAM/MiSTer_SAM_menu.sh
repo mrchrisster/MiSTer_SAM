@@ -49,6 +49,7 @@ function menu_presets() {
 function menu_preset_standard() {
   # Reset everything to defaults for this preset
   reset_ini
+  samini_mod mode normal
 
   # Finally, start SAM
   exec "$0" start 
@@ -67,6 +68,7 @@ function menu_preset_svc() {
   # Under samd: the H264 core plays on HDMI and CRT alike; no output choice,
   # no mplayer.
   if use_samd; then
+    samini_mod mode commercials
     samini_mod corelist "arcade,atarilynx,gb,gbc,genesis,gg,megacd,n64,nes,psx,saturn,s32x,sgb,sms,snes,tgfx16,tgfx16cd"
     samini_mod samvideo_source Archive
     samini_mod samvideo_tvc Yes
@@ -139,6 +141,7 @@ function menu_preset_goat_mode() {
          0 0
 		
   samini_mod sam_goat_list yes
+  samini_mod mode goat
 
   # 4) Back to main menu
   tmp_reset
@@ -193,6 +196,7 @@ menu_preset_m82_mode() {
 		--backtitle "Super Attract Mode" --title "[ M82 MODE ]" \
 		--msgbox "SAM will act as an M82 unit for NES. To disable this, go to MiSTer_SAM.ini and find m82 option or change to another preset.\n\nPlease make sure you configure Gamepad in SAM's menu\n\nGame Timer is set to ${m82_game_timer}s per Game - Change m82_game_timer in SAM's ini\n\nMiSter will restart now. " 0 0
 		samini_mod m82 Yes
+		samini_mod mode m82
 		exec "$0" start 
 	
 
@@ -862,6 +866,10 @@ function enable_samvideo() {
     get_h264player || { dialog --msgbox "The H264 core could not be installed. SAM video stays off." 0 0; return 1; }
   fi
   samini_mod samvideo Yes
+  # Under samd the mode decides: video, or commercials if already chosen.
+  if use_samd && [[ "$(ini_get mode)" != commercials ]]; then
+    samini_mod mode video
+  fi
 }
 
 # menu_addons_samd is the add-ons menu under samd: one switch per feature.
@@ -899,9 +907,9 @@ function menu_addons_samd() {
     case "${choice,,}" in
       sv_header|bgm_header|tty_header) continue ;;
       enablesv)    enable_samvideo || continue ;;
-      disablesv)   samini_mod samvideo No ;;
-      tvcon)       samini_mod samvideo_tvc Yes ;;
-      tvcoff)      samini_mod samvideo_tvc No ;;
+      disablesv)   samini_mod samvideo No; samini_mod mode normal ;;
+      tvcon)       samini_mod samvideo_tvc Yes; enable_samvideo && samini_mod mode commercials ;;
+      tvcoff)      samini_mod samvideo_tvc No; [[ "$(ini_get mode)" == commercials ]] && samini_mod mode video ;;
       freqalt)     samini_mod samvideo_freq alternate ;;
       freqcore)    samini_mod samvideo_freq core ;;
       freqonly)    samini_mod samvideo_freq only ;;
@@ -1196,6 +1204,7 @@ function menu_rating() {
 #-------------------------------------------------------------------------------
 # key|kind|choices|label   kind: bool, num, choice (choices space separated)
 SAM_SETTINGS=(
+  "mode|choice|normal goat m82 video commercials|Game mode (video: SAM video; commercials: then their game)"
   "samtimeout|num||Idle seconds before SAM starts"
   "gametimer|num||Seconds per game"
   "menuonly|bool||Start SAM only from the menu"
@@ -1212,15 +1221,11 @@ SAM_SETTINGS=(
   "norepeat|bool||No repeats until the list is played"
   "skipmessage|bool||Skip BIOS/start messages"
   "disablebootrom|bool||Hide NES/FDS boot ROMs"
-  "sam_goat_list|bool||Mode: GOAT attract modes only"
-  "m82|bool||Mode: NES M82 kiosk"
   "m82_game_timer|num||M82: seconds per playable game"
   "m82_muted|bool||M82: muted until a button"
   "bgm|bool||Background music (BGM)"
   "bgmstop|bool||Stop the music player when SAM stops"
   "ttyenable|bool||tty2oled display"
-  "samvideo|bool||SAM video (H264 core)"
-  "samvideo_tvc|bool||Video: commercials, then their game"
   "samvideo_freq|choice|alternate core only|Video: how often"
   "samvideo_source|choice|archive local|Video: where from"
   "keep_local_copy|bool||Video: keep downloads on the SD card"
@@ -1298,6 +1303,9 @@ function edit_setting() { # edit_setting key
              --menu "Now: ${val:-default}" 0 0 0 "${opts[@]}" 2> "${sam_menu_file}" || return
       new=$(<"${sam_menu_file}")
       [[ "$k" == arcadeorient && "$new" == all ]] && new=""
+      if [[ "$k" == mode && ( "$new" == video || "$new" == commercials ) ]]; then
+        enable_samvideo || return   # installs the H264 player if needed
+      fi
       samini_mod "$k" "$new"
       [[ "$k" == rating ]] && samini_mod kids_safe No
       ;;
@@ -1773,6 +1781,7 @@ function reset_ini() { # args ${nextcore}
 	samini_mod coreweight no
 	samini_mod m82 no
 	samini_mod sam_goat_list No
+	samini_mod mode normal
 	samini_mod disable_blacklist No
 	samini_mod dupe_mode normal
 	

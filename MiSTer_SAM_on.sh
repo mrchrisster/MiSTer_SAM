@@ -1186,8 +1186,26 @@ function samd_running() {
 
 # samd_daemon starts the engine if it isn't running. The bash engine's
 # watcher must not run beside it.
+# samd_migrate_mode adds the one mode= key to an ini from before it, worked
+# out from the old switches (m82, sam_goat_list, samvideo), once, with a
+# backup of the ini first.
+function samd_migrate_mode() {
+	local ini="/media/fat/Scripts/MiSTer_SAM.ini" m
+	[ -f "${ini}" ] || return 0
+	[ -n "$(sed -n 's/^mode="\{0,1\}\([^"]*\).*/\1/p' "${ini}" | head -1)" ] && return 0
+	m=$("${samd_bin}" legacy-mode 2>/dev/null) || return 0
+	[ -f "${ini}.before-mode" ] || cp "${ini}" "${ini}.before-mode"
+	if grep -q '^mode=' "${ini}"; then
+		samini_mod mode "${m}" "${ini}"
+	else
+		printf '\n# Game mode: normal, goat, m82, video or commercials (set by the Game Modes menu)\nmode="%s"\n' "${m}" >> "${ini}"
+	fi
+	sync
+}
+
 function samd_daemon() {
 	samd_running && return 0
+	samd_migrate_mode
 	tmux kill-session -t MCP &>/dev/null
 	killall -q MiSTer_SAM_MCP MiSTer_SAM_joy.py MiSTer_SAM_keyboard.py MiSTer_SAM_mouse.py 2>/dev/null
 	# Keep the log in RAM and small.

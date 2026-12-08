@@ -268,6 +268,7 @@ func (d *Daemon) build() (*session.Session, error) {
 	if err != nil {
 		return nil, err
 	}
+	applyMode(v)
 	mode := "normal"
 	// Game Roulette: the menu leaves a one-session overlay (timer, no input
 	// listening, no mute), exactly as main reads it.

@@ -71,6 +71,14 @@ func main() {
 			fmt.Fprintln(os.Stderr, "samd:", err)
 			os.Exit(1)
 		}
+	case "legacy-mode":
+		// The mode= value an ini from before mode= means (bash migration).
+		v, err := ini.Load(iniPath)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "samd:", err)
+			os.Exit(1)
+		}
+		fmt.Println(daemon.ModeFromLegacy(v))
 	case "controller", "c":
 		err = cmdController()
 	case "watch":
