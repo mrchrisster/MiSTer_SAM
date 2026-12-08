@@ -463,9 +463,9 @@ func (d *Daemon) build() (*session.Session, error) {
 		BeforeMenu: func() {
 			// A stop while a game still loads: wait for it a little, not the
 			// whole load, so quitting stays quick.
-			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 			defer cancel()
-			l.WaitReady(ctx, 8*time.Second)
+			l.WaitReady(ctx, 4*time.Second)
 		},
 		ListenJoy:      listenJoy,
 		ListenKeyboard: v.Bool("listenkeyboard", true),

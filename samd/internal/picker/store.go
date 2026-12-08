@@ -61,7 +61,7 @@ func (s FileStore) Load(core string) ([]string, bool) {
 			return nil, false
 		}
 		if why := index.StampChanged(s.Root, string(stamps)); why != "" {
-			s.logf("%s: games changed in %s; scanning", core, why)
+			s.logf("%s: games changed (%s); scanning", core, why)
 			return nil, false
 		}
 	}
