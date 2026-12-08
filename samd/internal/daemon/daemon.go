@@ -698,7 +698,7 @@ func (d *Daemon) handle(r control.Request) control.Reply {
 		}
 		return control.OK(nil)
 	case "find":
-		return control.OK(search.Find(d.catalog.Lists(), r.Text, 50))
+		return control.OK(d.catalog.Find(r.Text, 50))
 	case "stop":
 		// Answer once the session has cleaned up (menu loaded, sound and
 		// boot ROMs back), so a script can tidy /tmp right after.

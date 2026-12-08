@@ -44,6 +44,33 @@ func Normalize(s string) string {
 // names that start with the query first, then names with a word that
 // starts with it, then the rest; shorter names first within each.
 func Find(lists map[string][]string, query string, limit int) []Result {
+	return find(prepare(lists), query, limit)
+}
+
+// entry is one game with its name already normalized: normalizing every
+// name of a big collection on each key press made typing slow on the MiSTer.
+type entry struct {
+	core, name, path, norm string
+}
+
+func prepare(lists map[string][]string) map[string][]entry {
+	out := make(map[string][]entry, len(lists))
+	for core, games := range lists {
+		out[core] = entries(core, games)
+	}
+	return out
+}
+
+func entries(core string, games []string) []entry {
+	es := make([]entry, len(games))
+	for i, g := range games {
+		name := strings.TrimSuffix(path.Base(g), path.Ext(g))
+		es[i] = entry{core, name, g, Normalize(name)}
+	}
+	return es
+}
+
+func find(lists map[string][]entry, query string, limit int) []Result {
 	q := Normalize(query)
 	if q == "" {
 		return nil
@@ -55,10 +82,9 @@ func Find(lists map[string][]string, query string, limit int) []Result {
 		nname string
 	}
 	var hits []hit
-	for core, games := range lists {
-		for _, g := range games {
-			name := strings.TrimSuffix(path.Base(g), path.Ext(g))
-			n := Normalize(name)
+	for _, es := range lists {
+		for _, e := range es {
+			n := e.norm
 			ok := true
 			for _, w := range words {
 				if !strings.Contains(n, w) {
@@ -75,7 +101,7 @@ func Find(lists map[string][]string, query string, limit int) []Result {
 			} else if strings.Contains(" "+n, " "+words[0]) {
 				rank = 1
 			}
-			hits = append(hits, hit{Result{core, name, g}, rank, n})
+			hits = append(hits, hit{Result{e.core, e.name, e.path}, rank, n})
 		}
 	}
 	sort.Slice(hits, func(i, j int) bool {
@@ -108,7 +134,21 @@ type Catalog struct {
 
 	mu    sync.Mutex
 	lists map[string][]string
+	norm  map[string][]entry
 	mtime map[string]time.Time
+}
+
+// Find searches the lists (see Find), with every name normalized once
+// per list file rather than on each search.
+func (c *Catalog) Find(query string, limit int) []Result {
+	c.Lists()
+	c.mu.Lock()
+	norm := make(map[string][]entry, len(c.norm))
+	for k, v := range c.norm {
+		norm[k] = v
+	}
+	c.mu.Unlock()
+	return find(norm, query, limit)
 }
 
 // Lists returns every <core>_gamelist.txt in Dir, by core.
@@ -116,7 +156,7 @@ func (c *Catalog) Lists() map[string][]string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.lists == nil {
-		c.lists, c.mtime = map[string][]string{}, map[string]time.Time{}
+		c.lists, c.mtime, c.norm = map[string][]string{}, map[string]time.Time{}, map[string][]entry{}
 	}
 	files, _ := filepath.Glob(filepath.Join(c.Dir, "*_gamelist.txt"))
 	seen := map[string]bool{}
@@ -131,13 +171,14 @@ func (c *Catalog) Lists() map[string][]string {
 			continue
 		}
 		if l, ok := index.ReadList(f); ok {
-			c.lists[core], c.mtime[core] = l, st.ModTime()
+			c.lists[core], c.mtime[core], c.norm[core] = l, st.ModTime(), entries(core, l)
 		}
 	}
 	for core := range c.lists {
 		if !seen[core] {
 			delete(c.lists, core)
 			delete(c.mtime, core)
+			delete(c.norm, core)
 		}
 	}
 	out := make(map[string][]string, len(c.lists))
