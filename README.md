@@ -1,8 +1,6 @@
 # MiSTer Super Attract Mode (SAM), rewrite 2027
 
-[![Super Attract Mode trailer: click to play](Media/sam_trailer_poster.jpg)](https://github.com/mrchrisster/MiSTer_SAM/raw/sam-rewrite-2027/Media/sam_trailer.mp4)
-
-*Trailer, 20 s with sound: click the image to play.*
+https://github.com/user-attachments/assets/b6f267fc-cf3d-45da-8d48-3d6ad1f1732e
 
 The pages in [ai_docs/](ai_docs/) describe the `sam-rewrite-2027` branch of MiSTer Super Attract Mode
 (SAM): the Go engine **samd**, the bash menu and installer that sit on top of it,
