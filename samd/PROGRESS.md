@@ -15,20 +15,28 @@ Build the ARM binary:
 
 ## Done
 - [x] internal/ini, internal/input, internal/watch: `samd watch` (replaces MCP + joy/keyboard/mouse .py)
-- [x] internal/index: `samd index` / `samindex` on zaparoo-core/mister v0.1.2
+- [x] internal/index: `samd index` / `samindex` on zaparoo-core/mister v0.1.2; retries reads, keeps the
+      old list on an incomplete scan, power-cut safe lists, .<core>_gamelist.src for late USB mounts
 - [x] internal/cores: core table + MGL writer, byte-identical to main (testdata/main_mgl.txt)
+- [x] internal/lists: main's filter_list/ratings/blacklist order, checked against main's awk (BusyBox)
+- [x] internal/picker: rotation, weights, norepeat, check_rom, rebuilds; Drop/Exclude
+- [x] internal/mister, mounts, audio, launch: MiSTer_cmd writer, binds, RAM-copy mute + crash repair,
+      boot ROM hiding, every launch kind, BIOS skip keys
+- [x] internal/session, control, daemon: attract loop, socket, `samd daemon|start|stop|next|play|ignore|status`
+- [x] Game Roulette overlay (/tmp/.SAM_tmp/gameroulette.ini)
+- [x] CI: .github/workflows/samd.yml (vet, tests incl. root bind tests, ARM build artifact)
+- [x] Hardware: watcher dry run + samindex comparison (Dec 8)
 
 ## In progress / next
-- [ ] Hardware: watcher dry run + samindex comparison (scripts/compare-samindex.sh)
-- [ ] internal/lists + internal/filter (port filter_list, apply_ratings_filter, blacklists, norepeat)
-- [ ] internal/picker (pick_core standard/weighted, pick_rom, check_rom, corelist_update)
-- [ ] internal/launch (load_core incl. arcade/ao486/x68k/mgls/amiga/amigacd32, skipmessage via mbc)
-- [ ] internal/audio (Volume.dat RAM copy bind mount, unmute, crash repair)
-- [ ] internal/session + internal/control (socket, line JSON) + `samd daemon`
-- [ ] modes: roulette, M82, GOAT, samvideo tvc, kids, categories
-- [ ] hooks: bgm, tty2oled, samvideo
-- [ ] menu fixes (roulette name, kids safe, menu_reinstall), proposals need Christoph's OK
-- [ ] controller, search, static screen detector
+- [ ] Hardware: real attract run with samd daemon (sent to the device Dec 8 07:00 UTC)
+- [ ] modes: M82, GOAT, categories (Sources done), kids/mature (filters done), `mode=` key per the layout doc
+- [ ] SAM video on the MiSTer H264 core (`h264player play FILE`), opt-in install, no mplayer;
+      commercials from archive.org 640x480_videogame_commercials-mp4 (else the MP4s in 640x480_videogame_commercials)
+- [ ] hooks: bgm, tty2oled (install, use, shutdown)
+- [ ] bash: MiSTer_SAM_on.sh / menu talk to samd; `m <cmd>` compat; init starts `samd daemon`
+- [ ] menu: regrouped top level, every item a Settings toggle, Kids Safe -> rating key (agreed Dec 8)
+- [ ] controller (was monitor), keyboard search, static screen detector
+- [ ] cfgcore_subfolder for core volume.cfg (main reads it from MiSTer.ini)
 
 ## Findings on main
 - Game Roulette menu item calls menu_preset_roulette (function is menu_preset_roulette_mode).
