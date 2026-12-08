@@ -372,6 +372,10 @@ func (d *Daemon) build() (*session.Session, error) {
 		},
 		OnEnd: func(e session.Ending, g launch.Game) {
 			ext.stop()
+			if mode == "roulette" {
+				// The overlay is for one session; the next idle start is normal.
+				os.Remove(d.j(TmpDir + "/gameroulette.ini"))
+			}
 			state.Ended(g, e == session.EndPlay || e == session.EndZaparoo)
 			if e != session.EndPlay {
 				os.WriteFile(d.j("/tmp/ACTIVEGAME"), nil, 0o644)

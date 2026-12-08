@@ -262,7 +262,15 @@ func TestRouletteOverlay(t *testing.T) {
 		t.Fatal("a button stopped roulette")
 	}
 	r.call(t, "stop", "")
-	r.waitFor(t, "stop", func() bool { return !r.status(t).Active })
+	if _, err := os.Stat(r.root + TmpDir + "/gameroulette.ini"); !os.IsNotExist(err) {
+		t.Fatal("roulette overlay outlived its session")
+	}
+	r.call(t, "start", "")
+	r.waitFor(t, "a game", func() bool { return r.status(t).Core != "" })
+	if rem := r.status(t).Remaining; rem > 120 {
+		t.Fatalf("next session still roulette: remaining %d", rem)
+	}
+	r.call(t, "stop", "")
 }
 
 func TestM82Kiosk(t *testing.T) {

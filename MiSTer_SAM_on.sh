@@ -2899,6 +2899,9 @@ function sam_start() {
 	if use_samd; then
 		env_check
 		samd_daemon || return 1
+		# Like the bash engine, start means restart: a running session ends
+		# first so new settings (a roulette timer, a core) take effect.
+		samd_cmd stop &>/dev/null
 		echo "Starting SAM."
 		samd_cmd start ${core}
 		return

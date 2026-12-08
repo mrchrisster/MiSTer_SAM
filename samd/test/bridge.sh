@@ -50,6 +50,15 @@ sam next; sleep 1
 { [ "$(field core)" = nes ] && [ "$(field path)" != "$first" ]; } || fail "next on single core"
 sam ignore; sleep 1
 grep -q . $M/Scripts/.MiSTer_SAM/SAM_Gamelists/nes_excludelist.txt || fail "ignore"
+# Game Roulette: the menu writes the overlay and runs start while SAM runs.
+printf 'gametimer=300\nmute=no\nlistenjoy=No\n' >/tmp/.SAM_tmp/gameroulette.ini
+sam start; sleep 1
+[ "$(field remaining)" -gt 250 ] || fail "roulette start did not restart with its timer: $(field remaining)"
+grep -q " $M/config/Volume.dat" /proc/mounts && fail "roulette muted"
+sam stop
+[ -e /tmp/.SAM_tmp/gameroulette.ini ] && fail "roulette overlay left after stop"
+sam start; sleep 1
+[ "$(field remaining)" -le 30 ] || fail "back to normal after roulette: $(field remaining)"
 sam stop
 [ "$(field active)" = false ] || fail "stop: still running"
 grep -q " $M" /proc/mounts && fail "stop: binds left: $(grep " $M" /proc/mounts)"
