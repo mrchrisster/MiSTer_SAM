@@ -63,8 +63,8 @@ Over SSH, use the full path until you set up the short `m` command:
 `source ~/.bash_profile`) and `m monitor`, `m start` and `m menu` work. SAM's own
 messages show the full path until the shortcut is set up.
 
-The menu's **Watch SAM output** entry does the same from `m menu` or the Scripts
-menu: it attaches to the running session, or starts SAM first when it is idle.
+The main menu's **Start + Monitor (SSH)** entry does the same from `m menu` or the
+Scripts menu: it attaches to the running session, or starts SAM first when idle.
 Press Q to detach; SAM keeps running.
 
 ## Configuration and lists

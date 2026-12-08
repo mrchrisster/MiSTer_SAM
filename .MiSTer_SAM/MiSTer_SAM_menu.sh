@@ -782,31 +782,13 @@ function sam_menu_group() {
   done
 }
 
-function menu_games() {
-  sam_menu_group "Games" "Choose games and input behavior" \
-    menu_coreconfig "Systems: cores or a single system" \
-    menu_filters "Filters: genre and arcade orientation" \
-    menu_exitbehavior "On input: return to menu or keep playing" \
-    menu_controller "Controller: MiSTer mapping and diagnostics"
-}
-
 function menu_settings() {
-  sam_menu_group "Settings" "Everyday screensaver settings" \
-    menu_sam_timer "Timing: idle delay and time per game" \
-    menu_autoplay "Autoplay: start SAM when idle" \
-    menu_mute "Sound: mute games during SAM" \
-    menu_artwork "Artwork: covers and installed packs" \
-    menu_addons "Display, music and video add-ons" \
-    menu_advanced "Advanced and maintenance"
-}
-
-function menu_advanced() {
-  sam_menu_group "Advanced and maintenance" "Options for customized setups" \
-    menu_advancedsettings "Startup, core weighting, input and debug" \
-    menu_inieditor "Edit MiSTer_SAM.ini" \
-    menu_diagnostics "Diagnostics and logs" \
-    update "Update SAM" \
-    menu_reset "Rebuild lists, reset or uninstall"
+  sam_menu_group "Settings" "Timing, sound and maintenance" \
+    menu_sam_timer "Game Timer" \
+    menu_autoplay "Autoplay on Idle" \
+    menu_mute "Mute Games" \
+    menu_advancedsettings "Advanced Settings" \
+    menu_diagnostics "Diagnostics and Logs"
 }
 
 function menu_diagnostics() {
