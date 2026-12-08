@@ -859,11 +859,11 @@ function menu_cat_exclude() {
 # whose player is installed here if it is missing (no mplayer, no MiSTer.ini
 # changes).
 function enable_samvideo() {
+  # Zero setup: SAM fetches the H264 core and its player itself, as it
+  # used to fetch mplayer.
   if use_samd && [ ! -x "${h264_player}" ]; then
-    dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ SAMVIDEO ]" \
-           --yesno "SAM video plays on the MiSTer H264 core by owenb321, which is not installed.\n\nIt is a proof of concept and not supported by its author.\n\nDownload and install it now (core in _Other, player in /media/fat/h264player)?" 0 0 || return 1
-    clear
-    get_h264player || { dialog --msgbox "The H264 core could not be installed. SAM video stays off." 0 0; return 1; }
+    dialog --infobox "Setting up SAM video: downloading the H264 core and player..." 5 60
+    get_h264player >/dev/null 2>&1 || { dialog --msgbox "SAM video could not be set up: the H264 core did not download. Check the network and try again." 0 0; return 1; }
   fi
   samini_mod samvideo Yes
   # Under samd the mode decides: video, or commercials if already chosen.

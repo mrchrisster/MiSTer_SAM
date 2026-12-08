@@ -1212,7 +1212,11 @@ function samd_daemon() {
 	[ -f "${samd_log}" ] && [ "$(stat -c %s "${samd_log}" 2>/dev/null || echo 0)" -gt 1048576 ] && mv -f "${samd_log}" "${samd_log}.1"
 	setsid "${samd_bin}" daemon -v </dev/null >>"${samd_log}" 2>&1 &
 	for _ in $(seq 1 50); do
-		samd_running && return 0
+		if samd_running; then
+			# At boot (idle start), fetch the video player in the background.
+			(samd_video_setup &>/dev/null &)
+			return 0
+		fi
 		sleep 0.1
 	done
 	echo "SAM's engine did not start. See ${samd_log}" >&2
@@ -1263,6 +1267,23 @@ function samindex() {
 
 # samd_monitor opens the SAM controller: what SAM plays, its log, keys to
 # skip, play, ignore, search and stop. q leaves; SAM keeps running.
+# samd_video_setup fetches the H264 core and player when a video mode is
+# on and they are missing (an ini edited by hand, a fresh SD card), so
+# SAM video needs no setup.
+function samd_video_setup() {
+	local ini="/media/fat/Scripts/MiSTer_SAM.ini" mode sv
+	[ -x "${h264_player}" ] && return 0
+	mode=$(sed -n 's/^mode="\{0,1\}\([^"]*\).*/\1/p' "${ini}" 2>/dev/null | head -1)
+	sv=$(sed -n 's/^samvideo="\{0,1\}\([^"]*\).*/\1/p' "${ini}" 2>/dev/null | head -1)
+	case "${mode,,}" in
+		video|commercials) ;;
+		"") [[ "${sv,,}" == yes ]] || return 0 ;;
+		*) return 0 ;;
+	esac
+	echo "Setting up SAM video (H264 core)..."
+	get_h264player
+}
+
 function samd_monitor() {
 	samd_daemon || return 1
 	"${samd_bin}" controller
@@ -2959,6 +2980,7 @@ function sam_start() {
 	if use_samd; then
 		env_check
 		samd_daemon || return 1
+		samd_video_setup
 		# Like the bash engine, start means restart: a running session ends
 		# first so new settings (a roulette timer, a core) take effect.
 		samd_cmd stop &>/dev/null

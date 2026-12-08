@@ -67,6 +67,9 @@ Build the ARM binary:
       Settings write mode=; choosing video/commercials installs the H264 player first
 - [x] pause: `samd pause` / `m pause` / controller space stops and restarts the game timer (status shows
       paused and the seconds left); ignored outside a game's countdown
+- [x] SAM video is zero setup: choosing video/commercials (Game Modes, Add-ons, Settings) downloads the
+      H264 core and player without asking; sam_start and the boot start fetch them too if a video mode is
+      on and they're missing
 - [x] Hardware: watcher dry run + samindex comparison (Dec 8)
 
 ## In progress / next
