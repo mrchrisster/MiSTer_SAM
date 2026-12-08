@@ -30,9 +30,9 @@ var ErrUnavailable = errors.New("core unavailable")
 // at 100% CPU while SAM kept "launching" games into it all night.
 var ErrNotLoaded = errors.New("Main did not load the core")
 
-// ErrMainHung is ErrNotLoaded with Main never restarting and busy at full
-// CPU: it is stuck, and every further command waits behind it.
-var ErrMainHung = fmt.Errorf("%w: MiSTer Main is not responding (stuck at full CPU; restart the MiSTer)", ErrNotLoaded)
+// ErrMainHung is ErrNotLoaded with Main never restarting and the command
+// still unread in its FIFO: it is stuck, and every further command waits.
+var ErrMainHung = fmt.Errorf("%w: MiSTer Main is not responding (it does not read its commands; restart the MiSTer)", ErrNotLoaded)
 
 // Keys presses keyboard keys on MiSTer by scan code (main's mbc raw_seq :XX).
 type Keys interface {
@@ -87,13 +87,15 @@ type Launcher struct {
 	Main   func() mister.MainState // required with Verify
 
 	// After the restart, Main still loads the game: the MGL's file after
-	// its delay, a NeoGeo set or a CD image, at 100 % CPU. A load_core sent
+	// its delay, a NeoGeo set or a CD image. A load_core sent
 	// then hung Main on the device (next pressed twice in a second). So a
 	// launch returns, and the menu is sent, only once Main is ready: its
-	// FIFO made again (its main loop runs), the MGL delay past, and its CPU
+	// FIFO made again (its main loop runs), the MGL delay past, and its
 	// down. Up to ReadyWait (default 30 s).
-	FIFO      string                      // default /dev/MiSTer_cmd
-	CPU       func(pid int) (int64, bool) // Main's CPU ticks; nil: not checked
+	FIFO string // default /dev/MiSTer_cmd
+	// reading done (rchar). Main's CPU says nothing: its loop spins at
+	// 100 % of a core even idle on the menu.
+	IO        func(pid int) (int64, bool) // Main's bytes read; nil: not checked
 	ReadyWait time.Duration
 	lastIno   uint64 // the FIFO the last load_core went into; 0: Main ready
 	readyMu   sync.Mutex
@@ -322,15 +324,13 @@ func (l *Launcher) verify(ctx context.Context, beforePID int) (int, error) {
 	}
 }
 
-// hung: the Main we sent load_core to is still the only one and spins.
+// hung: the Main we sent load_core to is still the one running and has
+// not read its FIFO: a healthy Main reads a command at once.
 func (l *Launcher) hung(pid int) bool {
-	if l.CPU == nil || l.Main().PID != pid {
+	if l.IO == nil || l.Main().PID != pid {
 		return false
 	}
-	a, ok1 := l.CPU(pid)
-	time.Sleep(time.Second)
-	b, ok2 := l.CPU(pid)
-	return ok1 && ok2 && b-a >= 80 // 80 % of a core over a second
+	return mister.FIFOPending(l.fifo()) > 0
 }
 
 func (l *Launcher) fifo() string {
@@ -365,18 +365,18 @@ func (l *Launcher) WaitReady(ctx context.Context, max time.Duration) {
 	if !l.sleep(ctx, 2*time.Second) {
 		return
 	}
-	// then the file loads: wait for Main's CPU to come down (under half a
-	// core over half a second, twice)
-	if l.CPU != nil {
+	// then the file loads: wait until Main reads under 256 KB in half a
+	// second, twice (a CD core streams its image slower than that)
+	if l.IO != nil {
 		calm := 0
 		for left() && calm < 2 {
 			pid := l.Main().PID
-			a, ok1 := l.CPU(pid)
+			a, ok1 := l.IO(pid)
 			if !l.sleep(ctx, 500*time.Millisecond) {
 				return
 			}
-			b, ok2 := l.CPU(pid)
-			if !ok1 || !ok2 || b-a < 25 {
+			b, ok2 := l.IO(pid)
+			if !ok1 || !ok2 || b-a < 256<<10 {
 				calm++
 			} else {
 				calm = 0

@@ -133,6 +133,35 @@ func (p Proc) CPUTicks(pid int) (int64, bool) {
 	return u + s, true
 }
 
+// ReadBytes is a process's rchar from /proc/PID/io: every byte it read,
+// from the page cache too. Main's idle loop reads only input events; a
+// core's ROM, NeoGeo set or BIOS moves it by megabytes.
+func (p Proc) ReadBytes(pid int) (int64, bool) {
+	b, err := os.ReadFile(filepath.Join(p.Root+"/proc", strconv.Itoa(pid), "io"))
+	if err != nil {
+		return 0, false
+	}
+	for _, l := range strings.Split(string(b), "\n") {
+		if v, ok := strings.CutPrefix(l, "rchar: "); ok {
+			n, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64)
+			return n, err == nil
+		}
+	}
+	return 0, false
+}
+
+// FIFOPending is how many bytes wait unread in the FIFO at path; -1 if it
+// has no reader or cannot be read. A healthy Main reads a command at once
+// from its main loop.
+func FIFOPending(path string) int {
+	f, err := os.OpenFile(path, os.O_WRONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return -1
+	}
+	defer f.Close()
+	return pending(f)
+}
+
 // FIFOInode is the inode of /dev/MiSTer_cmd; 0 if it is missing. Each Main
 // makes a new one when its main loop starts, after the core is up.
 func FIFOInode(path string) uint64 {

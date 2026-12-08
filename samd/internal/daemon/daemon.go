@@ -67,9 +67,9 @@ type Options struct {
 	// Main finds MiSTer Main in /proc (default <Root>/proc): core loads,
 	// the menu and the idle check all go by it, never /tmp/CORENAME.
 	Main func() mister.MainState
-	// CPU reads a process's CPU ticks: a launch waits until Main has loaded
+	// IO reads a process's bytes read: a launch waits until Main has loaded
 	// the game. Default with the real command FIFO.
-	CPU func(pid int) (int64, bool)
+	IO func(pid int) (int64, bool)
 
 	Player      Player       // SAM video player; default the H264 core's
 	ArchiveBase string       // tests: archive.org download base URL
@@ -112,8 +112,8 @@ func New(o Options) *Daemon {
 		if o.LaunchVerify == 0 {
 			o.LaunchVerify = 15 * time.Second
 		}
-		if o.CPU == nil {
-			o.CPU = mister.Proc{Root: o.Root}.CPUTicks
+		if o.IO == nil {
+			o.IO = mister.Proc{Root: o.Root}.ReadBytes
 		}
 	}
 	if o.Mount == nil {
@@ -423,8 +423,8 @@ func (d *Daemon) build() (*session.Session, error) {
 		Verify:     d.o.LaunchVerify,
 		Main:       d.o.Main,
 	}
-	if d.o.LaunchVerify > 0 && d.o.CPU != nil {
-		l.CPU, l.ReadyWait, l.FIFO = d.o.CPU, 30*time.Second, d.o.Root+mister.DefaultCmdPath
+	if d.o.LaunchVerify > 0 && d.o.IO != nil {
+		l.IO, l.ReadyWait, l.FIFO = d.o.IO, 30*time.Second, d.o.Root+mister.DefaultCmdPath
 	}
 	state := StateFile{Path: d.j("/tmp/SAM_state")}
 	gameTimer := time.Duration(v.Int("gametimer", 120)) * time.Second

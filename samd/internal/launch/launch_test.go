@@ -343,7 +343,7 @@ func TestLaunchVerifySkipsTheFork(t *testing.T) {
 }
 
 // A launch returns only once Main has loaded the game: its FIFO made again,
-// then its CPU down. A load_core sent while Main still loads hung it.
+// then its reading done. A load_core sent while Main still loads hung it.
 func TestWaitReadyForTheLoad(t *testing.T) {
 	dir := t.TempDir()
 	fifo := filepath.Join(dir, "MiSTer_cmd")
@@ -354,11 +354,11 @@ func TestWaitReadyForTheLoad(t *testing.T) {
 	l := &Launcher{
 		FIFO: fifo,
 		Main: func() mister.MainState { return mister.MainState{PID: 7, Count: 1} },
-		CPU: func(int) (int64, bool) {
+		IO: func(int) (int64, bool) {
 			mu.Lock()
 			defer mu.Unlock()
 			if busy {
-				ticks += 50
+				ticks += 1 << 20
 			}
 			return ticks, true
 		},
