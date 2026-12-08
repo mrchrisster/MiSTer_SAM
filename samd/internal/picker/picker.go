@@ -266,6 +266,15 @@ func (p *Picker) check(c cores.Core, game string) error {
 	return nil
 }
 
+// Drop removes a core for the rest of the session (it can't run here).
+func (p *Picker) Drop(core string) { p.drop(core) }
+
+// Exclude takes one game out of this session's shuffle list, after the user
+// asked SAM to ignore it.
+func (p *Picker) Exclude(core, game string) {
+	p.session[core] = remove(p.session[core], game)
+}
+
 func (p *Picker) drop(core string) {
 	p.active = remove(p.active, core)
 	p.rotation = remove(p.rotation, core)

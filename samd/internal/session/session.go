@@ -1,0 +1,426 @@
+// Package session is SAM's attract loop: pick a game, launch it, count
+// down, and react to input and commands. It replaces main's loop_core,
+// run_countdown_timer, handle_joy_activity and play_or_exit, and is the
+// only place a session ends, so audio and boot ROMs are always put back the
+// same way whatever stopped it.
+package session
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/launch"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/mister"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/picker"
+)
+
+// Event is something that can end or change the countdown.
+type Event struct {
+	Kind EventKind
+	Core string // KindNext: play this core next ("next on snes")
+}
+
+type EventKind int
+
+const (
+	// Input, as main's activity files report it.
+	InputStart    EventKind = iota // the mapped Start button: play this game
+	InputNext                      // the mapped Next button: skip
+	InputOther                     // any other button or stick
+	InputKeyboard                  // a key
+	InputMouse                     // mouse movement or a click
+	InputZaparoo                   // an NFC tap: Zaparoo launches its own game
+	// Commands, from the socket.
+	CmdNext   // skip to the next game
+	CmdPlay   // keep playing this game and end SAM
+	CmdStop   // end SAM and go to the menu
+	CmdIgnore // never show this game again, then skip
+)
+
+func (k EventKind) String() string {
+	return [...]string{"start button", "next button", "controller", "keyboard", "mouse", "zaparoo",
+		"next", "play", "stop", "ignore"}[k]
+}
+
+// Ending says how a session ended.
+type Ending int
+
+const (
+	EndMenu     Ending = iota // stopped: back to MiSTer's menu
+	EndPlay                   // the user kept the current game
+	EndZaparoo                // Zaparoo took over: leave the core alone
+	EndShutdown               // samd itself is stopping
+	EndError                  // no game could be launched
+)
+
+func (e Ending) String() string {
+	return [...]string{"menu", "play", "zaparoo", "shutdown", "error"}[e]
+}
+
+// Picker is picker.Picker's session API.
+type Picker interface {
+	Next() (picker.Pick, error)
+	NextOn(core string) (picker.Pick, error)
+	Drop(core string)
+	Exclude(core, game string)
+}
+
+// Launcher is launch.Launcher's session API.
+type Launcher interface {
+	Launch(ctx context.Context, core, path string) (launch.Game, error)
+	Relaunch(g launch.Game) error
+	Wait()
+}
+
+// Config is what a session needs. Zero hooks are skipped.
+type Config struct {
+	Picker    Picker
+	Launcher  Launcher
+	Cmd       mister.Commander
+	GameTimer time.Duration
+	Mode      string // normal, roulette, m82, samvideo (for SAM_state)
+
+	ListenJoy, ListenKeyboard, ListenMouse bool
+	PlayCurrent                            bool // ini playcurrentgame: any input keeps the game
+	IgnoreWhenSkip                         bool // ini ignore_when_skip
+	MuteCore                               bool // mute=core: a kept game is reloaded to get its sound back
+
+	Prepare       func() error              // before the first game: boot ROMs, crash repair
+	Restore       func() error              // sound and boot ROMs back; must be safe to repeat
+	ClearActivity func()                    // main's activity_reset
+	Ignore        func(launch.Game) error   // add the game to its core's exclude list
+	OnLaunch      func(launch.Game)         // hooks: tty2oled, SAM_state, the monitor
+	OnEnd         func(Ending, launch.Game) // hooks: tty2oled, BGM, SAM_state
+
+	MenuPath     string        // default /media/fat/menu.rbf
+	CoreName     func() string // default reads /tmp/CORENAME
+	MenuWait     time.Duration // per menu load attempt; default 2s
+	LaunchFailed int           // consecutive launch failures before giving up; default 3
+
+	Now func() time.Time
+	Log func(format string, a ...any)
+}
+
+// Status is a snapshot for `samd status` and the monitor.
+type Status struct {
+	Active    bool
+	Game      launch.Game
+	StartedAt time.Time
+	Timer     time.Duration
+}
+
+// Session runs one attract session.
+type Session struct {
+	cfg Config
+
+	mu     sync.Mutex
+	status Status
+
+	stopOnce sync.Once
+	stop     chan struct{}
+}
+
+func New(cfg Config) *Session {
+	if cfg.MenuPath == "" {
+		cfg.MenuPath = "/media/fat/menu.rbf"
+	}
+	if cfg.CoreName == nil {
+		cfg.CoreName = func() string { return mister.CoreName("") }
+	}
+	if cfg.MenuWait == 0 {
+		cfg.MenuWait = 2 * time.Second
+	}
+	if cfg.LaunchFailed == 0 {
+		cfg.LaunchFailed = 3
+	}
+	if cfg.Now == nil {
+		cfg.Now = time.Now
+	}
+	if cfg.Log == nil {
+		cfg.Log = func(string, ...any) {}
+	}
+	if cfg.GameTimer <= 0 {
+		cfg.GameTimer = 2 * time.Minute
+	}
+	return &Session{cfg: cfg, stop: make(chan struct{})}
+}
+
+// Stop ends the session and goes to the menu. It jumps every queued event
+// and works while a game is still being picked or launched.
+func (s *Session) Stop() { s.stopOnce.Do(func() { close(s.stop) }) }
+
+func (s *Session) stopped() bool {
+	select {
+	case <-s.stop:
+		return true
+	default:
+		return false
+	}
+}
+
+// Status returns what is playing now.
+func (s *Session) Status() Status {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.status
+}
+
+func (s *Session) setStatus(st Status) {
+	s.mu.Lock()
+	s.status = st
+	s.mu.Unlock()
+}
+
+// ErrNothingToPlay ends a session that could not launch any game.
+var ErrNothingToPlay = errors.New("no game could be launched")
+
+// Run plays games until an event or ctx ends the session. first, if set,
+// is the core of the first game. Run always cleans up before it returns.
+func (s *Session) Run(ctx context.Context, events <-chan Event, first string) (Ending, error) {
+	var game launch.Game
+	ending, err := EndShutdown, error(nil)
+	defer func() {
+		s.finish(ending, game)
+		s.setStatus(Status{})
+	}()
+	if s.cfg.Prepare != nil {
+		if err := s.cfg.Prepare(); err != nil {
+			s.cfg.Log("prepare: %v", err)
+		}
+	}
+	next := first
+	for {
+		var gameCtx context.Context
+		var cancelGame context.CancelFunc
+		if s.stopped() {
+			ending = EndMenu
+			return ending, nil
+		}
+		game, gameCtx, cancelGame, err = s.launchNext(ctx, next)
+		if err != nil {
+			ending = EndError
+			if ctx.Err() != nil {
+				ending, err = EndShutdown, nil
+			}
+			return ending, err
+		}
+		next = ""
+		// Input from before the game appeared is stale (main's
+		// activity_reset); a command sent meanwhile still counts.
+		ev, ok := dropInput(events)
+		if s.stopped() {
+			ev, ok = Event{Kind: CmdStop}, true
+		} else if !ok {
+			ev, ok = s.countdown(gameCtx, events)
+		}
+		cancelGame()
+		s.cfg.Launcher.Wait()
+		if !ok {
+			if ctx.Err() != nil {
+				ending = EndShutdown
+				return ending, nil
+			}
+			continue // the timer ran out
+		}
+		s.cfg.Log("%s", ev.Kind)
+		switch end, core := s.react(ev, game); {
+		case end >= 0:
+			ending = end
+			return ending, nil
+		default:
+			next = core
+		}
+	}
+}
+
+// launchNext picks and launches until a game starts. Each game gets its
+// own context, cancelled when the game's time ends, which stops its BIOS
+// skip key presses.
+func (s *Session) launchNext(ctx context.Context, core string) (launch.Game, context.Context, context.CancelFunc, error) {
+	failures := 0
+	for {
+		if err := ctx.Err(); err != nil {
+			return launch.Game{}, nil, nil, err
+		}
+		var pick picker.Pick
+		var err error
+		if core != "" {
+			pick, err = s.cfg.Picker.NextOn(core)
+			if err != nil {
+				s.cfg.Log("%s: %v; picking any core", core, err)
+				core = ""
+				continue
+			}
+		} else if pick, err = s.cfg.Picker.Next(); err != nil {
+			return launch.Game{}, nil, nil, fmt.Errorf("%w: %v", ErrNothingToPlay, err)
+		}
+		core = ""
+		gctx, cancel := context.WithCancel(ctx)
+		game, err := s.cfg.Launcher.Launch(gctx, pick.Core, pick.Path)
+		if err == nil {
+			st := Status{Active: true, Game: game, StartedAt: s.cfg.Now(), Timer: s.cfg.GameTimer}
+			s.setStatus(st)
+			if s.cfg.ClearActivity != nil {
+				s.cfg.ClearActivity()
+			}
+			if s.cfg.OnLaunch != nil {
+				s.cfg.OnLaunch(game)
+			}
+			s.cfg.Log("playing %s: %s", game.Pretty, game.Name)
+			return game, gctx, cancel, nil
+		}
+		cancel()
+		s.cfg.Launcher.Wait()
+		s.cfg.Log("%s: launching %s: %v", pick.Core, pick.Path, err)
+		if errors.Is(err, launch.ErrUnavailable) {
+			s.cfg.Picker.Drop(pick.Core)
+			continue
+		}
+		if failures++; failures >= s.cfg.LaunchFailed {
+			return launch.Game{}, nil, nil, fmt.Errorf("%w: %d launches failed, last: %v", ErrNothingToPlay, failures, err)
+		}
+	}
+}
+
+// countdown waits for the game's time to run out (ok false) or for an event
+// that matters (ok true). Input the user turned off in the ini is ignored.
+func (s *Session) countdown(ctx context.Context, events <-chan Event) (Event, bool) {
+	t := time.NewTimer(s.cfg.GameTimer)
+	defer t.Stop()
+	for {
+		select {
+		case <-s.stop:
+			return Event{Kind: CmdStop}, true
+		default:
+		}
+		select {
+		case <-s.stop:
+			return Event{Kind: CmdStop}, true
+		case <-ctx.Done():
+			return Event{}, false
+		case <-t.C:
+			return Event{}, false
+		case ev := <-events:
+			if s.listening(ev.Kind) {
+				return ev, true
+			}
+		}
+	}
+}
+
+func (s *Session) listening(k EventKind) bool {
+	switch k {
+	case InputStart, InputNext, InputOther, InputZaparoo:
+		return s.cfg.ListenJoy || k == InputZaparoo
+	case InputKeyboard:
+		return s.cfg.ListenKeyboard
+	case InputMouse:
+		return s.cfg.ListenMouse
+	}
+	return true // commands always count
+}
+
+// react maps an event to the session's next step, as handle_joy_activity
+// and parse_cmd do: an ending (>= 0), or -1 to play the next game (on core
+// if set).
+func (s *Session) react(ev Event, g launch.Game) (Ending, string) {
+	switch ev.Kind {
+	case InputStart, CmdPlay:
+		return EndPlay, ""
+	case InputZaparoo:
+		return EndZaparoo, ""
+	case CmdStop:
+		return EndMenu, ""
+	case InputNext, CmdNext, CmdIgnore:
+		if ev.Kind == CmdIgnore || ev.Kind == InputNext && s.cfg.IgnoreWhenSkip {
+			s.ignore(g)
+		}
+		return -1, ev.Core
+	}
+	// Any other input: keep the game if the user asked for that.
+	if s.cfg.PlayCurrent {
+		return EndPlay, ""
+	}
+	return EndMenu, ""
+}
+
+func (s *Session) ignore(g launch.Game) {
+	target := g.Path
+	if target == "" {
+		target = g.Name
+	}
+	s.cfg.Picker.Exclude(g.Core, target)
+	if s.cfg.Ignore == nil {
+		return
+	}
+	if err := s.cfg.Ignore(g); err != nil {
+		s.cfg.Log("ignoring %s: %v", g.Name, err)
+	} else {
+		s.cfg.Log("%s won't be shown again", g.Name)
+	}
+}
+
+// finish is the single cleanup path.
+func (s *Session) finish(end Ending, g launch.Game) {
+	restore := func() {
+		if s.cfg.Restore != nil {
+			if err := s.cfg.Restore(); err != nil {
+				s.cfg.Log("restoring sound: %v", err)
+			}
+		}
+	}
+	switch end {
+	case EndPlay:
+		restore()
+		if s.cfg.MuteCore && g.Cmd != "" {
+			// The core read its muted volume.cfg at load: load it again.
+			if err := s.cfg.Launcher.Relaunch(g); err != nil {
+				s.cfg.Log("reloading %s: %v", g.Name, err)
+			}
+		}
+	case EndMenu, EndError:
+		// Menu first, sound second, so the game never plays loud on its way out.
+		s.loadMenu()
+		restore()
+	default:
+		restore()
+	}
+	if s.cfg.OnEnd != nil {
+		s.cfg.OnEnd(end, g)
+	}
+	s.cfg.Log("session ended: %s", end)
+}
+
+func (s *Session) loadMenu() {
+	for i := 0; i < 3; i++ {
+		if err := s.cfg.Cmd.Send("load_core " + s.cfg.MenuPath); err != nil {
+			s.cfg.Log("loading the menu: %v", err)
+		}
+		deadline := time.Now().Add(s.cfg.MenuWait)
+		for time.Now().Before(deadline) {
+			if s.cfg.CoreName() == "MENU" {
+				return
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+	}
+	s.cfg.Log("the menu did not load")
+}
+
+// dropInput empties the queue of input events and returns the first
+// command found in it, if any.
+func dropInput(events <-chan Event) (Event, bool) {
+	for {
+		select {
+		case ev := <-events:
+			if ev.Kind >= CmdNext {
+				return ev, true
+			}
+		default:
+			return Event{}, false
+		}
+	}
+}

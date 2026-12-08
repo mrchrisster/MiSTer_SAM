@@ -1,0 +1,312 @@
+package session
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/launch"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/mister"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/picker"
+)
+
+type fakePicker struct {
+	mu       sync.Mutex
+	n        int
+	cores    []string
+	dropped  []string
+	excluded []string
+	fail     error
+}
+
+func (p *fakePicker) Next() (picker.Pick, error) { return p.NextOn("") }
+func (p *fakePicker) NextOn(core string) (picker.Pick, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.fail != nil {
+		return picker.Pick{}, p.fail
+	}
+	if core == "" {
+		core = p.cores[p.n%len(p.cores)]
+	}
+	p.n++
+	return picker.Pick{Core: core, Path: fmt.Sprintf("/games/%s/%d.rom", core, p.n)}, nil
+}
+func (p *fakePicker) Drop(core string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.dropped = append(p.dropped, core)
+	var keep []string
+	for _, c := range p.cores {
+		if c != core {
+			keep = append(keep, c)
+		}
+	}
+	p.cores = keep
+	if len(keep) == 0 {
+		p.fail = errors.New("none left")
+	}
+}
+func (p *fakePicker) Exclude(core, game string) { p.excluded = append(p.excluded, game) }
+
+type fakeLauncher struct {
+	mu        sync.Mutex
+	launched  []string
+	relaunch  int
+	failCore  map[string]error
+	launchedC chan launch.Game
+}
+
+func (l *fakeLauncher) Launch(ctx context.Context, core, path string) (launch.Game, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if err := l.failCore[core]; err != nil {
+		return launch.Game{}, err
+	}
+	g := launch.Game{Core: core, Path: path, Name: path, Cmd: "load_core x"}
+	l.launched = append(l.launched, core)
+	if l.launchedC != nil {
+		l.launchedC <- g
+	}
+	return g, nil
+}
+func (l *fakeLauncher) Relaunch(g launch.Game) error { l.relaunch++; return nil }
+func (l *fakeLauncher) Wait()                        {}
+
+type rig struct {
+	s        *Session
+	p        *fakePicker
+	l        *fakeLauncher
+	cmd      *mister.Recorder
+	events   chan Event
+	restored int
+	ended    []Ending
+	core     string
+}
+
+func newRig(cores ...string) *rig {
+	r := &rig{
+		p:      &fakePicker{cores: cores},
+		l:      &fakeLauncher{launchedC: make(chan launch.Game, 100)},
+		cmd:    &mister.Recorder{},
+		events: make(chan Event, 10),
+		core:   "NES",
+	}
+	r.s = New(Config{
+		Picker: r.p, Launcher: r.l, Cmd: r.cmd, GameTimer: time.Hour,
+		ListenJoy: true, ListenKeyboard: true, ListenMouse: false,
+		Restore:  func() error { r.restored++; return nil },
+		OnEnd:    func(e Ending, g launch.Game) { r.ended = append(r.ended, e) },
+		CoreName: func() string { return r.core },
+		MenuWait: 10 * time.Millisecond,
+	})
+	return r
+}
+
+type result struct {
+	end Ending
+	err error
+}
+
+func (r *rig) start(ctx context.Context, first string) chan result {
+	done := make(chan result, 1)
+	go func() {
+		e, err := r.s.Run(ctx, r.events, first)
+		done <- result{e, err}
+	}()
+	return done
+}
+
+func (r *rig) waitLaunch(t *testing.T) launch.Game {
+	t.Helper()
+	select {
+	case g := <-r.l.launchedC:
+		return g
+	case <-time.After(2 * time.Second):
+		t.Fatal("no launch")
+	}
+	return launch.Game{}
+}
+
+func (r *rig) finish(t *testing.T, done chan result) result {
+	t.Helper()
+	select {
+	case res := <-done:
+		return res
+	case <-time.After(2 * time.Second):
+		t.Fatal("session did not end")
+	}
+	return result{}
+}
+
+func TestStartButtonKeepsTheGame(t *testing.T) {
+	r := newRig("nes", "snes")
+	done := r.start(context.Background(), "")
+	r.waitLaunch(t)
+	r.events <- Event{Kind: InputStart}
+	res := r.finish(t, done)
+	if res.end != EndPlay || r.restored != 1 || len(r.cmd.Cmds) != 0 || r.l.relaunch != 0 {
+		t.Fatalf("%+v restored %d cmds %v", res, r.restored, r.cmd.Cmds)
+	}
+	if r.s.Status().Active {
+		t.Fatal("status still active")
+	}
+}
+
+func TestOtherButtonGoesToMenuUnlessPlayCurrent(t *testing.T) {
+	r := newRig("nes")
+	r.core = "MENU"
+	done := r.start(context.Background(), "")
+	r.waitLaunch(t)
+	r.events <- Event{Kind: InputOther}
+	if res := r.finish(t, done); res.end != EndMenu || strings.Join(r.cmd.Cmds, ",") != "load_core /media/fat/menu.rbf" {
+		t.Fatalf("%+v %v", res, r.cmd.Cmds)
+	}
+
+	r = newRig("nes")
+	r.s.cfg.PlayCurrent = true
+	r.s.cfg.MuteCore = true
+	done = r.start(context.Background(), "")
+	r.waitLaunch(t)
+	r.events <- Event{Kind: InputKeyboard}
+	if res := r.finish(t, done); res.end != EndPlay || r.l.relaunch != 1 {
+		t.Fatalf("%+v relaunch %d", res, r.l.relaunch)
+	}
+}
+
+func TestMenuRetriedUntilLoaded(t *testing.T) {
+	r := newRig("nes")
+	r.core = "NES" // never reaches MENU
+	done := r.start(context.Background(), "")
+	r.waitLaunch(t)
+	r.events <- Event{Kind: CmdStop}
+	r.finish(t, done)
+	if len(r.cmd.Cmds) != 3 || r.restored != 1 {
+		t.Fatalf("cmds %v restored %d", r.cmd.Cmds, r.restored)
+	}
+}
+
+func TestNextSkipsAndNextOnCore(t *testing.T) {
+	r := newRig("nes", "snes")
+	r.s.cfg.IgnoreWhenSkip = true
+	done := r.start(context.Background(), "gb")
+	if g := r.waitLaunch(t); g.Core != "gb" {
+		t.Fatalf("first core %s", g.Core)
+	}
+	r.events <- Event{Kind: InputNext}
+	g := r.waitLaunch(t)
+	if len(r.p.excluded) != 1 {
+		t.Fatal("ignore_when_skip did not exclude")
+	}
+	r.events <- Event{Kind: CmdNext, Core: "psx"}
+	if g = r.waitLaunch(t); g.Core != "psx" {
+		t.Fatalf("next on psx gave %s", g.Core)
+	}
+	r.events <- Event{Kind: CmdStop}
+	r.finish(t, done)
+}
+
+func TestDisabledInputIgnored(t *testing.T) {
+	r := newRig("nes")
+	done := r.start(context.Background(), "")
+	r.waitLaunch(t)
+	r.events <- Event{Kind: InputMouse} // listenmouse off
+	time.Sleep(50 * time.Millisecond)
+	select {
+	case <-done:
+		t.Fatal("mouse ended the session")
+	default:
+	}
+	r.events <- Event{Kind: CmdPlay}
+	if res := r.finish(t, done); res.end != EndPlay {
+		t.Fatal(res)
+	}
+}
+
+func TestTimerAdvances(t *testing.T) {
+	r := newRig("nes", "snes")
+	r.s.cfg.GameTimer = 30 * time.Millisecond
+	done := r.start(context.Background(), "")
+	for i := 0; i < 3; i++ {
+		r.waitLaunch(t)
+	}
+	r.events <- Event{Kind: CmdStop}
+	r.finish(t, done)
+}
+
+func TestStaleInputDroppedButCommandsKept(t *testing.T) {
+	r := newRig("nes")
+	r.events <- Event{Kind: InputOther} // before the game appeared
+	r.events <- Event{Kind: CmdPlay}
+	done := r.start(context.Background(), "")
+	r.waitLaunch(t)
+	if res := r.finish(t, done); res.end != EndPlay {
+		t.Fatalf("%+v", res)
+	}
+}
+
+func TestShutdownRestoresWithoutTouchingTheCore(t *testing.T) {
+	r := newRig("nes")
+	ctx, cancel := context.WithCancel(context.Background())
+	done := r.start(ctx, "")
+	r.waitLaunch(t)
+	cancel()
+	if res := r.finish(t, done); res.end != EndShutdown || r.restored != 1 || len(r.cmd.Cmds) != 0 {
+		t.Fatalf("%+v %d %v", res, r.restored, r.cmd.Cmds)
+	}
+}
+
+func TestUnavailableCoreDroppedAndOthersPlay(t *testing.T) {
+	r := newRig("amiga", "nes")
+	r.l.failCore = map[string]error{"amiga": launch.ErrUnavailable}
+	done := r.start(context.Background(), "")
+	if g := r.waitLaunch(t); g.Core != "nes" || r.p.dropped[0] != "amiga" {
+		t.Fatalf("%v %v", g, r.p.dropped)
+	}
+	r.events <- Event{Kind: CmdStop}
+	r.finish(t, done)
+}
+
+func TestNothingToPlayEndsCleanly(t *testing.T) {
+	r := newRig("nes")
+	r.l.failCore = map[string]error{"nes": errors.New("cmd fifo gone")}
+	res := r.finish(t, r.start(context.Background(), ""))
+	if res.end != EndError || !errors.Is(res.err, ErrNothingToPlay) || r.restored != 1 || len(r.ended) != 1 {
+		t.Fatalf("%+v restored %d", res, r.restored)
+	}
+}
+
+func TestZaparooLeavesTheCoreAlone(t *testing.T) {
+	r := newRig("nes")
+	r.s.cfg.ListenJoy = false // zaparoo counts even with joy off
+	done := r.start(context.Background(), "")
+	r.waitLaunch(t)
+	r.events <- Event{Kind: InputZaparoo}
+	if res := r.finish(t, done); res.end != EndZaparoo || len(r.cmd.Cmds) != 0 || r.restored != 1 {
+		t.Fatalf("%+v", res)
+	}
+}
+
+func TestStopJumpsTheQueue(t *testing.T) {
+	r := newRig("nes")
+	r.core = "MENU"
+	r.s.cfg.GameTimer = time.Hour
+	done := r.start(context.Background(), "")
+	r.waitLaunch(t)
+	r.s.Stop()
+	r.s.Stop() // twice is fine
+	if res := r.finish(t, done); res.end != EndMenu {
+		t.Fatalf("%+v", res)
+	}
+	// Stop before the first game: nothing launches.
+	r = newRig("nes")
+	r.core = "MENU"
+	r.s.Stop()
+	if res := r.finish(t, r.start(context.Background(), "")); res.end != EndMenu || len(r.l.launched) != 0 {
+		t.Fatalf("%+v %v", res, r.l.launched)
+	}
+}

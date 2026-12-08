@@ -1,0 +1,231 @@
+package daemon
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/control"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/mounts"
+)
+
+type syncRec struct {
+	mu   sync.Mutex
+	cmds []string
+}
+
+func (r *syncRec) Send(c string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.cmds = append(r.cmds, c)
+	return nil
+}
+
+func (r *syncRec) all() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]string(nil), r.cmds...)
+}
+
+type keysNone struct{}
+
+func (keysNone) Press(context.Context, byte) error { return nil }
+
+func put(t *testing.T, root, p, data string) {
+	t.Helper()
+	os.MkdirAll(filepath.Dir(root+p), 0o755)
+	if err := os.WriteFile(root+p, []byte(data), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+type rig struct {
+	root string
+	cmd  *syncRec
+	m    *mounts.Fake
+	sock string
+	stop context.CancelFunc
+	done chan error
+}
+
+func newRig(t *testing.T, iniText string) *rig {
+	root := t.TempDir()
+	put(t, root, IniPath, iniText)
+	put(t, root, "/media/fat/games/NES/Mario.nes", "x")
+	put(t, root, "/media/fat/games/NES/Zelda.nes", "x")
+	put(t, root, "/media/fat/games/SNES/Mario World.sfc", "x")
+	put(t, root, ConfigDir+"/Volume.dat", "\x05")
+	put(t, root, "/media/fat/Bootrom/x.rom", "x")
+	r := &rig{root: root, cmd: &syncRec{}, m: mounts.NewFake(), sock: root + Socket}
+	d := New(Options{Root: root, Version: "test", Cmd: r.cmd, Mount: r.m, Keys: keysNone{}, NoWatcher: true,
+		CoreName: func() string { return "MENU" }, MenuWait: 20 * time.Millisecond,
+		Log: func(f string, a ...any) { t.Logf(f, a...) }})
+	ctx, cancel := context.WithCancel(context.Background())
+	ready := make(chan struct{})
+	r.stop, r.done = cancel, make(chan error, 1)
+	go func() { r.done <- d.Run(ctx, func() { close(ready) }) }()
+	select {
+	case <-ready:
+	case err := <-r.done:
+		t.Fatal(err)
+	}
+	return r
+}
+
+func (r *rig) call(t *testing.T, cmd, core string) control.Reply {
+	t.Helper()
+	rep, err := control.Call(r.sock, control.Request{Cmd: cmd, Core: core}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rep
+}
+
+func (r *rig) status(t *testing.T) StatusData {
+	var s StatusData
+	json.Unmarshal(r.call(t, "status", "").Data, &s)
+	return s
+}
+
+func (r *rig) waitFor(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	for i := 0; i < 200; i++ {
+		if ok() {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("timed out waiting for %s", what)
+}
+
+func (r *rig) shutdown(t *testing.T) {
+	r.stop()
+	if err := <-r.done; err != nil {
+		t.Fatal(err)
+	}
+}
+
+const baseIni = `corelist="nes,snes"
+gametimer="120"
+mute="Yes"
+disablebootrom="Yes"
+skipmessage="No"
+`
+
+func TestStartNextStop(t *testing.T) {
+	r := newRig(t, baseIni)
+	defer r.shutdown(t)
+	if rep := r.call(t, "next", ""); rep.OK {
+		t.Fatal("next with nothing running succeeded")
+	}
+	if rep := r.call(t, "start", "nes"); !rep.OK {
+		t.Fatal(rep.Error)
+	}
+	r.waitFor(t, "a game", func() bool { return r.status(t).Core == "nes" })
+	vol := r.root + ConfigDir + "/Volume.dat"
+	if !r.m.Mounted(vol) || !r.m.Mounted(r.root+"/media/fat/Bootrom") {
+		t.Fatal("not muted or boot ROMs not hidden", r.m.Binds)
+	}
+	if rep := r.call(t, "start", ""); rep.OK || !strings.Contains(rep.Error, "already") {
+		t.Fatalf("%+v", rep)
+	}
+	first := r.status(t).Path
+	r.call(t, "next", "snes")
+	r.waitFor(t, "snes", func() bool { return r.status(t).Core == "snes" })
+	if r.status(t).Path == first {
+		t.Fatal("same game")
+	}
+	state, _ := os.ReadFile(r.root + "/tmp/SAM_state")
+	if !strings.Contains(string(state), "active=yes") || !strings.Contains(string(state), "core=snes") {
+		t.Fatalf("state %s", state)
+	}
+	r.call(t, "stop", "")
+	r.waitFor(t, "stop", func() bool { return !r.status(t).Active })
+	if len(r.m.Binds) != 0 {
+		t.Fatal("binds left after stop", r.m.Binds)
+	}
+	cmds := strings.Join(r.cmd.all(), "|")
+	if !strings.Contains(cmds, "load_core /media/fat/menu.rbf") || !strings.HasSuffix(cmds, "volume unmute") {
+		t.Fatalf("cmds %s", cmds)
+	}
+	if b, _ := os.ReadFile(r.root + "/tmp/ACTIVEGAME"); len(b) != 0 {
+		t.Fatal("ACTIVEGAME not cleared")
+	}
+}
+
+func TestButtonsThroughActivityFiles(t *testing.T) {
+	r := newRig(t, baseIni)
+	defer r.shutdown(t)
+	r.call(t, "start", "")
+	r.waitFor(t, "a game", func() bool { return r.status(t).Core != "" })
+	time.Sleep(50 * time.Millisecond) // past the post-launch reset
+	put(t, r.root, TmpDir+"/SAM_Joy_Activity", "Start")
+	r.waitFor(t, "play", func() bool { return !r.status(t).Active })
+	for _, c := range r.cmd.all() {
+		if strings.Contains(c, "menu.rbf") {
+			t.Fatal("start button went to the menu")
+		}
+	}
+	state, _ := os.ReadFile(r.root + "/tmp/SAM_state")
+	if !strings.Contains(string(state), "game_kept=yes") {
+		t.Fatalf("state %s", state)
+	}
+}
+
+func TestShutdownMidSessionRestores(t *testing.T) {
+	r := newRig(t, baseIni)
+	r.call(t, "start", "")
+	r.waitFor(t, "a game", func() bool { return r.status(t).Core != "" })
+	r.shutdown(t)
+	if len(r.m.Binds) != 0 {
+		t.Fatal("binds left", r.m.Binds)
+	}
+	if _, err := os.Stat(r.sock); err == nil {
+		t.Fatal("socket left")
+	}
+}
+
+// A samd killed mid-session leaves a mute bind and a record; the next
+// samd repairs them before answering anything.
+func TestCrashRepairOnStart(t *testing.T) {
+	r := newRig(t, baseIni)
+	r.call(t, "start", "")
+	r.waitFor(t, "a game", func() bool { return r.status(t).Core != "" })
+	binds := r.m // simulate SIGKILL: keep the mount table, lose the process
+	saved := map[string]string{}
+	for k, v := range binds.Binds {
+		saved[k] = v
+	}
+	r.shutdown(t)
+	for k, v := range saved {
+		binds.Binds[k] = v
+		binds.Order = append(binds.Order, k)
+	}
+	os.WriteFile(r.root+TmpDir+"/volume-restore", []byte("path="+r.root+ConfigDir+"/Volume.dat\nbyte=05\n"), 0o644)
+
+	d := New(Options{Root: r.root, Cmd: r.cmd, Mount: binds, Keys: keysNone{}, NoWatcher: true})
+	ctx, cancel := context.WithCancel(context.Background())
+	ready := make(chan struct{})
+	done := make(chan error, 1)
+	go func() { done <- d.Run(ctx, func() { close(ready) }) }()
+	<-ready
+	if len(binds.Binds) != 0 {
+		t.Fatal("not repaired", binds.Binds)
+	}
+	cancel()
+	<-done
+}
+
+func TestSecondDaemonRefused(t *testing.T) {
+	r := newRig(t, baseIni)
+	defer r.shutdown(t)
+	d := New(Options{Root: r.root, Cmd: r.cmd, Mount: r.m, NoWatcher: true})
+	if err := d.Run(context.Background(), nil); err == nil {
+		t.Fatal("second daemon ran")
+	}
+}

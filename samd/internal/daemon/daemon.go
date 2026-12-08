@@ -1,0 +1,407 @@
+// Package daemon is `samd daemon`: one long-lived process that watches the
+// controls, runs attract sessions and answers the command socket. It
+// replaces main's MCP tmux session, the SAM tmux session and the process
+// killing between them: there is one session at most, one way to stop it,
+// and one cleanup path.
+package daemon
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/audio"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/control"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/index"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/ini"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/launch"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/mister"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/mounts"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/picker"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/session"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/watch"
+)
+
+// On-device paths. Options.Root is prepended to each for tests.
+const (
+	Mister     = "/media/fat"
+	SamDir     = Mister + "/Scripts/.MiSTer_SAM"
+	IniPath    = Mister + "/Scripts/MiSTer_SAM.ini"
+	Gamelists  = SamDir + "/SAM_Gamelists"
+	Rated      = SamDir + "/SAM_Rated"
+	SessionDir = "/tmp/.SAM_List"
+	TmpDir     = "/tmp/.SAM_tmp"
+	ConfigDir  = Mister + "/config"
+	Socket     = TmpDir + "/samd.sock"
+)
+
+// Options configures a daemon. Zero values are the real device.
+type Options struct {
+	Root      string
+	Version   string
+	Log       func(format string, a ...any)
+	Cmd       mister.Commander // default /dev/MiSTer_cmd
+	Mount     mounts.Mounter   // default real bind mounts
+	Keys      launch.Keys      // default mbc
+	NoWatcher bool             // tests: no input devices
+	CoreName  func() string    // default reads /tmp/CORENAME
+	MenuWait  time.Duration
+	Gamelists string // game list folder; default SAM_Gamelists (tests on a live MiSTer use /tmp)
+}
+
+// Daemon owns the socket, the watcher and the current session.
+type Daemon struct {
+	o Options
+
+	mu     sync.Mutex
+	cur    *session.Session
+	events chan session.Event
+	wg     sync.WaitGroup
+	ctx    context.Context
+}
+
+func New(o Options) *Daemon {
+	if o.Log == nil {
+		o.Log = func(string, ...any) {}
+	}
+	if o.Cmd == nil {
+		o.Cmd = mister.Cmd{Path: o.Root + mister.DefaultCmdPath}
+	}
+	if o.Mount == nil {
+		o.Mount = mounts.Linux{}
+	}
+	if o.Keys == nil {
+		o.Keys = launch.Mbc{Path: o.Root + SamDir + "/mbc"}
+	}
+	if o.Gamelists == "" {
+		o.Gamelists = o.Root + Gamelists
+	}
+	if o.CoreName == nil {
+		o.CoreName = func() string { return mister.CoreName(o.Root + "/tmp/CORENAME") }
+	}
+	return &Daemon{o: o}
+}
+
+func (d *Daemon) j(p string) string { return d.o.Root + p }
+
+// Run serves until ctx ends, then stops any session and cleans up. ready,
+// if set, is called once the socket accepts commands.
+func (d *Daemon) Run(ctx context.Context, ready func()) error {
+	d.ctx = ctx
+	srv := &control.Server{Path: d.j(Socket), Handle: d.handle}
+	if err := srv.Listen(); err != nil {
+		return err
+	}
+	d.repair()
+
+	inputs := make(chan session.Event, 8)
+	if err := session.WatchActivity(ctx, d.j(TmpDir), inputs); err != nil {
+		d.o.Log("activity files: %v", err)
+	}
+	d.wg.Add(1)
+	go func() {
+		defer d.wg.Done()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case ev := <-inputs:
+				d.deliver(ev)
+			}
+		}
+	}()
+
+	if !d.o.NoWatcher {
+		if err := d.startWatcher(ctx); err != nil {
+			d.o.Log("watcher: %v", err)
+		}
+	}
+	if ready != nil {
+		ready()
+	}
+	err := srv.Serve(ctx)
+	d.wg.Wait()
+	return err
+}
+
+// repair puts back anything a killed samd left behind: a mute, core mute
+// binds and boot ROM binds. They only ever live in /tmp and the mount
+// table, so this is safe on every start.
+func (d *Daemon) repair() {
+	a := d.audio()
+	if err := a.Restore(); err != nil {
+		d.o.Log("repairing sound: %v", err)
+	}
+	if err := d.bootROMs().Show(); err != nil {
+		d.o.Log("repairing boot ROMs: %v", err)
+	}
+}
+
+func (d *Daemon) audio() *audio.Audio {
+	return &audio.Audio{ConfigDir: d.j(ConfigDir), TmpDir: d.j(TmpDir), Cmd: d.o.Cmd, Mount: d.o.Mount}
+}
+
+func (d *Daemon) bootROMs() mounts.BootROMs {
+	return mounts.BootROMs{Root: d.o.Root, Mister: Mister, TmpDir: d.j(TmpDir), Mount: d.o.Mount}
+}
+
+func (d *Daemon) startWatcher(ctx context.Context) error {
+	v, err := ini.Load(d.j(IniPath))
+	if err != nil {
+		return err
+	}
+	w := watch.New(watch.Config{
+		Root:       d.o.Root,
+		SamDir:     SamDir,
+		Rules:      watch.IdleRules{Timeout: time.Duration(v.Int("samtimeout", 60)) * time.Second, MenuOnly: v.Bool("menuonly", true)},
+		MouseInput: v.Bool("listenmouse", true),
+		Activity:   &watch.Files{Dir: d.j(TmpDir)},
+		Log:        d.o.Log,
+		StartSAM: func(context.Context) error {
+			err := d.Start("")
+			if errors.Is(err, errRunning) {
+				return nil
+			}
+			return err
+		},
+	})
+	d.wg.Add(1)
+	go func() {
+		defer d.wg.Done()
+		w.Run(ctx)
+	}()
+	return nil
+}
+
+func (d *Daemon) deliver(ev session.Event) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.cur == nil {
+		return false
+	}
+	select {
+	case d.events <- ev:
+		return true
+	default:
+		return false // a full queue: the user is mashing buttons
+	}
+}
+
+var errRunning = errors.New("SAM is already running")
+
+// Start begins a session, or with a core while one runs, plays that core next.
+func (d *Daemon) Start(core string) error {
+	if core != "" {
+		if d.deliver(session.Event{Kind: session.CmdNext, Core: core}) {
+			return nil
+		}
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.cur != nil {
+		return errRunning
+	}
+	if d.ctx == nil || d.ctx.Err() != nil {
+		return errors.New("samd is stopping")
+	}
+	s, err := d.build()
+	if err != nil {
+		return err
+	}
+	d.cur = s
+	d.events = make(chan session.Event, 8)
+	events := d.events
+	d.wg.Add(1)
+	go func() {
+		defer d.wg.Done()
+		d.o.Log("SAM started")
+		end, err := s.Run(d.ctx, events, core)
+		if err != nil {
+			d.o.Log("SAM stopped (%s): %v", end, err)
+		} else {
+			d.o.Log("SAM stopped (%s)", end)
+		}
+		d.mu.Lock()
+		d.cur = nil
+		d.mu.Unlock()
+	}()
+	return nil
+}
+
+// build reads the ini fresh, as main's sam_start does, and wires a session.
+func (d *Daemon) build() (*session.Session, error) {
+	v, err := ini.Load(d.j(IniPath))
+	if err != nil {
+		return nil, err
+	}
+	root := d.o.Root
+	sc := index.Scanner{Root: root}
+	b := picker.Builder{Root: root, Scanner: sc, MGLDirs: v.List("mgls_dirs"), AmigaSelect: v.Lower("amigaselect", "all")}
+	corelist := picker.SessionCorelist(v, d.j(SessionDir), d.j(Rated))
+	if len(corelist) == 0 {
+		return nil, errors.New("the corelist is empty")
+	}
+	pk := picker.New(picker.Config{
+		Corelist:   corelist,
+		Norepeat:   v.Bool("norepeat", true),
+		CoreWeight: v.Bool("coreweight", false),
+		Sources:    picker.SessionSources(d.j(SessionDir), corelist),
+		Filters:    picker.FiltersFromIni(v, d.o.Gamelists, d.j(Rated)),
+		Build:      b.Build,
+		Store:      picker.FileStore{Dir: d.o.Gamelists, Sources: b.Sources},
+		Exists:     func(p string) bool { _, err := os.Stat(root + p); return err == nil },
+		Log:        d.o.Log,
+	})
+
+	mode := audio.ParseMode(v["mute"])
+	if v.Bool("bgm", false) && mode != audio.Off {
+		mode = audio.Core // BGM keeps playing; only the game is muted
+	}
+	a := d.audio()
+	br := d.bootROMs()
+	l := &launch.Launcher{
+		Root: root, StateDir: "/tmp", Cmd: d.o.Cmd, Audio: a, Mute: mode, Keys: d.o.Keys,
+		SkipBIOS:   v.Bool("skipmessage", true),
+		SkipTime:   time.Duration(v.Int("skiptime", 10)) * time.Second,
+		AmigaPath:  b.AmigaPath(),
+		AmigaCore:  d.minimig(),
+		NeoGeoName: v.Bool("useneogeotitles", true),
+		Log:        d.o.Log,
+	}
+	state := StateFile{Path: d.j("/tmp/SAM_state")}
+	gameTimer := time.Duration(v.Int("gametimer", 120)) * time.Second
+	hideBoot := v.Bool("disablebootrom", true)
+	return session.New(session.Config{
+		Picker: pk, Launcher: l, Cmd: d.o.Cmd, GameTimer: gameTimer, Mode: "normal",
+		ListenJoy:      v.Bool("listenjoy", true),
+		ListenKeyboard: v.Bool("listenkeyboard", true),
+		ListenMouse:    v.Bool("listenmouse", true),
+		PlayCurrent:    v.Bool("playcurrentgame", false),
+		IgnoreWhenSkip: v.Bool("ignore_when_skip", false),
+		MuteCore:       mode == audio.Core,
+		Prepare: func() error {
+			if hideBoot {
+				return br.Hide()
+			}
+			return nil
+		},
+		Restore:       func() error { return errors.Join(a.Restore(), br.Show()) },
+		ClearActivity: d.clearActivity,
+		Ignore:        d.ignore,
+		OnLaunch: func(g launch.Game) {
+			if err := state.Playing("normal", gameTimer, time.Now(), g, g.TTYCore); err != nil {
+				d.o.Log("SAM_state: %v", err)
+			}
+		},
+		OnEnd: func(e session.Ending, g launch.Game) {
+			state.Ended(g, e == session.EndPlay || e == session.EndZaparoo)
+			if e != session.EndPlay {
+				os.WriteFile(d.j("/tmp/ACTIVEGAME"), nil, 0o644)
+			}
+		},
+		CoreName: d.o.CoreName,
+		MenuWait: d.o.MenuWait,
+		Log:      d.o.Log,
+	}), nil
+}
+
+// minimig finds the Minimig core, as main's find /media/fat/_Computer
+// -iname "*minimig*".
+func (d *Daemon) minimig() string {
+	var found string
+	filepath.WalkDir(d.j(Mister+"/_Computer"), func(p string, e fs.DirEntry, err error) error {
+		if err == nil && found == "" && strings.Contains(strings.ToLower(e.Name()), "minimig") {
+			found = strings.TrimPrefix(p, d.o.Root)
+		}
+		return nil
+	})
+	return found
+}
+
+func (d *Daemon) clearActivity() {
+	for _, f := range []string{"SAM_Joy_Activity", "SAM_Keyboard_Activity", "SAM_Mouse_Activity"} {
+		p := filepath.Join(d.j(TmpDir), f)
+		if _, err := os.Stat(p); err == nil {
+			os.Truncate(p, 0)
+		}
+	}
+}
+
+// ignore adds the game to <core>_excludelist.txt, as main's ignoregame.
+func (d *Daemon) ignore(g launch.Game) error {
+	target := g.Path
+	if target == "" {
+		target = g.Name
+	}
+	f, err := os.OpenFile(filepath.Join(d.o.Gamelists, g.Core+"_excludelist.txt"), os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o644)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(f, target)
+	return errors.Join(err, f.Close())
+}
+
+// StatusData is the reply to `status`.
+type StatusData struct {
+	Active    bool   `json:"active"`
+	Core      string `json:"core,omitempty"`
+	Game      string `json:"game,omitempty"`
+	Path      string `json:"path,omitempty"`
+	Started   int64  `json:"started,omitempty"`
+	Remaining int    `json:"remaining,omitempty"`
+	Version   string `json:"version"`
+}
+
+func (d *Daemon) status() StatusData {
+	d.mu.Lock()
+	s := d.cur
+	d.mu.Unlock()
+	out := StatusData{Version: d.o.Version}
+	if s == nil {
+		return out
+	}
+	st := s.Status()
+	out.Active = true
+	if st.Active {
+		out.Core, out.Game, out.Path = st.Game.Core, st.Game.Name, st.Game.Path
+		out.Started = st.StartedAt.Unix()
+		out.Remaining = int(time.Until(st.StartedAt.Add(st.Timer)).Seconds())
+	}
+	return out
+}
+
+func (d *Daemon) handle(r control.Request) control.Reply {
+	switch r.Cmd {
+	case "ping", "version":
+		return control.OK(map[string]string{"version": d.o.Version})
+	case "status":
+		return control.OK(d.status())
+	case "start":
+		if err := d.Start(r.Core); err != nil {
+			return control.Fail("%v", err)
+		}
+		return control.OK(nil)
+	case "stop":
+		d.mu.Lock()
+		s := d.cur
+		d.mu.Unlock()
+		if s != nil {
+			s.Stop()
+		}
+		return control.OK(nil)
+	case "next", "skip", "play", "playcurrent", "ignore":
+		kind := map[string]session.EventKind{"next": session.CmdNext, "skip": session.CmdNext,
+			"play": session.CmdPlay, "playcurrent": session.CmdPlay, "ignore": session.CmdIgnore}[r.Cmd]
+		if !d.deliver(session.Event{Kind: kind, Core: r.Core}) {
+			return control.Fail("SAM is not running")
+		}
+		return control.OK(nil)
+	}
+	return control.Fail("unknown command %q", r.Cmd)
+}

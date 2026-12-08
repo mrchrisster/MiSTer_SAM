@@ -1,6 +1,8 @@
 // Command samd is the Go core of MiSTer Super Attract Mode.
 //
-//	samd watch [-dry-run] [-v]   button and idle watcher (replaces MiSTer_SAM_MCP)
+//	samd daemon [-v]             watcher, attract sessions and the command socket
+//	samd start|stop|next|play|ignore|status [core]   talk to the daemon
+//	samd watch [-dry-run] [-v]   the watcher alone (replaces MiSTer_SAM_MCP)
 //	samd joy id /dev/input/jsN    print the pad's vendor_product id
 //	samd joy button /dev/input/jsN wait for a button press and print its number
 //	samd index [samindex flags]   build game lists (also runs as "samindex")
@@ -16,9 +18,12 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/control"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/daemon"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/index"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/ini"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/input"
@@ -46,6 +51,10 @@ func main() {
 	}
 	var err error
 	switch os.Args[1] {
+	case "daemon":
+		err = cmdDaemon(os.Args[2:])
+	case "start", "stop", "next", "skip", "play", "playcurrent", "ignore", "status", "ping":
+		os.Exit(cmdClient(os.Args[1], os.Args[2:]))
 	case "watch":
 		err = cmdWatch(os.Args[2:])
 	case "joy":
@@ -64,7 +73,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: samd watch [-dry-run] [-v] | index [samindex flags] | joy id|button /dev/input/jsN | version")
+	fmt.Fprintln(os.Stderr, "usage: samd daemon [-v] | start|stop|next|play|ignore|status [core] | watch [-dry-run] [-v] | index [samindex flags] | joy id|button /dev/input/jsN | version")
 	os.Exit(2)
 }
 
@@ -168,4 +177,41 @@ func cmdJoy(args []string) error {
 	}
 	usage()
 	return nil
+}
+
+func cmdDaemon(args []string) error {
+	fs := flag.NewFlagSet("daemon", flag.ExitOnError)
+	verbose := fs.Bool("v", false, "log to stdout")
+	lists := fs.String("lists", "", "game list folder (default SAM_Gamelists; /tmp for a trial run)")
+	fs.Parse(args)
+	logf := func(string, ...any) {}
+	if *verbose {
+		l := log.New(os.Stdout, "", log.Ltime)
+		logf = func(f string, a ...any) { l.Printf(f, a...) }
+	}
+	ctx, cancel := signalContext()
+	defer cancel()
+	d := daemon.New(daemon.Options{Version: version, Log: logf, Gamelists: *lists})
+	return d.Run(ctx, func() { logf("samd %s ready on %s", version, daemon.Socket) })
+}
+
+// cmdClient sends one command to the daemon and prints the answer.
+func cmdClient(cmd string, args []string) int {
+	req := control.Request{Cmd: cmd}
+	if len(args) > 0 {
+		req.Core = strings.ToLower(args[0])
+	}
+	rep, err := control.Call(daemon.Socket, req, 2*time.Second)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "samd:", err)
+		return 1
+	}
+	if !rep.OK {
+		fmt.Fprintln(os.Stderr, "samd:", rep.Error)
+		return 1
+	}
+	if len(rep.Data) > 0 {
+		fmt.Println(string(rep.Data))
+	}
+	return 0
 }
