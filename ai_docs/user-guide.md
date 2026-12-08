@@ -26,7 +26,6 @@ are in [troubleshooting.md](troubleshooting.md).
 14. [Command line (SSH)](#command-line-ssh)
 15. [New games, USB drives and network shares](#new-games-usb-drives-and-network-shares)
 16. [Updating, resetting and uninstalling](#updating-resetting-and-uninstalling)
-17. [Switching back to the bash engine](#switching-back-to-the-bash-engine)
 
 ## What you need
 
@@ -470,9 +469,3 @@ Lists* (rebuilt on demand) or *Create all Game Lists*.
 - **Uninstall**: *Completely uninstall SAM* removes SAM's files and the boot
   line, after a backup.
 
-## Switching back to the bash engine
-
-Set `samd="No"` in `MiSTer_SAM.ini` (or in *All settings*) and reboot. SAM then
-uses the old tmux-based engine, MCP watcher and Python input readers, unchanged
-from main. Features that exist only in samd (static screen detection, pause, the
-SAM controller and search, video on the H264 core) are not available there.

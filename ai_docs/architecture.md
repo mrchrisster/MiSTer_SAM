@@ -67,10 +67,10 @@ graph LR
 2. `MiSTer_SAM_init` waits for `/media/fat`, kills leftover bash-engine readers
    and runs `MiSTer_SAM_on.sh bootstart`.
 3. `bootstart` runs `env_check`, `boot_sleep` (kills other `MiSTer_SAM_on.sh`
-   instances) and `mcp_start`, which under samd is `samd_daemon`.
+   instances) and `mcp_start`, which is `samd_daemon`.
 4. `samd_daemon` returns at once if `samd ping` answers. Otherwise it runs the
-   one-time `mode=` migration (`samd_migrate_mode`), kills the bash engine's MCP
-   and Python readers, rotates `/tmp/samd.log` past 1 MB, starts
+   one-time `mode=` migration (`samd_migrate_mode`), kills an old bash engine's MCP
+   and Python readers an update may have left running, rotates `/tmp/samd.log` past 1 MB, starts
    `setsid samd daemon -v >> /tmp/samd.log` and waits up to 5 s for the socket.
    Once up it fetches SAM video's player in the background if a video mode is on
    and it's missing (`samd_video_setup`).

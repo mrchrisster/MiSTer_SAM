@@ -47,15 +47,10 @@ function menu_presets() {
 
 
 # sam_menu_start starts SAM with what was just chosen and comes back to the
-# menu. Under samd that is a quick command; the bash engine takes over this
-# terminal, as before.
+# menu.
 function sam_menu_start() {
-  if use_samd; then
-    parse_cmd start
-    sleep 1
-    return 0
-  fi
-  exec "$0" start
+  parse_cmd start
+  sleep 1
 }
 
 function menu_preset_standard() {
@@ -78,70 +73,13 @@ function menu_preset_svc() {
          --msgbox "This mode will download commercials from archive.org, play them on your MiSTer,\nand then attempt to launch the advertised game.\n\nExperimental: results may vary!" \
          0 0
 
-  # Under samd: the H264 core plays on HDMI and CRT alike; no output choice,
-  # no mplayer.
-  if use_samd; then
-    samini_mod mode commercials
-    samini_mod corelist "arcade,atarilynx,gb,gbc,genesis,gg,megacd,n64,nes,psx,saturn,s32x,sgb,sms,snes,tgfx16,tgfx16cd"
-    samini_mod samvideo_source Archive
-    samini_mod samvideo_tvc Yes
-    enable_samvideo || return
-    sam_menu_start; return
-  fi
-
-  # 3) Choose video output
-  exec 3>&1
-  selection=$(dialog --clear --ascii-lines --no-cancel --backtitle "Super Attract Mode" \
-            --title "[ Video Output ]" \
-            --menu "Select your display device:" 0 0 0 \
-              1 "HDMI" \
-              2 "CRT" \
-            2>&1 1>&3)
-  exec 3>&-
-  (( $? != 0 )) && return  # cancelled
-
-  if [[ "$selection" == "1" ]]; then
-    samini_mod samvideo_output HDMI
-  else
-    samini_mod samvideo_output CRT
-  fi
-
-  # 4) Ask about keeping local copies
-  exec 3>&1
-  keep=$(dialog --clear --ascii-lines --no-cancel --backtitle "Super Attract Mode" \
-           --title "[ Local Copies ]" \
-           --menu "Keep local copies of commercials? (~4GB req’d)" 0 0 0 \
-             1 "Yes" \
-             2 "No" \
-           2>&1 1>&3)
-  exec 3>&-
-  (( $? != 0 )) && return
-
-  if [[ "$keep" == "1" ]]; then
-    samini_mod keep_local_copy Yes
-  else
-    samini_mod keep_local_copy No
-  fi
-
-  # 5) Core & BGM config for video mode
+  # The H264 core plays on HDMI and CRT alike: no output choice, no mplayer.
+  samini_mod mode commercials
   samini_mod corelist "arcade,atarilynx,gb,gbc,genesis,gg,megacd,n64,nes,psx,saturn,s32x,sgb,sms,snes,tgfx16,tgfx16cd"
-  samini_mod samvideo Yes
   samini_mod samvideo_source Archive
   samini_mod samvideo_tvc Yes
-
-  # 6) Ensure the NES TV commercial list is present
-  if [[ ! -f "${gamelistpath}/nes_tvc.txt" ]]; then
-    get_samvideo
-  fi
-
-  # 7) Final confirmation
-  dialog --clear --ascii-lines --no-cancel \
-         --backtitle "Super Attract Mode" --title "[ All Set ]" \
-         --msgbox "Configuration saved. Press OK to start SAMVIDEO mode.\n\nIf commercials are slow to appear, give it a moment to download first." \
-         0 0
-
-  # 8) Launch it
-  sam_menu_start; return
+  enable_samvideo || return
+  sam_menu_start
 }
 
 # Function to process the GOAT list and create game list files
@@ -590,8 +528,8 @@ function menu_controller() {
            --infobox "Using:\n  $name\n($device)\n\n⏳ Waiting for you to press the START button..." \
            8 50
 
-    id="$(${mrsampath}/MiSTer_SAM_joy.py "$device" id)"
-    startbtn="$(${mrsampath}/MiSTer_SAM_joy.py "$device" button)"
+    id="$("${samd_bin}" joy id "$device")"
+    startbtn="$("${samd_bin}" joy button "$device")"
 
     dialog --clear
     dialog --backtitle "Super Attract Mode" --title "[ CONTROLLER SETUP ]" \
@@ -602,7 +540,7 @@ function menu_controller() {
            --infobox "Press the button you want to use for NEXT GAME (eg SELECT Button)...\n\n⏳ Waiting for NEXT button press..." \
            6 50
 
-    nextbtn="$(${mrsampath}/MiSTer_SAM_joy.py "$device" button)"
+    nextbtn="$("${samd_bin}" joy button "$device")"
 
     dialog --clear
     dialog --backtitle "Super Attract Mode" --title "[ NEXT BUTTON SETUP ]" \
@@ -880,17 +818,17 @@ function menu_cat_exclude() {
 function enable_samvideo() {
   # Zero setup: SAM fetches the H264 core and its player itself, as it
   # used to fetch mplayer.
-  if use_samd && [ ! -x "${h264_player}" ]; then
+  if [ ! -x "${h264_player}" ]; then
     dialog --infobox "Setting up SAM video: downloading the H264 core and player..." 5 60
     get_h264player >/dev/null 2>&1 || { dialog --msgbox "SAM video could not be set up: the H264 core did not download. Check the network and try again." 0 0; return 1; }
   fi
-  if use_samd && [ ! -f "${gamelistpath}/nes_tvc.txt" ]; then
+  if [ ! -f "${gamelistpath}/nes_tvc.txt" ]; then
     get_tvc_lists >/dev/null 2>&1
   fi
-  use_samd && samd_h264_player >/dev/null
+  samd_h264_player >/dev/null
   samini_mod samvideo Yes
-  # Under samd the mode decides: video, or commercials if already chosen.
-  if use_samd && [[ "$(ini_get mode)" != commercials ]]; then
+  # The mode decides: video, or commercials if already chosen.
+  if [[ "$(ini_get mode)" != commercials ]]; then
     samini_mod mode video
   fi
 }
@@ -962,73 +900,7 @@ function menu_addons_samd() {
 }
 
 function menu_addons() {
-  local rc choice
-  if use_samd; then
-    menu_addons_samd
-    return
-  fi
-
-  # Show intro only once (no change here)
-  if [[ -z $shown_bgmmenu ]]; then
-    dialog --clear --no-cancel --ascii-lines \
-           --backtitle "Super Attract Mode" --title "[ SAMVIDEO, BGM & TTY2OLED ]" \
-           --msgbox $'SAMVIDEO\n----------------\nVideo playback on MiSTer (toggles per core).\n\nBGM\n----------------\nPlay background music while SAM shuffles games.\n\nTTY2OLED\n----------------\nHardware display support (only if you have TTY2OLED).' 0 0
-    shown_bgmmenu=1
-  fi
-
-  while true; do
-    dialog --clear --ascii-lines --no-tags \
-           --backtitle "Super Attract Mode" --title "[ SAMVIDEO, BGM & TTY2OLED ]" \
-           --ok-label "Select" --cancel-label "Back" \
-           --menu "Pick an option:" 0 0 0 \
-             sv_header   "--- SAMVIDEO Settings ---" \
-             enablesv    "  Enable Video Playback" \
-             disablesv   "  Disable Video Playback" \
-             enablecrt   "  Force CRT Output" \
-             enablehdmi  "  Force HDMI Output" \
-             enableyt    "  Enable YouTube Playback" \
-             enablear    "  Enable Archive.org Playback" \
-             bgm_header  "--- BGM Settings ---" \
-             enablebgm   "  Enable BGM" \
-             disablebgm  "  Disable BGM" \
-             tty_header  "--- TTY2OLED Settings ---" \
-             enabletty   "  Enable TTY2OLED" \
-             disabletty  "  Disable TTY2OLED" \
-      2> "${sam_menu_file}"
-
-    rc=$? choice=$(<"${sam_menu_file}")
-    clear
-    (( rc != 0 )) && return
-
-    case "${choice,,}" in
-      # Add this to ignore header selections
-      sv_header|bgm_header|tty_header) continue ;;
-
-      enablesv)   samini_mod samvideo Yes         ;;
-      disablesv)  samini_mod samvideo No          ;;
-      enablecrt)  samini_mod samvideo_output CRT   ;;
-      enablehdmi) samini_mod samvideo_output HDMI  ;;
-      enableyt)   samini_mod samvideo_source Youtube ;;
-      enablear)   samini_mod samvideo_source Archive ;;
-      enablebgm)  enablebgm ;;
-      disablebgm)
-        bgm_stop
-        rm -f /media/fat/Scripts/bgm.sh /media/fat/music/bgm.ini
-        sed -i '/bgm.sh/d;/Startup BGM/d' "${userstartup}"
-        samini_mod bgm No
-        ;;
-      enabletty)  samini_mod ttyenable Yes        ;;
-      disabletty) samini_mod ttyenable No         ;;
-      *)
-        dialog --msgbox "Unknown selection: $choice" 0 0
-        continue
-        ;;
-    esac
-
-    dialog --clear --ascii-lines --no-cancel \
-           --backtitle "Super Attract Mode" --title "[ SAMVIDEO, BGM & TTY2OLED ]" \
-           --msgbox "Changes saved!" 0 0
-  done
+  menu_addons_samd
 }
 
 function enablebgm() {
@@ -1260,7 +1132,6 @@ SAM_SETTINGS=(
   "static_skip|bool||Skip games stuck on one screen"
   "static_timeout|num||Static screen: seconds before a skip"
   "static_blacklist|bool||Static screen: blacklist the game"
-  "samd|bool||Use the samd engine (No: bash engine)"
 )
 
 function ini_get() { # ini_get key

@@ -25,7 +25,7 @@ rm -f $M/Scripts/.MiSTer_SAM/SAM_Gamelists/*
 cp MiSTer_SAM_on.sh $M/Scripts/
 cp .MiSTer_SAM/MiSTer_SAM.default.ini $M/Scripts/MiSTer_SAM.ini
 cp .MiSTer_SAM/inputs/* $M/Scripts/.MiSTer_SAM/inputs/ 2>/dev/null
-touch $M/Scripts/.MiSTer_SAM/samindex $M/Scripts/.MiSTer_SAM/MiSTer_SAM_MCP $M/menu.rbf
+touch $M/menu.rbf
 sed -i 's/^corelist=.*/corelist="nes,snes"/; s/^gametimer=.*/gametimer=30/; s/^samtimeout=.*/samtimeout=600/' $M/Scripts/MiSTer_SAM.ini
 for g in Mario Zelda Metroid; do echo x >"$M/games/NES/$g.nes"; done
 echo x >"$M/games/SNES/F-Zero.sfc"

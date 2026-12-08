@@ -13,9 +13,9 @@ the current game and continues with the new settings (no trip to the menu), and
 the idle watcher restarts if `samtimeout`, `menuonly` or `listenmouse` changed.
 After editing the ini by hand, run `samd reload` (or just stop and start SAM).
 
-**Who reads a key.** "samd" means the Go engine uses it. "bash" means only the
-old engine (`samd="No"`) uses it. "menu" / "updater" means `MiSTer_SAM_on.sh`
-uses it under either engine.
+**Who reads a key.** "samd" means the Go engine uses it. "menu" / "updater" means
+`MiSTer_SAM_on.sh` uses it. "bash" marks keys only the removed bash engine read:
+they are ignored now.
 
 The shipped ini (`MiSTer_SAM.ini`, identical to `.MiSTer_SAM/MiSTer_SAM.default.ini`;
 CI checks this) sets the values in the *Shipped* column. *If missing* is what
@@ -25,7 +25,6 @@ samd assumes when a key is absent.
 
 | Key | Shipped | If missing | Read by | Meaning |
 |---|---|---|---|---|
-| `samd` | `Yes` | yes | menu | `No` switches back to the bash engine (and its MCP watcher). Needs the samd binary to be installed |
 | `mode` | `""` | old switches | samd, menu | `normal`, `goat`, `m82`, `video` or `commercials`. Decides `m82`, `sam_goat_list`, `samvideo` and `samvideo_tvc` in memory. Empty: the old switches decide; samd's first start fills it in from them, after backing the ini up to `MiSTer_SAM.ini.before-mode` |
 | `branch` | `main` | main | updater | Branch updates come from: `main`, `test`, or another (`sam-rewrite-2027` to try this branch) |
 

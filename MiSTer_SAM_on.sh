@@ -80,7 +80,6 @@ function init_vars() {
 	declare -gl coreweight="No"
 	declare -gi gamelists_created=0
 	declare -gl playcurrentgame="No"
-	declare -gl samd="Yes"
 	declare -gl kids_safe="No"
 	declare -gl rating="No"
 	declare -gl dupe_mode="normal"
@@ -201,13 +200,6 @@ function init_vars() {
     declare -g x68kpathrbf="_Computer"
 	
 	
-	# SPECIAL CORES
-	if [[ "${corelist[@]}" == *"amiga"* ]] || [[ "${corelist[@]}" == *"amigacd32"* ]] || [[ "${corelist[@]}" == *"ao486"* ]] && [ -f "${mrsampath}"/samindex ]; then
-		declare -g amigapath="$(samindex -q -s amiga -d |awk -F':' '{print $2}')"
-		declare -g amigacore="$(find /media/fat/_Computer/ -iname "*minimig*")"
-		declare -g amigacd32path="$(samindex -q -s amigacd32 -d |awk -F':' '{print $2}')"
-		declare -g ao486path="$(samindex -q -s ao486 -d |awk -F':' '{print $2}')"
-	fi
 	
 	
 	special_cores=(amiga ao486 x68k) #amigacd32 uses normal gamelists since it's chd files
@@ -1153,40 +1145,20 @@ function read_samini() {
 }
 
 
-function update_samini() {
-	[ ! -f /media/fat/Scripts/.config/downloader/downloader.log ] && return
-	[ ! -f ${samini_file} ] && return
-	if [[ "$(cat /media/fat/Scripts/.config/downloader/downloader.log | grep -c "MiSTer_SAM.default.ini")" != "0" ]] && [ "${samini_update_file}" -nt "${samini_file}" ]; then
-		echo "New MiSTer_SAM.ini version downloaded from update_all. Merging with new ini."
-		echo "Backing up MiSTer_SAM.ini to MiSTer_SAM.ini.bak"
-		cp "${samini_file}" "${samini_file}".bak
-		echo -n "Merging ini values.."
-		# In order for the following awk script to replace variable values, we need to change our ASCII art from "=" to "-"
-		sed -i 's/==/--/g' "${samini_file}"
-		sed -i 's/-=/--/g' "${samini_file}"
-		awk -F= 'NR==FNR{a[$1]=$0;next}($1 in a){$0=a[$1]}1' "${samini_file}" "${samini_update_file}" >/tmp/MiSTer_SAM.tmp && cp -f --force /tmp/MiSTer_SAM.tmp "${samini_file}"
-		echo "Done."
-	fi
-
-}
-
 # ======== samd (the Go engine) ========
 # samd runs the attract loop, the idle watcher, input and mute in one
 # process. This script keeps the menu and the installer and hands session
-# commands to samd. Set samd="No" in MiSTer_SAM.ini to use the bash engine.
+# commands to samd, SAM's only engine (the bash engine and its MCP were
+# removed in the 2027 rewrite).
 declare -g samd_bin="/media/fat/Scripts/.MiSTer_SAM/samd"
 declare -g samd_log="/tmp/samd.log"
-
-function use_samd() {
-	[ -x "${samd_bin}" ] && [ "${samd,,}" != "no" ]
-}
 
 function samd_running() {
 	"${samd_bin}" ping &>/dev/null
 }
 
-# samd_daemon starts the engine if it isn't running. The bash engine's
-# watcher must not run beside it.
+# samd_daemon starts the engine if it isn't running, and ends the old bash
+# engine's watchers an update may have left running.
 # samd_migrate_mode adds the one mode= key to an ini from before it, worked
 # out from the old switches (m82, sam_goat_list, samvideo), once, with a
 # backup of the ini first.
@@ -1258,14 +1230,9 @@ function get_h264player() {
 	[ -x "${h264_player}" ] && echo "Installed: ${h264_player}"
 }
 
-# samindex builds game lists: samd's indexer under samd (same options as
-# the old samindex), the old binary otherwise.
+# samindex builds game lists with samd's indexer (the old samindex's options).
 function samindex() {
-	if use_samd; then
-		"${samd_bin}" index "$@"
-	else
-		"${mrsampath}/samindex" "$@"
-	fi
+	"${samd_bin}" index "$@"
 }
 
 # samd_monitor opens the SAM controller: what SAM plays, its log, keys to
@@ -1344,7 +1311,7 @@ function parse_cmd() {
 
   # 3) Single core shorthand
   if [[ -n ${CORE_PRETTY[$first]} ]]; then
-    use_samd && samd_cmd stop &>/dev/null
+    samd_cmd stop &>/dev/null
     tmp_reset
     echo $first > "${corelistfile}.single"
     echo "${CORE_PRETTY[$first]} selected!"
@@ -1357,18 +1324,18 @@ function parse_cmd() {
     start|restart)      sam_start "$@" ;;
     startmonitor|sm)    sam_start "$@"; sleep 1; sam_monitor ;;
     skip|next)          echo "Skipping…"
-                        if use_samd; then samd_cmd next; else tmux send-keys -t SAM C-c ENTER; fi ;;
-    stop|kill)          if use_samd; then samd_cmd stop; tmp_reset; else tmp_reset; parse_cmd juststop; fi ;;
+                        samd_cmd next ;;
+    stop|kill)          samd_cmd stop; tmp_reset ;;
     update)             sam_update ;;
     monitor)            sam_monitor ;;
-    playcurrent)        if use_samd; then samd_cmd playcurrent; else playcurrentgame=yes; play_or_exit; fi ;;
-    juststop)           if use_samd; then samd_cmd stop; else kill_all_sams; playcurrentgame=no; play_or_exit; fi ;;
-    status)             if use_samd; then samd_cmd status; else tmux has-session -t SAM 2>/dev/null && echo running || echo stopped; fi ;;
+    playcurrent)        samd_cmd playcurrent ;;
+    juststop)           samd_cmd stop ;;
+    status)             samd_cmd status ;;
     
     enable)             env_check enable; sam_enable ;;
     disable)            sam_cleanup; sam_disable ;;
-    ignore)             if use_samd; then samd_cmd ignore; else ignoregame; fi ;;
-    pause)              if use_samd; then samd_cmd pause; else echo "pause needs samd" >&2; fi ;;
+    ignore)             samd_cmd ignore ;;
+    pause)              samd_cmd pause ;;
     
     default)            sam_update autoconfig ;;
     autoconfig|defaultb)
@@ -1378,7 +1345,6 @@ function parse_cmd() {
                         ;;
     bootstart)          env_check bootstart; boot_sleep; mcp_start ;;
     daemon)             samd_daemon ;;
-    loop_core)          loop_core ;;
     
     menu|back)          sam_menu ;;
     help)               sam_help ;;
@@ -1425,7 +1391,7 @@ function sam_premenu() {
     # default action to Start; if SAM is already playing, open the menu
     # instead of restarting it.
     premenu="Start"
-    if use_samd && "${samd_bin}" status 2>/dev/null | grep -q '"active":true'; then
+    if "${samd_bin}" status 2>/dev/null | grep -q '"active":true'; then
         echo " SAM is playing now."
         premenu="Menu"
     fi
@@ -1507,12 +1473,11 @@ function sam_menu() {
     # Pick up ini edits made anywhere in a submenu (hand edits, resets).
     [[ "${choice,,}" == menu_* ]] && samd_reload
 
-    # Under samd the menu stays open: start, skip and stop are quick
-    # commands, and SAM plays on while you change settings. The bash
-    # engine runs in this terminal, so its menu still steps aside.
+    # The menu stays open: start, skip and stop are quick commands, and
+    # SAM plays on while you change settings.
     case "${choice,,}" in
       startmonitor|update) break ;;
-      start|stop|kill|skip|next|ignore) use_samd || break; sleep 1 ;;
+      start|stop|kill|skip|next|ignore) sleep 1 ;;
     esac
   done
 }
@@ -1520,7 +1485,7 @@ function sam_menu() {
 # sam_menu_status is the main menu's top line: what SAM is doing now.
 function sam_menu_status() {
   local st
-  if use_samd && st=$("${samd_bin}" status 2>/dev/null); then
+  if st=$("${samd_bin}" status 2>/dev/null); then
     if [[ "${st}" == *'"active":true'* ]]; then
       local game core
       game=$(sed -n 's/.*"game":"\([^"]*\)".*/\1/p' <<<"${st}")
@@ -1542,7 +1507,7 @@ function sam_menu_status() {
 # current game. Nothing happens if SAM is stopped (it reads the ini when it
 # starts).
 function samd_reload() {
-  [ -S /tmp/.SAM_tmp/samd.sock ] && use_samd && "${samd_bin}" reload &>/dev/null
+  [ -S /tmp/.SAM_tmp/samd.sock ] && "${samd_bin}" reload &>/dev/null
   return 0
 }
 
@@ -1576,306 +1541,6 @@ function load_menu_if_needed() {
 # ======== SAM OPERATIONAL FUNCTIONS ========
 
 
-function loop_core() { # loop_core (optional_core_name)
-	echo -e "Starting Super Attract Mode...\nLet Mortal Kombat begin!\n"
-	# Reset game log for this session
-	echo "" >/tmp/SAM_Games.log
-	samdebug "Initial corelist: ${corelist[*]}"
-
-	# This is the main script loop that runs forever.
-	while :; do
-		# ----------------------------------------------------
-		# Call next_core to attempt a game launch.
-		# We pass along any argument that might have been given to loop_core.		
-		next_core "${1-}" 
-
-		# Check the exit code of the next_core function.
-		if [ $? -eq 0 ]; then
-			# SUCCESS (Exit code 0): A game was launched successfully.
-			
-			if (( ! first_core_launched )); then
-				samdebug "First core launched. Starting delayed background gamelist creation..."
-				create_all_gamelists       # This function backgrounds itself.
-				first_core_launched=1      # Set the flag so this only runs once.
-			fi
-			
-			# Now, we start the countdown timer before the next game.
-			run_countdown_timer
-		else
-			# We immediately loop again to try the next core without waiting.
-			echo "Core launch failed."
-			# Blacklist the core and bail out of this launch attempt.
-			echo "ERROR: Failed ${romloadfails} times. No valid game found for core: ${nextcore}"
-			echo "ERROR: Core ${nextcore} is blacklisted!"
-			delete_from_corelist "${nextcore}"
-			echo "List of cores is now: ${corelist[*]}"
-			echo "Trying the next available core..."
-			continue
-		fi
-		# ----------------------------------------------------
-	done
-}
-
-function run_countdown_timer() {
-    local counter=${gametimer}
-    
-    # Set a local trap to handle Ctrl+C during the countdown, allowing a graceful skip.
-    trap 'echo; return' INT
-
-    while [ ${counter} -gt 0 ]; do
-        # Only show game counter when samvideo is not active
-        if [ "${samvideo}" == "yes" ] && [ "$sv_nextcore" == "samvideo" ]; then
-            if [ -f "$sv_gametimer_file" ]; then
-                counter=$(cat "$sv_gametimer_file")	
-                rm "$sv_gametimer_file" 2>/dev/null
-            fi
-        else
-            echo -ne " Next game in ${counter}...\033[0K\r"
-        fi
-
-        sleep 1
-        ((counter--))
-        
-        # --- Activity Checks ---
-        # NOTE: This section could also be refactored into a helper function
-        # to make the countdown loop even cleaner.
-        if [ -s "$mouse_activity_file" ] && [ "${listenmouse}" == "yes" ]; then
-            echo "Mouse activity detected!"
-            truncate -s 0 "$mouse_activity_file"
-            play_or_exit &
-            return # Exit the countdown
-        fi
-
-        if [ -s "$key_activity_file" ] && [ "${listenkeyboard}" == "yes" ]; then
-            echo "Keyboard activity detected!"
-            truncate -s 0 "$key_activity_file"
-            play_or_exit &
-            return # Exit the countdown
-        fi
-
-        if [ -s "$joy_activity_file" ] && [ "${listenjoy}" == "yes" ]; then
-            handle_joy_activity 
-            if [ $? -eq 1 ]; then # Check if handle_joy_activity wants to break the loop
-                return
-            fi
-        fi
-    done
-
-    # Restore the default INT trap once the countdown is over.
-    trap - INT
-}
-
-function handle_joy_activity() {
-    local joy_action
-    joy_action=$(cat "$joy_activity_file")
-    truncate -s 0 "$joy_activity_file"
-
-    # The case statement is now the primary structure for all joystick actions.
-    case "${joy_action}" in
-        "Start" | "zaparoo")
-            # These actions are the same for both standard and M82 mode.
-            samdebug "'${joy_action}' button pushed. Exiting SAM."
-            [[ "$joy_action" == "zaparoo" ]] && mute="yes"
-            playcurrentgame="yes"
-            play_or_exit &
-            return 1 # Signal to exit countdown
-            ;;
-
-        "Next")
-            # Handle M82 as a specific override for the "Next" action.
-            if [[ "$m82" == "yes" ]]; then
-                local romname_lower="${romname,,}"
-                if [[ "$romname_lower" != *"m82"* ]]; then
-                    sed -i '1d' "${gamelistpathtmp}/nes_gamelist.txt"
-                fi
-                update_done=1
-            else
-                echo "Starting next Game"
-                if [[ "$ignore_when_skip" == "yes" ]]; then
-                    ignoregame
-                fi
-            fi
-            return 1 # In both modes, "Next" breaks the countdown
-            ;;
-
-        *) # Default case for any other joystick activity
-            # Handle M82 as a specific override for other button presses.
-            if [[ "$m82" == "yes" ]]; then
-                local romname_lower="${romname,,}"
-                if [[ "$romname_lower" != *"m82"* ]] && (( ! update_done )); then
-                    if [[ "$m82_muted" == "yes" ]]; then unmute; fi
-                    counter=$m82_game_timer
-                    update_done=1
-                fi
-                return 0 # In M82 mode, other presses CONTINUE the countdown
-            else
-                # In standard mode, other presses start the game.
-                play_or_exit &
-                return 1 # Signal to exit countdown
-            fi
-            ;;
-    esac
-}
-
-# Pick a random core
-function next_core() { # next_core (core)
-
-	if [[ -n "$cfgcore_configpath" ]]; then
-		configpath="$cfgcore_configpath"
-	else
-		configpath="/media/fat/config/"
-	fi
-	
-	if [ "${samvideo}" == "yes" ]; then		
-		load_samvideo
-		if [ $? -ne 0 ]; then sv_nextcore="samvideo" && return; fi
-	fi
-	
-	if [[ ! ${corelist[*]} ]]; then
-		echo "ERROR: FATAL - List of cores is empty."
-		echo "Using default corelist"
-		declare -ga corelist=("${corelistall[@]}")
-		samdebug "Corelist is now ${corelist[*]}"
-	fi
-
-	# Pick a core if no corename was supplied as argument (eg "MiSTer_SAM_on.sh psx")
-	if [ -z "${1}" ]; then
-		corelist_update	
-		#samdebug "corelist: ${corelist[@]}"
-
-		if [ "$samvideo" == "yes" ] && [ "$samvideo_tvc" == "yes" ]; then
-			nextcore=$(cat /tmp/.SAM_tmp/sv_core)
-		else
-			pick_core			
-		fi
-	fi	
-	
-	check_list "${nextcore}"
-	if [ $? -ne 0 ]; then
-		samdebug "check_list function returned an error."
-		return 1
-	fi
-	
-    # Check if new roms got added
-    if [[ "$check_for_new_games" == "Yes" ]]; then
-            check_list_update ${nextcore}
-    fi
-	
-	pick_rom
-	
-    declare -g romloadfails=0
-    local rom_is_valid=false
-
-    while [ ${romloadfails} -lt ${coreretries} ]; do
-        # Call check_rom. It returns 0 on success.
-        if check_rom "${nextcore}"; then
-            # The ROM is valid! Mark as successful and break out of the loop.
-            rom_is_valid=true
-            break
-        fi
-
-        # If we are here, the ROM was invalid. Increment the failure counter.
-        romloadfails=$((romloadfails + 1))
-
-        # If we still have retries left, pick a new ROM to test on the next loop iteration.
-        # The check_rom function may have rebuilt the list, so we need to pick again.
-        if [ ${romloadfails} -lt ${coreretries} ]; then
-            samdebug "ROM check failed. Picking a new ROM to try again (${romloadfails}/${coreretries})..."
-            pick_rom
-        fi
-    done
-
-    # After the loop, check if we ever found a valid ROM.
-    if [ "$rom_is_valid" = "false" ]; then
-        # All retries have been exhausted. No valid ROM was found.
-        return 1
-    fi
-		
-	load_core "${nextcore}" "${rompath}" "${romname%.*}"
-
-
-	# Capture the exit code from load_core and return it.
-	# This passes the success/failure signal up to the main loop.
-	return $?
-}
-	
-
-function load_samvideo() {
-	sv_loadcounter=$((sv_loadcounter + 1))
-	#Load the actual rom (or play a video)
-
-	if [ "${samvideo_freq}" == "only" ]; then
-		activity_reset
-		samvideo_play &
-		return 1
-	elif [ "${samvideo_freq}" == "core" ]; then
-		echo "samvideo load core counter is now $sv_loadcounter"
-		if ((sv_loadcounter % ${#corelist[@]} == 0)); then
-			activity_reset
-			samvideo_play &
-			sv_loadcounter=0
-			return 1
-		fi
-		sv_nextcore=""
-		return 0
-
-	elif [ "${samvideo_freq}" == "alternate" ]; then
-		if ((sv_loadcounter % 2 == 1)); then
-			activity_reset
-			samvideo_play &
-			return 1
-		else
-			sv_nextcore=""
-			return 0
-		fi
-	fi
-
-
-}
-
-# Don't repeat same core twice
-function corelist_update() {
-	
-	#Single Core Mode
-	if [ -s "${corelistfile}.single" ]; then
-		unset corelist
-		mapfile -t corelist < "${corelistfile}.single"
-		rm "${corelistfile}.single" "${corelistfile}" > /dev/null 2>&1
-		
-	elif [ -s "${corelistfile}" ]; then
-		unset corelist
-		mapfile -t corelist < "${corelistfile}"
-		rm "${corelistfile}"
-	fi
-		
-	# Resynchronize corelisttmp with the potentially updated corelist
-	declare -A valid_cores_map
-	for core in "${corelist[@]}"; do
-		valid_cores_map["$core"]=1
-	done
-
-	local updated_corelisttmp=()
-	for tmp_core in "${corelisttmp[@]}"; do
-		if [[ -v valid_cores_map["$tmp_core"] ]]; then
-			updated_corelisttmp+=("$tmp_core")
-		fi
-	done
-	corelisttmp=("${updated_corelisttmp[@]}")
-
-
-	if [[ "${disablecoredel}" == "0" ]]; then
-		delete_from_corelist "$nextcore" tmp
-	fi
-	
-	
-	if [ ${#corelisttmp[@]} -eq 0 ]; then 
-		declare -ga corelisttmp=("${corelist[@]}") 
-	fi
-
-	if [[ ! "${corelisttmp[*]}" ]]; then
-		corelisttmp=("${corelist[@]}")
-	fi
-}
 
 
 
@@ -2100,120 +1765,6 @@ function pick_weighted_random() {
 # ──────────────────────────────────────────────────────────────────────────────
 
 
-function pick_rom() {
-    # 1. Handle special, non-random cases first.
-    if [[ "$m82" == "yes" ]]; then
-        # M82 mode is deterministic; it always takes the first line.
-        rompath="$(head -n 1 "${gamelistpathtmp}/nes_gamelist.txt")"
-        return
-    fi
-
-	if [[ "$samvideo" == "yes" ]] && [[ "$samvideo_tvc" == "yes" ]] && [[ -f /tmp/.SAM_tmp/sv_gamename ]]; then
-        local sv_gamelist # Declare variable
-        local filtered_list="${gamelistpathtmp}/${nextcore}_gamelist.txt"
-        local master_list="${gamelistpath}/${nextcore}_gamelist.txt"
-
-		if [ ! -f "${filtered_list}" ]; then
-            samdebug "Filtered list not found for samvideo, generating..."
-			filter_list "${nextcore}"
-			# The filter didn't produce results
-			if [ $? -ne 0 ]; then 
-				samdebug "filter_list failed. Falling back to master list for samvideo."
-				sv_gamelist="${master_list}"
-            else
-                samdebug "filter_list succeeded."
-                sv_gamelist="${filtered_list}"
-			fi
-		else
-            samdebug "Filtered list already exists."
-			sv_gamelist="${filtered_list}"
-		fi
-
-		# samvideo mode tries to find a specific game matching a commercial.
-        local specific_game
-        specific_game="$(grep -if /tmp/.SAM_tmp/sv_gamename "$sv_gamelist" | grep -iv "VGM\|MSU\|Disc 2\|Sega CD 32X" | head -n 1)"
-        
-        if [[ -n "${specific_game}" ]]; then
-            rompath="${specific_game}"
-            return # Exit successfully if we found the specific game.
-        fi
-        samdebug "Could not find matching game for commercial. Picking a random game instead."
-    fi
-
-    # 2. Default Action: If no special game modes applied, use the random picker.
-    rompath=$(pick_random_game "${nextcore}") || true
-    
-    # 3. Final validation.
-    if [[ -z "$rompath" ]]; then
-        echo "Could not pick a game for ${nextcore}. Check for empty gamelists or overly restrictive filters."
-    fi
-}
-
-function check_rom(){
-    local core="$1" # Use the passed argument for consistency
-    if [ -z "${rompath}" ]; then
-        echo "ERROR: rompath is empty for core '${core}'. Cannot check ROM." >&2
-        return 1
-    fi
-
-	#Special core file list correction
-    if [[ "$core" == "amiga" ]]; then
-		gamelist_src="${gamelistpath}/amiga_gamelist.txt"
-		# Make sure samindex didn't build a faulty amiga list
-		grep -q "WheelDriverAkiko.adf" "$gamelist_src" && build_amiga_list
-		return 0
-	fi
-
-    if [[ "$core" == "ao486" || "$core" == "x68k" ]]; then
-        # If the gamelist contains anything other than .mgl files, it's corrupt.
-        grep -qv "\.mgl$" "${gamelistpath}/${core}_gamelist.txt" && build_mgl_list "${core}"
-        return 0
-    fi
-	
-    # Make sure file exists since we're reading from a static list
-	if [[ "${rompath,,}" != *.zip* ]]; then
-		if [ ! -f "${rompath}" ]; then
-			echo "ERROR: File not found - ${rompath}"
-			rm -f "${gamelistpath}/${core}_gamelist.txt"
-			ensure_list "${core}" "${gamelistpath}"
-			return 1
-		fi
-	else
-		local zipfile="$(echo "$rompath" | awk -F".zip" '{print $1}' | sed -e 's/$/.zip/')"
-		if [ ! -f "${zipfile}" ]; then
-			echo "ERROR: File not found - ${zipfile}"
-			rm -f "${gamelistpath}/${core}_gamelist.txt"
-			ensure_list "${core}" "${gamelistpath}"
-			return 1
-		fi
-	fi
-   
-    romname=$(basename "${rompath}")
-
-    # Make sure we have a valid extension as well
-    local extension="${rompath##*.}"
-    local extlist="${CORE_EXT[${core}]//,/ }"  # Use the passed argument
-                
-    if [[ -v CORE_EXT[$core] ]]; then
-        local extension="${rompath##*.}"
-        local extlist="${CORE_EXT[${core}]//,/ }"
-
-        if [[ "$core" =~ ^(saturn|psx|megacd|neogeocd|tgfx16cd|cdi|amigacd32|3do)$ && "${rompath,,}" == *.zip* ]]; then
-            samdebug "Disallowed zip found for disc core: ${core} rom: ${rompath}"
-            return 1
-        fi
-
-        if [[ "$extlist" != *"$extension"* ]]; then
-            samdebug "Wrong extension found: '${extension^^}' for core: ${core} rom: ${rompath}"
-            ensure_list "${core}" "${gamelistpath}" & # Rebuild in background
-            return 1
-        fi
-    fi
-    
-    # If all checks pass, return 0 for success
-    return 0
-}
-
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Gamelist Builder
@@ -2398,14 +1949,8 @@ function build_gamelist() {
     # The old samindex is run twice because it could miss files on the first
     # pass (it ignored read errors). samd's indexer retries reads and keeps
     # the old list when a scan is incomplete, so once is enough.
-    if use_samd; then
-        samindex -q -s "$core" -o "$outdir"
-        rc=$?
-    else
-        samindex -q -s "$core" -o "$outdir"
-        samindex -q -s "$core" -o "$outdir"
-        rc=$?
-    fi
+    samindex -q -s "$core" -o "$outdir"
+    rc=$?
 
     # 4. POST-PROCESSING: Handle results and cleanup.
     file="${outdir}/${core}_gamelist.txt"
@@ -2743,374 +2288,28 @@ function build_m82_list() {
 }
 
 
-# ──────────────────────────────────────────────────────────────────────────────
-# Core Loader
-# ──────────────────────────────────────────────────────────────────────────────
-# This handles list building, filtering, cleaning, random selection, and the 'norepeat' feature.
-function pick_random_game() {
-    local core_type=${1}
-    local master_list="${gamelistpath}/${core_type}_gamelist.txt"
-    local session_list="${gamelistpathtmp}/${core_type}_gamelist.txt"
-
-    # 3. Apply filter
-    if [ ! -s "${session_list}" ]; then
-        # In GOAT mode, refill from the GOAT list instead of the master list
-        if [ "${sam_goat_list}" == "yes" ]; then
-            build_goat_core_list "${core_type}"
-            [ -s "${session_list}" ] || return 1
-        else
-            cp -f "${master_list}" "${session_list}"
-        fi
-
-        filter_list "${core_type}"
-        # Remove any blank or whitespace-only lines
-        sed -i '/^[[:space:]]*$/d' "${session_list}"
-
-        # If filtering resulted in an empty list, we must exit.
-        if [ ! -s "${session_list}" ]; then
-            samdebug "Warning: Filters for '${core_type}' produced an empty list. No games to play." >&2
-            return 1
-        fi
-    fi
-
-    # 4. Extra validation before selection
-    if ! grep -q '[^[:space:]]' "${session_list}"; then
-        samdebug "Session list for '${core_type}' contains no valid entries."
-        return 1
-    fi
-
-    # 5. Pick a random line from the now-filtered session list
-    local chosen_path
-    chosen_path="$(shuf --random-source=/dev/urandom --head-count=1 "${session_list}")"
-    
-    # Sanitize the path to remove any control characters
-    chosen_path=$(echo "$chosen_path" | tr -d '[:cntrl:]')
-
-    # 6. Final check: the chosen path must be a real file (unless it's Amiga)
-	if [[ "${core_type}" == "arcade" || "${core_type}" == "stv" ]]; then
-		if [ ! -f "${chosen_path}" ]; then
-			samdebug "ERROR: MRA file not found after pick and sanitize: '${chosen_path}'"
-			return 1
-		fi
-	fi
-
-    # 7. If 'norepeat' is enabled, remove the chosen game from the session list
-    if [[ "${norepeat}" == "yes" ]]; then
-        samdebug "(${core_type}) Removing from list for norepeat: ${chosen_path}"
-        awk -vLine="$chosen_path" '!index($0,Line)' "${session_list}" > "${tmpfile}" && mv -f "${tmpfile}" "${session_list}"
-    fi
-
-    # Output the chosen path so the caller can capture it
-    echo "${chosen_path}"
-}
-
-function load_core() { # load_core core [/path/to/rom] [name_of_rom]
-    local core=${1}
-    local rompath_arg=${2}
-    local romname_arg=${3}
-
-    # --- Local variables for unified logic ---
-    local gamename tty_corename launch_cmd streamtitle mute_target rompath romname post_launch_hook
-
-    # This is the primary router for all core-specific logic.
-    case "${core}" in
-        "arcade"|"stv")
-            ### MRA Core Loader (Arcade, ST-V) ###
-            # --- Prerequisite Check ---
-            if [[ -n "$cfgarcade_configpath" ]]; then
-                configpath="$cfgarcade_configpath"
-            fi
-            # --- End Prerequisite Check ---
-
-            rompath="${rompath_arg}"
-            rompath=$(echo "$rompath" | tr -d '[:cntrl:]')
-            
-            if [ ! -f "${rompath}" ]; then
-                echo "ERROR: MRA file not found after pick and sanitize: '${rompath}'" >&2
-                return 1
-            fi
-
-            gamename="$(basename "${rompath//.mra/}")"
-            tty_corename=$(grep "<setname>" "${rompath}" | sed -e 's/<setname>//' -e 's/<\/setname>//' | tr -cd '[:alnum:]')
-            mute_target="${tty_corename:-$gamename}"
-            launch_cmd="load_core ${rompath}"
-            ;;
-
-        "ao486")
-            ### ao486 MGL Loader ###
-            # --- Prerequisite Check ---
-           if [[ -z "$mgl_check_status_ao486" ]]; then
-               samdebug "Performing one-time check for ao486 MGL files..."
-               local dir1="/media/fat/_DOS Games"
-               local dir2="/media/fat/_Computer/_DOS Games"
-               local dir3="/media/fat/games/ao486/_DOS"
-               local dir4="/media/usb0/games/ao486/_DOS"
-               if [ -d "$dir1" ] || [ -d "$dir2" ] || [ -d "$dir3" ] || [ -d "$dir4" ]; then
-                   local count1=$(find "$dir1" -type f -iname '*.mgl' 2>/dev/null | wc -l)
-                   local count2=$(find "$dir2" -type f -iname '*.mgl' 2>/dev/null | wc -l)
-                   local count3=$(find "$dir3" -type f -iname '*.mgl' 2>/dev/null | wc -l)
-                   local count4=$(find "$dir4" -type f -iname '*.mgl' 2>/dev/null | wc -l)
-                   [ "$((count1 + count2 + count3 + count4))" -gt 0 ] && mgl_check_status_ao486="pass" || mgl_check_status_ao486="fail"
-               else
-                   mgl_check_status_ao486="fail"
-               fi
-           fi
-
-           if [[ "$mgl_check_status_ao486" != "pass" ]]; then
-               echo "ERROR - No ao486 MGL files found. Please install the 0Mhz collection." >&2
-               delete_from_corelist "ao486"
-               return 1
-           fi
-           # --- End Prerequisite Check ---
-            
-            rompath="${rompath_arg}"
-            romname=$(basename "${rompath}")
-            gamename="$(echo "${romname%.*}" | tr '_' ' ')"
-            tty_corename="${core}"
-            mute_target="${core}"
-            launch_cmd="load_core ${rompath}"
-            skipmessage_ao486 &
-            ;;
-            
-        "x68k")
-            ### x68k MGL Loader ###
-            # --- Prerequisite Check ---
-            if [[ -z "$mgl_check_status_x68k" ]]; then
-                samdebug "Performing one-time check for x68k MGL files..."
-                local dir1="/media/fat/_X68000 Games"
-                local dir2="/media/fat/_Computer/_X68000 Games"
-                if [ -d "$dir1" ] || [ -d "$dir2" ]; then
-                    local count1=$(find "$dir1" -type f -iname '*.mgl' 2>/dev/null | wc -l)
-                    local count2=$(find "$dir2" -type f -iname '*.mgl' 2>/dev/null | wc -l)
-                    [ "$((count1 + count2))" -gt 0 ] && mgl_check_status_x68k="pass" || mgl_check_status_x68k="fail"
-                else
-                    mgl_check_status_x68k="fail"
-                fi
-            fi
-
-            if [[ "$mgl_check_status_x68k" != "pass" ]]; then
-                echo "ERROR - No x68k MGL files found. Please install the neon68k collection." >&2
-                delete_from_corelist "x68k"
-                return 1
-            fi
-            # --- End Prerequisite Check ---
-
-            rompath="${rompath_arg}"
-            romname=$(basename "${rompath}")
-            gamename="$(echo "${romname%.*}" | tr '_' ' ')"
-            tty_corename="${core}"
-            mute_target="${core}"
-            launch_cmd="load_core ${rompath}"
-            ;;
-
-        "mgls")
-           rompath="${rompath_arg}"
-           romname=$(basename "${rompath}")
-           gamename="${romname%.*}"
-           tty_corename=$(grep -oP '(?<=<rbf>)[^<]+' "${rompath}" 2>/dev/null | xargs -r basename | cut -d. -f1)
-           mute_target="${tty_corename}"
-           [ -f "${rompath}" ] && cp "${rompath}" /tmp/SAM_Game.mgl
-           launch_cmd="load_core ${rompath}"
-           skipmessage "${core}" &
-           ;;
-
-        "amiga")
-            ### Amiga (MegaAGS) Loader ###
-            # --- Prerequisite Check ---
-            if ! [ -f "${amigapath}/MegaAGS.hdf" ] && ! [ -f "${amigapath}/AmigaVision.hdf" ]; then
-                echo "ERROR - MegaAGS/AmigaVision pack not found. Skipping core..." >&2
-                delete_from_corelist amiga
-                return 1
-            fi
-            # --- End Prerequisite Check ---
-
-            gamename="${rompath_arg}"
-
-            if [ -z "${gamename}" ]; then
-                echo "ERROR: Failed to pick an Amiga game from the list." >&2
-                return 1
-            fi
-			
-			# Create the directory if it doesn't exist
-			mkdir -p "${amigapath}/shared"
-
-            local ags_boot_title="${gamename//Demo: /}"
-            echo "${ags_boot_title}" > "${amigapath}/shared/ags_boot"
-
-            tty_corename="Minimig"
-            mute_target="Minimig"
-            if [ -f "/media/fat/_Computer/Amiga.mgl" ]; then
-                launch_cmd="load_core /media/fat/_Computer/Amiga.mgl"
-                mute_target="Amiga"
-            else
-                launch_cmd="load_core ${amigacore}"
-            fi
-            ;;
-
-        "amigacd32")
-            ### Amiga CD32 Loader ###
-            # --- Prerequisite Check ---
-            if ! [ -f "/media/fat/_Console/Amiga CD32.mgl" ]; then
-                echo "ERROR - /media/fat/_Console/Amiga CD32.mgl not found. Skipping core..." >&2
-                delete_from_corelist amigacd32
-                return 1
-            fi
-            # --- End Prerequisite Check ---
-
-            rompath="${rompath_arg}"
-            romname="${romname_arg}"
-            gamename="${romname_arg%.*}"
-            mute_target="amigacd32"
-
-            local CONFIG_FILE="/media/fat/config/AmigaCD32.cfg"
-            if [ ! -f "$CONFIG_FILE" ]; then
-                echo "ERROR - /media/fat/config/AmigaCD32.cfg not found. Skipping core." >&2
-                delete_from_corelist amigacd32; return 1
-            fi
-            local new_path=$(echo "$rompath_arg" | sed -e 's|^/media||' -e 's|^/||')
-            if [[ "$new_path" != ../* ]]; then new_path="../$new_path"; fi
-            dd if=/dev/zero bs=1 count=108 seek=3100 of="$CONFIG_FILE" conv=notrunc &>/dev/null
-            echo -n "$new_path" | dd of="$CONFIG_FILE" bs=1 seek=3100 conv=notrunc &>/dev/null
-
-            launch_cmd="load_core /media/fat/_Console/Amiga CD32.mgl"
-            post_launch_hook="(sleep 10; /media/fat/Scripts/.MiSTer_SAM/mbc raw_seq :30) &"
-            ;;
-
-        *)
-            ### Default ROM-based MGL Loader (Consoles, NeoGeo, etc.) ###
-            rompath="${rompath_arg}"
-            romname="${romname_arg}"
-            gamename="${romname_arg}"
-            
-            if [ "${core}" == "neogeo" ] && [ "${useneogeotitles}" == "yes" ]; then
-                for e in "${!NEOGEO_PRETTY_ENGLISH[@]}"; do
-                    if [[ "$rompath" == *"$e"* ]]; then gamename="${NEOGEO_PRETTY_ENGLISH[$e]}"; break; fi
-                done
-            fi
-            
-            tty_corename="${TTY2OLED_PIC_NAME[${core}]}"
-            mute_target="${CORE_LAUNCH[${core}]}"
-
-            # MiSTer Main rejects an index that is not the core's file slot; SuperGrafx has its own slot.
-            local mgl_index="${MGL_INDEX[${core}]}"
-            if [ "${core}" == "tgfx16" ] && [[ "${rompath,,}" == *.sgx ]]; then mgl_index=1; fi
-
-            if [ -s /tmp/SAM_Game.mgl ]; then mv /tmp/SAM_Game.mgl /tmp/SAM_game.previous.mgl; fi
-            # Standard MGL: closed root element, XML-escaped path attribute.
-            local mgl_path
-            mgl_path=$(printf '%s' "../../../../..${rompath}" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' -e 's/"/\&quot;/g')
-            {
-                echo "<mistergamedescription>"
-                echo "    <rbf>${CORE_PATH_RBF[${core}]}/${MGL_CORE[${core}]}</rbf>"
-                [ -n "${MGL_SETNAME[${core}]}" ] && echo "    <setname>${MGL_SETNAME[${core}]}</setname>"
-                echo "    <file delay=\"${MGL_DELAY[${core}]}\" type=\"${MGL_TYPE[${core}]}\" index=\"${mgl_index}\" path=\"${mgl_path}\"/>"
-                echo "</mistergamedescription>"
-            } >/tmp/SAM_Game.mgl
-            
-            launch_cmd="load_core /tmp/SAM_Game.mgl"
-            
-            skipmessage "${core}" &
-            ;;
-    esac
-
-    # --- Common Execution Block ---
-
-    [ -n "${mute_target}" ] && mute "${mute_target}"
-    if [ "${bgm}" == "yes" ]; then
-        streamtitle=$(awk -F"'" '/StreamTitle=/{title=$2} END{print title}' /tmp/bgm.log 2>/dev/null)
-    fi
-
-    echo -n "Starting now on the "; echo -ne "\e[4m${CORE_PRETTY[${core}]}\e[0m: "; echo -e "\e[1m${gamename}\e[0m"
-    [[ -n "$streamtitle" ]] && echo -e "BGM playing: \e[1m${streamtitle}\e[0m"
-
-    echo "$(date +%H:%M:%S) - ${core} - ${rompath:-$gamename}" >>/tmp/SAM_Games.log
-    echo "${gamename} (${core})" >/tmp/SAM_Game.txt
-
-    # Update /tmp/ACTIVEGAME for PlayLog, Zaparoo, and external trackers
-    echo "${rompath:-$gamename}" > /tmp/ACTIVEGAME
-
-    if [ "${ttyenable}" == "yes" ]; then
-        local tty_gamename="${gamename}"
-        if [[ "${ttyname_cleanup}" == "yes" ]]; then tty_gamename="$(echo "${tty_gamename}" | sed 's/ *([^)]*) *$//')"; fi
-        if [[ -n "$streamtitle" ]]; then tty_gamename="${tty_gamename} - BGM: ${streamtitle}"; fi
-        
-        tty_currentinfo=(
-            [core_pretty]="${CORE_PRETTY[${core}]}" [name]="${tty_gamename}" [core]="${tty_corename}"
-            [date]=$EPOCHSECONDS [counter]=${gametimer} [name_scroll]="${tty_gamename:0:21}"
-            [name_scroll_position]=0 [name_scroll_direction]=1 [update_pause]=${ttyupdate_pause}
-        )
-        declare -p tty_currentinfo | sed 's/declare -A/declare -gA/' >"${tty_currentinfo_file}"
-        write_to_TTY_cmd_pipe "display_info" &
-        SECONDS=$((EPOCHSECONDS - tty_currentinfo[date]))
-    fi
-
-
-	# Time to launch this puppy
-    echo "${launch_cmd}" >/dev/MiSTer_cmd
-    
-    if [ -n "${post_launch_hook}" ]; then
-        eval "${post_launch_hook}"
-    fi
-
-    sleep 1
-    activity_reset
-    return 0
-}
-
 # ========= SAM START AND STOP =========
 
 function sam_start() {
 	local core="$1"
-	if use_samd; then
-		env_check
-		samd_daemon || return 1
-		samd_video_setup
-		# Like the bash engine, start means restart: a running session ends
-		# first so new settings (a roulette timer, a core) take effect.
-		samd_mode_lists
-		samd_cmd stop &>/dev/null
-		echo "Starting SAM."
-		local out
-		if ! out=$(samd_cmd start ${core} 2>&1); then
-			echo "${out}" >&2
-			# From the menu, say why instead of nothing happening.
-			if (( MENU_LOADED == 1 )); then
-				dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ SAM could not start ]" \
-				       --msgbox "${out#samd: }" 0 0
-			fi
-			return 1
-		fi
-		return
-	fi
 	env_check
-	# Terminate any other running SAM processes
-	there_can_be_only_one
-	update_samini	
-	read_samini
-	mcp_start
-	sam_prep
-	disable_bootrom # Disable NES Bootrom until Reboot
-	bgm_start
-	tty_start
-	echo "Starting SAM in the background."
-	
-	[[ "$samvideo" == "yes" ]] && echo "Samvideo mode. Please wait for video to load"
-	
-	# avoid double‐launch
-	if tmux has-session -t SAM 2>/dev/null; then
-		samdebug "SAM session already exists—skipping."
-		return
+	samd_daemon || return 1
+	samd_video_setup
+	# Start means restart: a running session ends first so new settings (a
+	# roulette timer, a core) take effect.
+	samd_mode_lists
+	samd_cmd stop &>/dev/null
+	echo "Starting SAM."
+	local out
+	if ! out=$(samd_cmd start ${core} 2>&1); then
+		echo "${out}" >&2
+		# From the menu, say why instead of nothing happening.
+		if (( MENU_LOADED == 1 )); then
+			dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ SAM could not start ]" \
+			       --msgbox "${out#samd: }" 0 0
+		fi
+		return 1
 	fi
-	
-	# Launch tmux and background it
-	(
-	   tmux new-session -d \
-		 -x 180 -y 40 \
-		 -n "-= SAM Monitor -- Detach with ctrl-b, then push d =-" \
-		 -s SAM \
-		 "${misterpath}/Scripts/MiSTer_SAM_on.sh loop_core"
-	) &
-
 }
 
 
@@ -3157,51 +2356,6 @@ function there_can_be_only_one() {
 }
 
 
-function kill_all_sams() {
-	# Kill all SAM processes except for currently running
-	ps -ef | grep -i '[M]iSTer_SAM' | awk -v me=${sampid} '$1 != me {print $1}' | xargs kill &>/dev/null
-}
-
-function play_or_exit() {
-	sam_cleanup
-	if [[ "${playcurrentgame}" == "yes" ]]; then
-		if [[ ${mute} == "core" ]]; then
-			sleep 1
-			if [ "${nextcore}" == "arcade" ]; then
-				echo "load_core ${mra}" >/dev/MiSTer_cmd
-			elif [ "${nextcore}" == "amiga" ]; then
-				echo "${rompath}" > "${amigapath}"/shared/ags_boot
-				if [ -f "/media/fat/_Console/Amiga.mgl" ]; then
-					echo "load_core /media/fat/_Computer/Amiga.mgl" >/dev/MiSTer_cmd
-				else
-					echo "load_core ${amigacore}" >/dev/MiSTer_cmd
-				fi
-			else
-				echo "load_core /tmp/SAM_Game.mgl" >/dev/MiSTer_cmd
-			fi
-		fi
-	else
-		# Retry up to 3 times until /tmp/CORENAME contains MENU
-		for i in {1..3}; do
-			echo "load_core /media/fat/menu.rbf" >/dev/MiSTer_cmd
-			sleep 2
-			if grep -q "MENU" /tmp/CORENAME 2>/dev/null; then
-				break
-			fi
-			echo "Attempt $i: Waiting for MENU..."
-			sleep 1
-		done
-		: > /tmp/ACTIVEGAME
-		echo "Thanks for playing!"
-	fi
-
-	[ "${samvideo}" == "yes" ] && kill -9 "$(ps -o pid,args | grep '[m]player' | awk '{print $1}' | head -1)" 2>/dev/null
-	bgm_stop
-	tty_exit
-
-	ps -ef | grep -i '[M]iSTer_SAM_on.sh' | xargs --no-run-if-empty kill &>/dev/null
-}
-
 
 
 
@@ -3211,31 +2365,14 @@ function play_or_exit() {
 function mcp_start() {
 	# MCP monitors when SAM should be launched. 
 	# "menuonly" and "samtimeout" determine when MCP launches SAM
-	# With samd, the engine is the watcher.
-	if use_samd; then
-		samd_daemon
-		return
-	fi
-	
-	if [ -z "$(pidof MiSTer_SAM_MCP)" ]; then
-		tmux new-session -s MCP -d "${mrsampath}/MiSTer_SAM_MCP"
-	fi
+	# samd is the watcher.
+	samd_daemon
 }
 
-function activity_reset() {
-		truncate -s 0 "$joy_activity_file"
-		truncate -s 0 "$mouse_activity_file"
-		truncate -s 0 "$key_activity_file"
-}
-								 
 function tmp_reset() {
-	if use_samd; then
-		# Keep the engine's socket and its sound-restore record.
-		rm -rf /tmp/.SAM_List /tmp/SAM* /tmp/MiSTer_SAM*
-		find /tmp/.SAM_tmp -mindepth 1 -maxdepth 1 ! -name 'samd.sock*' ! -name volume-restore -exec rm -rf {} + 2>/dev/null
-	else
-		[[ -d /tmp/.SAM_List ]] && rm -rf /tmp/.SAM* /tmp/SAM* /tmp/MiSTer_SAM*
-	fi
+	# Keep the engine's socket and its sound-restore record.
+	rm -rf /tmp/.SAM_List /tmp/SAM* /tmp/MiSTer_SAM*
+	find /tmp/.SAM_tmp -mindepth 1 -maxdepth 1 ! -name 'samd.sock*' ! -name volume-restore -exec rm -rf {} + 2>/dev/null
 	mkdir -p /tmp/.SAM_List  /tmp/.SAM_tmp 
 }
 
@@ -3248,142 +2385,6 @@ function init_paths() {
 	[ -e "${tmpfile2}" ] && { rm "${tmpfile2}"; }
 	touch "${tmpfile}"
 	touch "${tmpfile2}"
-}
-
-function sam_prep() {
-	
-	# samvideo and ratings filter can't both be set
-	# TODO make this smarter
-	if [ "${rating}" == "yes" ]; then
-		samvideo=no
-	fi
-	[ ! -d "/tmp/.SAM_tmp/SAM_config" ] && mkdir -p "/tmp/.SAM_tmp/SAM_config"
-	[ ! -d "${misterpath}/video" ] && mkdir -p "${misterpath}/video"
-	[[ -f /tmp/SAM_game.previous.mgl ]] && rm /tmp/SAM_game.previous.mgl
-	[[ ! -d "${mrsampath}" ]] && mkdir -p "${mrsampath}"
-	[[ ! -d "${mrsamtmp}" ]] && mkdir -p "${mrsamtmp}"
-	mkdir -p /media/fat/Games/SAM &>/dev/null
-	[ ! -d "/tmp/.SAM_tmp/Amiga_shared" ] && mkdir -p "/tmp/.SAM_tmp/Amiga_shared"
-	if [ -d "${amigapath}/shared" ] && [ "$(mount | grep -ic "${amigapath}"/shared)" == "0" ]; then
-		if [ "$(du -m "${amigapath}/shared" | cut -f1)" -lt 30 ]; then
-			cp -r --force "${amigapath}"/shared/* /tmp/.SAM_tmp/Amiga_shared &>/dev/null
-			mount --bind "/tmp/.SAM_tmp/Amiga_shared" "${amigapath}/shared"
-		else
-			echo "WARNING: ${amigapath}/shared folder is bigger than 30 MB. Items in shared folder won't be accessible while SAM is running."
-			mount --bind "/tmp/.SAM_tmp/Amiga_shared" "${amigapath}/shared"
-		fi
-	fi
-	
-	#Downloads rating lists and sets the corelist to match only cores with rated lists
-	if [ "${kids_safe}" == "yes" ]; then
-		rating="kids"
-	fi
-
-	if [ "${rating}" != "no" ]; then	
-	    local missing=()
-
-		# make sure the target dir exists
-		mkdir -p "${mrsampath}/SAM_Rated"
-		# check each expected file
-		for f in "${RATED_FILES[@]}"; do
-			if [[ ! -f "${mrsampath}/SAM_Rated/$f" ]]; then
-				missing+=( "$f" )
-			fi
-		done
-		if (( ${#missing[@]} )); then
-			echo "Missing rating lists: ${missing[*]}"
-			echo "Downloading..."
-			if ! get_ratedlist; then
-				echo "Ratings Filter failed downloading."
-				return 1
-			fi
-		else
-			echo "All rating lists present."
-		fi
-
-		#Set corelist to only include cores with rated lists
-		# build glr from the files on disk
-		if [ "${rating}" == "kids" ]; then
-			readarray -t glr < <(
-			  find "${mrsampath}/SAM_Rated" -name "*_rated.txt" \
-				| awk -F'/' '{print $NF}' \
-				| awk -F'_'  '{print $1}'
-			)
-		else
-			readarray -t glr < <(
-			  find "${mrsampath}/SAM_Rated" -name "*_mature.txt" \
-				| awk -F'/' '{print $NF}' \
-				| awk -F'_'  '{print $1}'
-			)
-		fi
-
-		# intersect glr with corelist
-		clr=()
-		for g in "${glr[@]}"; do
-		  for c in "${corelist[@]}"; do
-			[[ "$c" == "$g" ]] && clr+=("$c")
-		  done
-		done
-
-		# if no overlap, warn & use the full rated list
-		if (( ${#clr[@]} == 0 )); then
-		  echo "Warning: none of your enabled cores match the '${rating}' list."
-		  echo "→ Falling back to ALL rated cores."
-		  clr=( "${glr[@]}" )
-		else
-		  # otherwise show which cores have no rating file
-		  readarray -t nclr < <(
-			printf '%s\n' "${clr[@]}" "${corelist[@]}" \
-			  | sort \
-			  | uniq -iu
-		  )
-		  #echo "Rating lists missing for cores: ${nclr[*]}"
-		fi
-
-		# finally, write out the new corelist
-		printf "%s\n" "${clr[@]}" > "${corelistfile}"
-
-	fi
-	
-	[ "${coreweight}" == "yes" ] && echo "Weighted core mode active."
-	[ "${samdebuglog}" == "yes" ] && rm /tmp/samdebug.log 2>/dev/null
-	if [ "${samvideo}" == "yes" ]; then
-	
-		# Hide login prompt
-		echo -e '\033[2J' > /dev/tty1
-		# Hide blinking cursor
-		echo 0 > /sys/class/graphics/fbcon/cursor_blink
-		echo -e '\033[?17;0;0c' > /dev/tty1 
-		
-		misterini_apply_temp
-		get_dlmanager
-		if [ ! -f "${mrsampath}"/mplayer ] || [ ! -f "${mrsampath}"/ytdl ]; then
-			if [ -f "${mrsampath}"/mplayer.zip ]; then
-				unzip -ojq "${mrsampath}"/mplayer.zip -d "${mrsampath}"
-				curl_download "${mrsampath}"/ytdl "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux_armv7l"
-			else
-				get_samvideo
-			fi
-		fi
-
-		if { [ "$samvideo_source" == "local" ] || [ "$samvideo_source" == "youtube" ]; } && [ "$samvideo_tvc" == "yes" ]; then
-			samini_mod samvideo_tvc no
-		fi
-	fi
-	# Mute Global Volume
-	# if Volume.dat exists, try to mute only if needed
-	if [ "${mute}" != "no" ]; then
-		if [ -f "${configpath}/Volume.dat" ]; then
-		  only_mute_if_needed
-	
-		# if Volume.dat doesn’t exist yet, create it *and* mute
-		else
-		  # create a “level=0 + mute” byte = 0x10
-		  write_byte "${configpath}/Volume.dat" "10"
-		  echo "volume mute" > /dev/MiSTer_cmd
-		  samdebug "Volume.dat created (0x10) and muted."
-		fi
-	fi
 }
 
 function sam_cleanup() {
@@ -3414,12 +2415,7 @@ function sam_cleanup() {
 }
 
 function sam_monitor() {
-	if use_samd; then
-		samd_monitor
-		return
-	fi
-
-    tmux attach-session -t SAM
+	samd_monitor
 }
 
 function sam_enable() { # Enable autoplay
@@ -3503,7 +2499,7 @@ function sam_disable() { # Disable autoplay
 
 function env_check() {
 	# Check if we've been installed
-	if [ ! -f "${mrsampath}/samindex" ] || [ ! -f "${mrsampath}/MiSTer_SAM_MCP" ]; then
+	if [ ! -x "${mrsampath}/samd" ]; then
 		echo " SAM required files not found."
 		echo " Installing now."
 		sam_update autoconfig
@@ -3592,48 +2588,6 @@ function skipmessage() {
     fi
 }
 
-function skipmessage_ao486() {
-		sleep "$skiptime"
-		samdebug "Button pushes sent to (hopefully) skip past selection screens"
-		"${mrsampath}/mbc" raw_seq :02
-		sleep 1
-		"${mrsampath}/mbc" raw_seq :22
-		sleep 1
-		"${mrsampath}/mbc" raw_seq :1C
-		sleep 1
-		"${mrsampath}/mbc" raw_seq :19
-		sleep 1
-		"${mrsampath}/mbc" raw_seq :32
-		sleep 1
-		"${mrsampath}/mbc" raw_seq :3B
-
-}
-
-function mglfavorite() {
-	# Add current game to _Favorites folder
-
-	if [ ! -d "${misterpath}/_Favorites" ]; then
-		mkdir -p "${misterpath}/_Favorites"
-	fi
-	cp /tmp/SAM_Game.mgl "${misterpath}/_Favorites/$(cat /tmp/SAM_Game.txt).mgl"
-
-}
-
-function ignoregame() {
-	declare -l currentrbf="$(cat /tmp/SAM_Games.log | tail -n1 | awk -F- '{print $2}')"
-	currentgame="$(cat /tmp/SAM_Games.log | tail -n1 | awk 'BEGIN{FS=OFS="\-"; }{for(i=3;i<NF;i++) printf "%s", $i OFS; print $NF }')"
-	cr=`echo $currentrbf`
-	cg=`echo $currentgame`
-	if [ ! -f "${gamelistpath}/${cr}_excludelist.txt" ]; then
-		touch "${gamelistpath}/${cr}_excludelist.txt"
-	fi	
-	echo ${cg} >> "${gamelistpath}/${cr}_excludelist.txt"
-	echo "${currentgame:1} added to ${cr}_excludelist.txt"
-	echo ""
-	echo "Tip: If you want to add the game again, go to ${gamelistpath}/${cr}_excludelist.txt"
-	echo ""
-}
-	
 
 function delete_from_corelist() { # delete_from_corelist core tmp
 	if [ -z "$2" ]; then
@@ -3655,35 +2609,8 @@ function delete_from_corelist() { # delete_from_corelist core tmp
 }
 
 
-function reset_core_gl() { # args ${nextcore}
-	echo " Deleting old game lists for ${1^^}..."
-	rm "${gamelistpath}/${1}_gamelist.txt" &>/dev/null
-	sync "${gamelistpath}"
-}
 
 
-
-function core_error_checklist() { # core_error core /path/to/ROM
-		delete_from_corelist "${1}"
-		echo " List of cores is now: ${corelist[*]}"
-		declare -g romloadfails=0
-		# Load a different core
-		next_core
-
-}
-
-
-function disable_bootrom() {
-	if [ "${disablebootrom}" == "yes" ]; then
-		# Make Bootrom folder inaccessible until restart
-		mkdir -p /tmp/.SAM_List/Bootrom
-		[ -d "${misterpath}/Bootrom" ] && [ "$(mount | grep -ic 'bootrom')" == "0" ] && mount --bind /tmp/.SAM_List/Bootrom "${misterpath}/Bootrom"
-		# Disable Nes bootroms except for FDS Bios (boot0.rom)
-		[ -f "${misterpath}/Games/NES/boot1.rom" ] && [ "$(mount | grep -ic 'nes/boot1.rom')" == "0" ] && touch "$brfake" && mount --bind "$brfake" "${misterpath}/Games/NES/boot1.rom"
-		[ -f "${misterpath}/Games/NES/boot2.rom" ] && [ "$(mount | grep -ic 'nes/boot2.rom')" == "0" ] && touch "$brfake" && mount --bind "$brfake" "${misterpath}/Games/NES/boot2.rom"
-		[ -f "${misterpath}/Games/NES/boot3.rom" ] && [ "$(mount | grep -ic 'nes/boot3.rom')" == "0" ] && touch "$brfake" && mount --bind "$brfake" "${misterpath}/Games/NES/boot3.rom"
-	fi
-}
 
 function mute() {
 	if [ "${mute}" == "core" ]; then
@@ -3734,27 +2661,6 @@ function write_byte() {
   printf '%b' "\\x$hex" > "$f" && sync
 }
 
-# Sets the “mute” bit in Volume.dat without altering your current volume level.
-# Then issues a live “volume mute” command to the running MiSTer core.
-function global_mute() {
-	local f="${configpath}/Volume.dat"
-	local cur m hex
-	
-	# read the single-byte value, e.g. "05"
-	cur=$(xxd -p -c1 "$f")
-	
-	# OR in the mute-flag (0x10)
-	m=$(( 0x$cur | 0x10 ))
-	
-	# format back to two-digit hex, then write that single byte
-	hex=$(printf '%02x' "$m")
-	write_byte "$f" "$hex"
-	
-	# immediately mute the live core
-	echo "volume mute" > /dev/MiSTer_cmd
-	samdebug "WRITE TO SD: Global mute → Volume.dat"
-}
-
 function global_unmute() {
 	local f="${configpath}/Volume.dat"
 	local cur hex u
@@ -3767,22 +2673,6 @@ function global_unmute() {
 	samdebug "WRITE TO SD: Restored Volume.dat"
 }
 
-
-function only_mute_if_needed() {
-  local f="${configpath}/Volume.dat"
-  local cur
-
-  # 1) read the single byte as two hex digits, e.g. "05" or "15"
-  cur=$(xxd -p -c1 "$f")
-
-  # 2) test bit 4 (0x10).  If (cur & 0x10) == 0 then we’re not muted yet.
-  if (( (0x$cur & 0x10) == 0 )); then
-    samdebug "Volume not yet muted (Volume.dat=0x$cur) → muting now"
-    global_mute
-  else
-    samdebug "Already muted (Volume.dat=0x$cur) → skipping write"
-  fi
-}
 
 
 function only_unmute_if_needed() {
@@ -3804,60 +2694,6 @@ function only_unmute_if_needed() {
 }
 
 
-function check_zips() { # check_zips core
-	# Check if zip still exists
-	#samdebug "Checking zips in file..."
-	unset zipsondisk
-	unset zipsinfile
-	unset files
-	unset newfiles
-	mapfile -t zipsinfile < <(fgrep ".zip" "${gamelistpath}/${1}_gamelist.txt" | awk -F".zip" '!seen[$1]++' | awk -F".zip" '{print $1}' | sed -e 's/$/.zip/')
-	if [ ${#zipsinfile[@]} -gt 0 ]; then
-		for zips in "${zipsinfile[@]}"; do
-			if [ ! -f "${zips}" ]; then
-				samdebug "Creating new game list because zip file[s] seems to have changed."
-				build_gamelist "${1}"
-				unset zipsinfile
-				mapfile -t zipsinfile < <(fgrep ".zip" "${gamelistpath}/${1}_gamelist.txt" | awk -F".zip" '!seen[$1]++' | awk -F".zip" '{print $1}' | sed -e 's/$/.zip/')
-				break
-				return
-			fi
-		done
-		#samdebug "Done."
-        #samdebug -n "Checking zips on disk..."
-        if [ "${checkzipsondisk}" == "yes" ] || [ "${force_zip_scan}" == "yes" ]; then
-                # Check for new zips
-                corepath="$(samindex -q -s "${1}" -d |awk -F':' '{print $2}')"
-                readarray -t files <<< "$(find "${corepath}" -maxdepth 2 -type f -name "*.zip")"
-                extgrep=$(echo ".${CORE_EXT[${1}]}" | sed -e "s/,/\\\|/g"| sed 's/,/,./g')
-                # Check which files have valid roms
-                readarray -t newfiles <<< "$(printf '%s\n'  "${zipsinfile[@]}" "${files[@]}"  | sort | uniq -iu )"
-                if [[ "${newfiles[*]}" ]]; then
-                        for f in "${newfiles[@]}"; do
-                                if [ -f "${f}" ]; then
-                                        if "${mrsampath}"/partun -l "${f}" --ext "${extgrep}" | grep -q "${extgrep}"; then
-                                                zipsondisk+=( "${f}" )
-                                        fi
-                                else
-                                        samdebug "Zip file ${f} not found"
-                                fi
-                        done
-                fi
-                if [[ "${zipsondisk[*]}" ]]; then
-                        result="$(printf '%s\n' "${zipsondisk[@]}")"
-                        if [[ "${result}" ]]; then
-                                samdebug "Found new zip file[s]: ${result##*/}"
-                                build_gamelist "${1}"
-                                force_zip_scan="No"
-                                return
-                        fi
-                fi
-                force_zip_scan="No"
-        fi
-	fi
-	#samdebug "Done."
-}
-	
 
 function filter_list() { # args: core
     local core=${1}
@@ -4127,31 +2963,6 @@ function sam_help() { # sam_help
 
 # ======== BACKGROUND MUSIC PLAYER FUNCTIONS ========
 
-function bgm_start() {
-
-	if [ "${bgm}" == "yes" ]; then
-		if [ ! "$(ps -o pid,args | grep '[b]gm' | head -1)" ]; then
-			/media/fat/Scripts/bgm.sh &>/dev/null &
-			sleep 2
-		else
-			echo "BGM already running."
-		fi
-		echo -n "set playincore yes" | socat - UNIX-CONNECT:/tmp/bgm.sock &>/dev/null
-		sleep 1
-		echo -n "set playback random" | socat - UNIX-CONNECT:/tmp/bgm.sock 2>/dev/null
-		sleep 1
-		echo -n "play" | socat - UNIX-CONNECT:/tmp/bgm.sock &>/dev/null
-
-	else
-		# In case BGM is running, let's stop it
-		if [ "$(ps -o pid,args | grep '[b]gm' | head -1)" ]; then
-			bgm_stop force
-		fi
-	fi
-	
-
-}
-
 function bgm_stop() {
 
 	if [ "${bgm}" == "yes" ] || [ "$1" == "force" ]; then
@@ -4179,113 +2990,6 @@ function bgm_stop() {
 }
 
 # ======== tty2oled FUNCTIONS ========
-
-function tty_start() {
-	if [ "${ttyenable}" == "yes" ]; then 
-		[ -f /tmp/.SAM_tmp/tty_currentinfo ] && rm /tmp/.SAM_tmp/tty_currentinfo 
-		#[ -f /media/fat/tty2oled/S60tty2oled ] && /media/fat/tty2oled/S60tty2oled restart && sleep 3
-		touch "${tty_sleepfile}"
-		echo -n "Starting tty2oled... "
-		tmux new -s OLED -d "${mrsampath}/MiSTer_SAM_tty2oled" &>/dev/null
-		echo "Done."
-	fi
-}
-
-function tty_exit() {
-	if [ "${ttyenable}" == "yes" ]; then
-		echo -n "Stopping tty2oled... "
-		[[ -p ${TTY_cmd_pipe} ]] && echo "stop" >${TTY_cmd_pipe} &
-		tmux kill-session -t OLED &>/dev/null
-		rm "${tty_sleepfile}" &>/dev/null
-		#/media/fat/tty2oled/S60tty2oled restart 
-		#sleep 5
-
-		echo "Done."
-	fi
-}
-
-function write_to_TTY_cmd_pipe() {
-	[[ -p ${TTY_cmd_pipe} ]] && echo "${@}" >${TTY_cmd_pipe}
-}
-
-# --- Function to modify MiSTer.ini for SAM Video ---
-function misterini_apply_temp() {
-    # Check if sv_inimod is set to "no"
-    if [ "$sv_inimod" == "no" ]; then
-        echo "sv_inimod is set to 'no'. Skipping MiSTer.ini modification."
-        return 0
-    fi
-
-    # Exit if MiSTer.ini doesn't exist
-    if [ ! -f "$ini_file" ]; then
-        echo "Error: $ini_file not found."
-        return 1
-    fi
-
-    # Check if it's *already* mounted by us
-    if mountpoint -q "$ini_file"; then
-        echo "MiSTer.ini is already temporarily mounted. Skipping."
-        return 0
-    fi
-
-    echo "Checking and applying temporary settings to $ini_file."
-
-    # --- Desired settings logic (Copied from your function) ---
-    local fb_terminal="1"
-    local vga_scaler="1"
-    local video_mode
-
-    if [ "$samvideo_output" == "hdmi" ]; then
-        if [ "${sv_aspectfix_vmode}" == "yes" ]; then
-            video_mode="6"
-        else
-            video_mode="8"
-        fi
-    elif [ "$samvideo_output" == "crt" ]; then
-        if [ "$samvideo_source" == "youtube" ]; then
-            samvideo_crtmode="${samvideo_crtmode320}"
-        elif [ "$samvideo_source" == "archive" ]; then
-            samvideo_crtmode="${samvideo_crtmode640}"
-        fi
-        video_mode="$(echo "$samvideo_crtmode" | awk -F'=' '{print $2}')"
-    else
-        echo "Unknown video output mode: $samvideo_output"
-        return 1
-    fi
-
-    # --- INI Modification Logic ---
-    # We now write to our *temporary file*, not the original.
-    
-    # Use awk to read the *original* file and write to the *temp* file.
-    awk '
-    BEGIN { inside_menu = 0 }
-    /^\[[Mm][Ee][Nn][Uu]\]/ { inside_menu = 1; next }
-    /\[.*\]/ && !/^\[[Mm][Ee][Nn][Uu]\]/ { inside_menu = 0 }
-    !inside_menu { print }
-    ' "$ini_file" > "$sv_ini_temp_file"
-
-    # Append the new [Menu] section to the temp file
-    {
-        echo ""
-        echo "[Menu]"
-        echo "; Settings temporarily overridden by SAM Video via bind mount."
-        echo "video_mode=$video_mode"
-        echo "vga_scaler=$vga_scaler"
-        echo "fb_terminal=$fb_terminal"
-    } >> "$sv_ini_temp_file"
-
-    # --- Bind Mount Logic ---
-    # This is the new part. It requires sudo.
-    echo "Applying temporary settings via bind mount..."
-    if ! sudo mount --bind "$sv_ini_temp_file" "$ini_file"; then
-        echo "Error: SAM failed to bind mount."
-        rm -f "$sv_ini_temp_file" # Clean up
-        return 1
-    fi
-
-    echo "MiSTer.ini is now temporarily modified."
-    return 0
-}
 
 # --- Function to restore MiSTer.ini from backup ---
 # Reverts the entire MiSTer.ini file from the backup, if enabled.
@@ -4316,153 +3020,7 @@ function misterini_restore() {
     return 0
 }
 
-function dl_video() {
-    rm -f "$tmpvideo"
 
-    if [ "$download_manager" = "yes" ]; then
-        /media/fat/linux/aria2c \
-            --dir="$(dirname "$tmpvideo")" \
-            --file-allocation=none \
-            -o "$(basename "$tmpvideo")" \
-            -s 4 -x 4 -k 1M \
-            --summary-interval=0 \
-            --console-log-level=warn \
-            --download-result=hide \
-            --quiet=false \
-            --allow-overwrite=true \
-            --ca-certificate=/etc/ssl/certs/cacert.pem \
-            "${1}"
-    else
-        wget -q --show-progress -O "$tmpvideo" "${1}"
-    fi
-
-    # Check if the download was successful
-    if [ $? -eq 0 ] && [ "$keep_local_copy" == "yes" ]; then
-        # Reuse `local_svfile` for saving the local copy
-        cp "$tmpvideo" "$local_svfile"
-    fi
-}
-
-function sv_yt_download() {
-    local resolution="$1" # Resolution (360 or 240)
-    local list_file="$2"  
-
-    samvideo_list="/tmp/.SAM_List/sv_youtube_list.txt"
-    local format="best[height=${resolution}][ext=mp4]"
-
-    # Ensure the samvideo_list is populated
-    if [ ! -s "${samvideo_list}" ]; then
-        cp "${list_file}" "${samvideo_list}"
-    fi
-
-    echo "Please wait... downloading file"
-    local url=""
-    while [ -z "$url" ]; do
-        url=$(shuf -n1 ${samvideo_list})
-        "${mrsampath}/ytdl" --format "${format}" --no-continue -o "/tmp/%(title)s (YT).mp4" "$url"
-        exit_code=$?
-
-        if [ $exit_code -eq 0 ]; then
-            echo "Download successful!"
-            sv_selected=$(ls /tmp | grep "(YT)")
-            mv "/tmp/${sv_selected}" "${tmpvideo}"
-            break
-        else
-            echo "Invalid URL or download error. Retrying with another URL..."
-            awk -v Line="$url" '!index($0, Line)' "${list_file}" >${tmpfile} && cp -f ${tmpfile} "${list_file}"
-            cp "${list_file}" "${samvideo_list}"
-            url=""
-        fi
-    done
-
-    # Update samvideo_list to remove the processed URL
-    awk -v Line="$url" '!index($0, Line)' "${samvideo_list}" >${tmpfile} && cp -f ${tmpfile} "${samvideo_list}"
-
-    # Set resolution-specific variables
-    if [ "$resolution" -eq 360 ]; then
-        res="$(LD_LIBRARY_PATH=${mrsampath} ${mrsampath}/mplayer -vo null -ao null -identify -frames 0 "$tmpvideo" 2>/dev/null | grep "VIDEO:" | awk '{print $3}')"
-        res_space=$(echo "$res" | tr 'x' ' ')
-    else
-        res_space="640 240"
-    fi
-}
-
-function sv_ar_download() {
-    local resolution="$1"   # Resolution, 480 or 240
-    local list_file="$2"    # Associated list file, sv_archive_hdmilist or sv_archive_crtlist
-
-    samvideo_list="/tmp/.SAM_List/sv_archive_list.txt"
-    local http_archive="${list_file//https/http}"
-
-    # Populate the samvideo_list if it's empty
-    if [ ! -s "${samvideo_list}" ]; then
-        curl_download /tmp/SAMvideos.xml "${http_archive}"
-        grep -o '<file name="[^"]\+\.avi"' /tmp/SAMvideos.xml \
-            | sed 's/<file name="//;s/"$//' \
-            | sed 's/&nbsp;/ /g; s/&amp;/\&/g; s/&lt;/\</g; s/&gt;/\>/g; s/&quot;/\"/g; s/#&#39;/\'"'"'/g; s/&ldquo;/\"/g; s/&rdquo;/\"/g;' \
-            > "${samvideo_list}"
-    fi
-
-    # Select a video and check availability
-    while true; do
-        if [ "$samvideo_tvc" == "yes" ]; then
-            samvideo_tvc
-        else
-            sv_selected="$(shuf -n1 "${samvideo_list}")"
-        fi
-        sv_selected_url="${http_archive%/*}/${sv_selected}"
-
-        # Check if the URL is available using wget
-        samdebug "Checking availability of ${sv_selected_url}..."
-        if wget --spider --quiet "${sv_selected_url}"; then
-            samdebug "URL is available: ${sv_selected_url}"
-            break
-        else
-            samdebug "URL is not available: ${sv_selected_url}. Removing from list and selecting another."
-            awk -v Line="$sv_selected" '!index($0, Line)' "${samvideo_list}" >"${tmpfile}" && cp -f "${tmpfile}" "${samvideo_list}"
-        fi
-    done
-
-    tmpvideo="/tmp/SAMvideo.avi"
-	local local_svfile="${samvideo_path}/$(echo "$sv_selected" | sed "s/[\":?]//g")"
-	samdebug "Checking if file is available locally...$local_svfile"
-
-
-    if [ -f "$local_svfile" ]; then
-        echo "Local file exists: $local_svfile"
-        cp "$local_svfile" "$tmpvideo"
-    else
-        echo "Preloading ${sv_selected} from archive.org for smooth playback"
-        dl_video "${sv_selected_url}"
-    fi
-
-    # Update samvideo_list to remove the processed file 
-	if [ "$samvideo_tvc" == "no" ]; then
-		awk -vLine="$sv_selected" '!index($0,Line)' "${samvideo_list}" >${tmpfile} && cp -f ${tmpfile} "${samvideo_list}"
-	fi
-
-    # Set resolution-specific variables
-    if [ "$resolution" -eq 480 ]; then
-        res_space="640 480"
-    else
-        res_space="640 240"
-    fi
-}
-
-
-
-function sv_local() {
-	samvideo_list="/tmp/.SAM_List/sv_local_list.txt"
-	if [ ! -s ${samvideo_list} ]; then
-		find "$samvideo_path" -type f > ${samvideo_list}
-	fi
-	tmpvideo=$(cat ${samvideo_list} | shuf -n1)
-	awk -vLine="$tmpvideo" '!index($0,Line)' ${samvideo_list} >${tmpfile} && cp -f ${tmpfile} ${samvideo_list}
-	res="$(LD_LIBRARY_PATH=${mrsampath} ${mrsampath}/mplayer -vo null -ao null -identify -frames 0 "$tmpvideo" 2>/dev/null | grep "VIDEO:" | awk '{print $3}')"
-	res_space=$(echo "$res" | tr 'x' ' ')
-	sv_selected="$(basename "${tmpvideo}")"
-
-}
 
 function samvideo_tvc() {
     if [ ! -f "${gamelistpath}/nes_tvc.txt" ]; then
@@ -4527,82 +3085,6 @@ function samvideo_tvc() {
 }
 
 
-
-## Play video
-function samvideo_play() {
-	if [ "${samvideo_source}" == "youtube" ] && [ "$samvideo_output" == "hdmi" ]; then
-		sv_yt_download 360 "${sv_youtube_hdmilist}"
-	elif [ "${samvideo_source}" == "youtube" ] && [ "$samvideo_output" == "crt" ]; then
-		sv_yt_download 240 "${sv_youtube_crtlist}"
-	elif [ "${samvideo_source}" == "archive" ] && [ "$samvideo_output" == "hdmi" ]; then
-		sv_ar_download 480 "${sv_archive_hdmilist}"
-	elif [ "${samvideo_source}" == "archive" ] && [ "$samvideo_output" == "crt" ]; then
-		sv_ar_download 240 "${sv_archive_crtlist}"
-	elif [ "${samvideo_source}" == "local" ]; then
-		sv_local
-	fi
-	
-	if [ -z "${sv_selected}" ]; then
-		echo "Error while downloading"
-		echo "1" > "$sv_gametimer_file"
-		return
-	fi
-	
-	sv_gametimer="$(LD_LIBRARY_PATH=${mrsampath} ${mrsampath}/mplayer -vo null -ao null -identify -frames 0 "$tmpvideo" 2>/dev/null | grep "ID_LENGTH" | sed 's/[^0-9.]//g' | awk -F '.' '{print $1}')"
-	sv_title=${sv_selected%.*}
-
-	#Show tty2oled splash
-	if [ "${ttyenable}" == "yes" ]; then
-		tty_currentinfo=(
-			[core_pretty]="SAM Video Player"
-			[name]="${sv_title}"
-			[core]=SAM_splash
-			[date]=$EPOCHSECONDS
-			[counter]=${sv_gametimer}
-			[name_scroll]="${sv_title:0:21}"
-			[name_scroll_position]=0
-			[name_scroll_direction]=1
-			[update_pause]=${ttyupdate_pause}
-		)
-	
-		declare -p tty_currentinfo | sed 's/declare -A/declare -gA/' >"${tty_currentinfo_file}"
-		tty_displayswitch=$(($gametimer / $ttycoresleep - 1))
-		write_to_TTY_cmd_pipe "display_info" &		
-		local elapsed=$((EPOCHSECONDS - tty_currentinfo[date]))
-		SECONDS=${elapsed}
-	fi
-	
-	
-	if [ "$mute" != "no" ] || [ "$bgm" == "yes" ]; then
-		options="-nosound"
-	fi
-	
-	
-	if [ -s "$tmpvideo" ]; then
-		: > /tmp/ACTIVEGAME
-		echo load_core /media/fat/menu.rbf > /dev/MiSTer_cmd
-		sleep "${samvideo_displaywait}"
-		# TODO delete blinking cursor
-		#echo "\033[?25l" > /dev/tty1
-		#setterm -cursor off
-		echo $(("$sv_gametimer" + 2)) > "$sv_gametimer_file"
-		${mrsampath}/mbc raw_seq :43
-		vmode -r ${res_space} rgb32
-		echo -e "\nPlaying video now.\n"
-		echo -e "Title: ${sv_selected%.*}"
-		echo -e "Resolution: ${res_space}"
-		echo -e "Length: ${sv_gametimer} seconds\n"
-
-		nice -n -20 env LD_LIBRARY_PATH=${mrsampath} ${mrsampath}/mplayer -msglevel all=0:statusline=5 "${options}" "$tmpvideo" 2>/dev/null 
-		rm "$sv_gametimer_file" 2>/dev/null
-	else
-		echo "No video was downloaded. Skipping video playback.."
-		echo "1" > "$sv_gametimer_file"
-		return
-	fi
-	#echo load_core /media/fat/menu.rbf > /dev/MiSTer_cmd
-	#next_core
-}
 
 
 
@@ -4686,7 +3168,7 @@ function get_samd() {
 	mv -f "${tmp}" "${mrsampath}/samd" && chmod +x "${mrsampath}/samd"
 	sync
 	echo " Done."
-	(( was_running )) && use_samd && samd_daemon
+	(( was_running )) && samd_daemon
 	return 0
 }
 
@@ -4742,20 +3224,6 @@ function get_partun() {
 
 
 
-function get_samindex() {
-    echo "Downloading samindex - needed for creating gamelists..."
-    echo "Created for MiSTer by wizzo"
-    echo "https://github.com/wizzomafizzo/mrext"
-
-    # Define URLs and file paths
-    latest_url="${raw_base}/.MiSTer_SAM/samindex"
-    tmp_file="/tmp/samindex"
-    local_file="${mrsampath}/samindex"
-
-    # Check and update samindex
-    check_and_update "$latest_url" "$tmp_file" "$local_file" "samindex"
-
-}
 
 
 # get_tvc_lists fetches the commercial-to-game lists (SAM_Gamelists/
@@ -4771,44 +3239,9 @@ function get_tvc_lists() {
 }
 
 function get_samvideo() {
-    # Under samd, SAM video is the H264 core: no mplayer, no yt-dlp.
-    if use_samd; then
-        get_h264player
-        get_tvc_lists
-        return
-    fi
-    echo "Checking and updating components for SAM video playback..."
-    echo "Created for MiSTer by wizzo"
-    echo "https://github.com/wizzomafizzo/mrext"
-
-    # Define URLs and file paths
-    latest_mplayer="${raw_base}/.MiSTer_SAM/mplayer.zip"
-    tmp_mplayer="/tmp/mplayer.zip"
-    local_mplayer="${mrsampath}/mplayer.zip"
-
-    latest_ytdl="https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux_armv7l"
-    tmp_ytdl="/tmp/yt-dlp"
-    local_ytdl="${mrsampath}/ytdl"
-
-    # Check and update mplayer
-    check_and_update "$latest_mplayer" "$tmp_mplayer" "$local_mplayer" "mplayer" 
-	result=$?
-	if [ "$result" -eq 2 ] || [ ! -f "${mrsampath}/mplayer" ]; then
-        echo "Extracting mplayer..."
-        unzip -ojq "$local_mplayer" -d "${mrsampath}" || {
-            echo "Error: Failed to extract mplayer.zip" >&2
-            return 1
-        }
-        echo "mplayer updated and extracted successfully."
-    fi
-
-    # Check and update yt-dlp
-    check_and_update "$latest_ytdl" "$tmp_ytdl" "$local_ytdl" "yt-dlp" 
-
-
-    get_tvc_lists
-
-    echo "Done."
+	# SAM video is the H264 core: no mplayer, no yt-dlp.
+	get_h264player
+	get_tvc_lists
 }
 
 
@@ -4872,46 +3305,6 @@ function get_ratedlist() {
 }
 
 
-get_dlmanager() {
-
-	if [ "$download_manager" = yes ]; then
-	
-		aria2_path="/media/fat/linux/aria2c"
-		
-		if [ ! -f "$aria2_path" ]; then
-			
-			aria2_urls=(
-				"https://raw.githubusercontent.com/mrchrisster/0mhz-collection/main/aria2c/aria2c.zip.001"
-				"https://raw.githubusercontent.com/mrchrisster/0mhz-collection/main/aria2c/aria2c.zip.002"
-				"https://raw.githubusercontent.com/mrchrisster/0mhz-collection/main/aria2c/aria2c.zip.003"
-				"https://raw.githubusercontent.com/mrchrisster/0mhz-collection/main/aria2c/aria2c.zip.004"
-				
-			)	
-			echo ""
-			echo -n "Installing aria2c Download Manager... "
-			for url in "${aria2_urls[@]}"; do
-				file_name=$(basename "${url%%\?*}")
-				curl -s --insecure -L $url -o /tmp/"$file_name"
-				if [ $? -ne 0 ]; then
-					echo "Failed to download $file_name"
-					download_manager=no
-				fi
-			done
-			
-			# Check if the download was successful
-			if [ $? -eq 0 ]; then
-				echo "Done."
-			else
-				echo "Failed."
-			fi
-		
-			cat /tmp/aria2c.zip.* > /tmp/aria2c_full.zip
-			unzip -qq -o /tmp/aria2c_full.zip -d /media/fat/linux
-
-		fi
-	fi
-}
-
 
 function sam_update() { # sam_update (next command)
 	declare -g raw_base="https://raw.githubusercontent.com/mrchrisster/MiSTer_SAM/${branch}"
@@ -4962,23 +3355,22 @@ function sam_update() { # sam_update (next command)
 		cp --force "/tmp/MiSTer_SAM_on.sh" "/media/fat/Scripts/MiSTer_SAM_on.sh"
 
 		get_partun
-		get_samindex
 		get_samd
 		get_mbc
 		#get_samstuff .MiSTer_SAM/MiSTer_SAM.default.ini
 		get_samstuff .MiSTer_SAM/MiSTer_SAM_init
-		get_samstuff .MiSTer_SAM/MiSTer_SAM_MCP
 		get_samstuff .MiSTer_SAM/MiSTer_SAM_menu.sh
 		get_samstuff .MiSTer_SAM/MiSTer_SAM_tty2oled
-		get_samstuff .MiSTer_SAM/MiSTer_SAM_joy.py
 		if [ ! -f "${mrsampath}/sam_controllers.json" ]; then
 			get_samstuff .MiSTer_SAM/sam_controllers.json
 		fi
 		if [ "${samvideo}" == "yes" ]; then
 			get_samvideo
 		fi
-		get_samstuff .MiSTer_SAM/MiSTer_SAM_keyboard.py
-		get_samstuff .MiSTer_SAM/MiSTer_SAM_mouse.py
+		# The bash engine's helpers, gone since samd is the only engine.
+		rm -f "${mrsampath}/MiSTer_SAM_MCP" "${mrsampath}/MiSTer_SAM_MCP.py" "${mrsampath}/MiSTer_SAM_joy.py" \
+		      "${mrsampath}/MiSTer_SAM_keyboard.py" "${mrsampath}/MiSTer_SAM_mouse.py" "${mrsampath}/samindex" \
+		      "${mrsampath}/mplayer.zip"
 		get_inputmap
 		get_blacklist
 		# The game modes' own lists (GOAT, M82).

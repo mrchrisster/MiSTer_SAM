@@ -25,8 +25,8 @@ muting, game list building, SAM video and the add-on hooks run in one static
 ARM binary, `samd` (`/media/fat/Scripts/.MiSTer_SAM/samd`). The familiar
 `MiSTer_SAM_on.sh` is still the entry point: it installs and updates SAM, shows
 the dialog menu, and hands every session command (`start`, `stop`, `next`, ...)
-to samd over a Unix socket. Setting `samd="No"` in the ini falls back to the old
-bash engine, which is kept unchanged as a fallback.
+to samd over a Unix socket. samd is the only engine: the old bash engine, its MCP
+watcher and the Python input readers were removed.
 
 ## Where things live in the repository
 
@@ -44,7 +44,6 @@ MiSTer_SAM.ini                   the ini a fresh install downloads (must equal t
   SAM_Rated/                     ESRB lists for the kids / mature rating filter
   tvc/                           commercial lists (JSON)
   mbc                            key presser used to skip BIOS screens
-  (MCP, *.py, samindex, mplayer.zip ...)  the bash engine's helpers, unused under samd
 samd/                            Go source of the engine (module github.com/mrchrisster/MiSTer_SAM/samd)
   cmd/samd/                      main, the SAM controller (TUI), device checks
   internal/...                   one package per job (see go-packages.md)
