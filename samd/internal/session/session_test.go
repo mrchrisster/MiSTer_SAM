@@ -311,13 +311,15 @@ func TestStaleInputDroppedButCommandsKept(t *testing.T) {
 	}
 }
 
-func TestShutdownRestoresWithoutTouchingTheCore(t *testing.T) {
+// samd stopping (an update) leaves no attract game on screen: one menu
+// command, no waiting; the device run left NeoGeo CD playing after one.
+func TestShutdownLoadsTheMenuOnce(t *testing.T) {
 	r := newRig("nes")
 	ctx, cancel := context.WithCancel(context.Background())
 	done := r.start(ctx, "")
 	r.waitLaunch(t)
 	cancel()
-	if res := r.finish(t, done); res.end != EndShutdown || r.restored != 1 || len(r.cmd.Cmds) != 0 {
+	if res := r.finish(t, done); res.end != EndShutdown || r.restored != 1 || len(r.cmd.Cmds) != 1 || !strings.Contains(r.cmd.Cmds[0], "menu.rbf") {
 		t.Fatalf("%+v %d %v", res, r.restored, r.cmd.Cmds)
 	}
 }

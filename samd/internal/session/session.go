@@ -642,6 +642,28 @@ func (s *Session) finish(end Ending, g launch.Game) {
 		restore()
 	case EndReload:
 		// The next session takes over this game's mute and boot ROM binds.
+	case EndShutdown:
+		// samd is stopping (an update, an uninstall, a reboot): leave no
+		// attract game on screen with SAM gone, but never hold up the stop.
+		// One menu command, waited for at most two seconds, no checks.
+		s.mu.Lock()
+		hung := s.hung
+		s.mu.Unlock()
+		if g.Cmd != "" && !hung {
+			sent := make(chan struct{})
+			go func() {
+				defer close(sent)
+				if err := s.cfg.Cmd.Send("load_core " + s.cfg.MenuPath); err != nil {
+					s.cfg.Log("loading the menu: %v", err)
+				}
+			}()
+			select {
+			case <-sent:
+			case <-time.After(2 * time.Second):
+				s.cfg.Log("loading the menu: Main did not take the command")
+			}
+		}
+		restore()
 	default:
 		restore()
 	}
