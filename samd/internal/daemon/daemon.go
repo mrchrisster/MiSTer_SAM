@@ -67,6 +67,9 @@ type Options struct {
 	// Main finds MiSTer Main in /proc (default <Root>/proc): core loads,
 	// the menu and the idle check all go by it, never /tmp/CORENAME.
 	Main func() mister.MainState
+	// CPU reads a process's CPU ticks: a launch waits until Main has loaded
+	// the game. Default with the real command FIFO.
+	CPU func(pid int) (int64, bool)
 
 	Player      Player       // SAM video player; default the H264 core's
 	ArchiveBase string       // tests: archive.org download base URL
@@ -108,6 +111,9 @@ func New(o Options) *Daemon {
 		o.Cmd = mister.Cmd{Path: o.Root + mister.DefaultCmdPath}
 		if o.LaunchVerify == 0 {
 			o.LaunchVerify = 15 * time.Second
+		}
+		if o.CPU == nil {
+			o.CPU = mister.Proc{Root: o.Root}.CPUTicks
 		}
 	}
 	if o.Mount == nil {
@@ -417,6 +423,9 @@ func (d *Daemon) build() (*session.Session, error) {
 		Verify:     d.o.LaunchVerify,
 		Main:       d.o.Main,
 	}
+	if d.o.LaunchVerify > 0 && d.o.CPU != nil {
+		l.CPU, l.ReadyWait, l.FIFO = d.o.CPU, 30*time.Second, d.o.Root+mister.DefaultCmdPath
+	}
 	state := StateFile{Path: d.j("/tmp/SAM_state")}
 	gameTimer := time.Duration(v.Int("gametimer", 120)) * time.Second
 	var sp session.Picker = pk
@@ -451,6 +460,13 @@ func (d *Daemon) build() (*session.Session, error) {
 	return session.New(session.Config{
 		Takeover: d.o.LaunchVerify > 0,
 		Picker:   sp, Launcher: l, Cmd: d.o.Cmd, Extend: extend, GameTimer: gameTimer, Mode: mode,
+		BeforeMenu: func() {
+			// A stop while a game still loads: wait for it a little, not the
+			// whole load, so quitting stays quick.
+			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+			defer cancel()
+			l.WaitReady(ctx, 8*time.Second)
+		},
 		ListenJoy:      listenJoy,
 		ListenKeyboard: v.Bool("listenkeyboard", true),
 		ListenMouse:    v.Bool("listenmouse", true),

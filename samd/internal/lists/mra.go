@@ -117,12 +117,15 @@ func (t *OrientTable) Wait() {
 }
 
 func (t *OrientTable) scan() {
+	t.mu.Lock()
+	idle := t.idle
+	t.mu.Unlock()
+	defer close(idle) // after the save: Wait means written
 	found := map[string]string{} // file name (as on the card) -> H, V or -
 	for {
 		t.mu.Lock()
 		if len(t.queue) == 0 {
 			t.running = false
-			close(t.idle)
 			t.mu.Unlock()
 			break
 		}

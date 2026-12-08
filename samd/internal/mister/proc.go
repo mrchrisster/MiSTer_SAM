@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -110,6 +111,36 @@ func (p Proc) stat(pid int) (string, int64) {
 	}
 	ticks, _ := strconv.ParseInt(f[19], 10, 64)
 	return f[0], ticks
+}
+
+// CPUTicks is a process's user plus system time in clock ticks (fields 14
+// and 15 of /proc/PID/stat): Main at 100 % while it loads a big game.
+func (p Proc) CPUTicks(pid int) (int64, bool) {
+	b, err := os.ReadFile(filepath.Join(p.Root+"/proc", strconv.Itoa(pid), "stat"))
+	if err != nil {
+		return 0, false
+	}
+	i := bytes.LastIndexByte(b, ')')
+	if i < 0 {
+		return 0, false
+	}
+	f := strings.Fields(string(b[i+1:]))
+	if len(f) < 13 {
+		return 0, false
+	}
+	u, _ := strconv.ParseInt(f[11], 10, 64)
+	s, _ := strconv.ParseInt(f[12], 10, 64)
+	return u + s, true
+}
+
+// FIFOInode is the inode of /dev/MiSTer_cmd; 0 if it is missing. Each Main
+// makes a new one when its main loop starts, after the core is up.
+func FIFOInode(path string) uint64 {
+	var st syscall.Stat_t
+	if syscall.Stat(path, &st) != nil {
+		return 0
+	}
+	return uint64(st.Ino)
 }
 
 func (p Proc) bootTime() time.Time {

@@ -30,6 +30,10 @@ var ErrUnavailable = errors.New("core unavailable")
 // at 100% CPU while SAM kept "launching" games into it all night.
 var ErrNotLoaded = errors.New("Main did not load the core")
 
+// ErrMainHung is ErrNotLoaded with Main never restarting and busy at full
+// CPU: it is stuck, and every further command waits behind it.
+var ErrMainHung = fmt.Errorf("%w: MiSTer Main is not responding (stuck at full CPU; restart the MiSTer)", ErrNotLoaded)
+
 // Keys presses keyboard keys on MiSTer by scan code (main's mbc raw_seq :XX).
 type Keys interface {
 	Press(ctx context.Context, code byte) error
@@ -81,6 +85,18 @@ type Launcher struct {
 	// the core's BIOS and ROMs are loaded, seconds late on big games.
 	Verify time.Duration
 	Main   func() mister.MainState // required with Verify
+
+	// After the restart, Main still loads the game: the MGL's file after
+	// its delay, a NeoGeo set or a CD image, at 100 % CPU. A load_core sent
+	// then hung Main on the device (next pressed twice in a second). So a
+	// launch returns, and the menu is sent, only once Main is ready: its
+	// FIFO made again (its main loop runs), the MGL delay past, and its CPU
+	// down. Up to ReadyWait (default 30 s).
+	FIFO      string                      // default /dev/MiSTer_cmd
+	CPU       func(pid int) (int64, bool) // Main's CPU ticks; nil: not checked
+	ReadyWait time.Duration
+	lastIno   uint64 // the FIFO the last load_core went into; 0: Main ready
+	readyMu   sync.Mutex
 
 	wg sync.WaitGroup
 }
@@ -256,14 +272,21 @@ func (l *Launcher) Launch(ctx context.Context, core, path string) (Game, error) 
 	if l.Main != nil {
 		beforePID = l.Main().PID
 	}
+	ino := mister.FIFOInode(l.fifo())
 	if err := l.Cmd.Send(g.Cmd); err != nil {
 		return g, err
 	}
+	l.readyMu.Lock()
+	l.lastIno = ino
+	l.readyMu.Unlock()
 	pid, err := l.verify(ctx, beforePID)
 	if err != nil {
 		return g, err
 	}
 	g.MainPID = pid
+	if pid != 0 {
+		l.WaitReady(ctx, l.ReadyWait)
+	}
 	l.afterLaunch(ctx, g)
 	return g, nil
 }
@@ -288,12 +311,86 @@ func (l *Launcher) verify(ctx context.Context, beforePID int) (int, error) {
 			seen = m.PID
 		}
 		if waited >= l.Verify {
+			if l.hung(beforePID) {
+				return 0, ErrMainHung
+			}
 			return 0, fmt.Errorf("%w within %v", ErrNotLoaded, l.Verify)
 		}
 		if !l.sleep(ctx, step) {
 			return 0, ctx.Err()
 		}
 	}
+}
+
+// hung: the Main we sent load_core to is still the only one and spins.
+func (l *Launcher) hung(pid int) bool {
+	if l.CPU == nil || l.Main().PID != pid {
+		return false
+	}
+	a, ok1 := l.CPU(pid)
+	time.Sleep(time.Second)
+	b, ok2 := l.CPU(pid)
+	return ok1 && ok2 && b-a >= 80 // 80 % of a core over a second
+}
+
+func (l *Launcher) fifo() string {
+	if l.FIFO != "" {
+		return l.FIFO
+	}
+	return l.Root + mister.DefaultCmdPath
+}
+
+// WaitReady waits until the Main the last launch started has finished
+// loading (see ReadyWait), at most max; at once if nothing is pending.
+func (l *Launcher) WaitReady(ctx context.Context, max time.Duration) {
+	l.readyMu.Lock()
+	ino := l.lastIno
+	l.readyMu.Unlock()
+	if ino == 0 || l.Main == nil || max <= 0 {
+		return
+	}
+	const step = 250 * time.Millisecond
+	start := time.Now()
+	left := func() bool { return time.Since(start) < max }
+	// the new Main's main loop: it makes its own FIFO
+	for left() {
+		if n := mister.FIFOInode(l.fifo()); n != 0 && n != ino {
+			break
+		}
+		if !l.sleep(ctx, step) {
+			return
+		}
+	}
+	// the MGL's file comes after its delay (2 s at most in the core table)
+	if !l.sleep(ctx, 2*time.Second) {
+		return
+	}
+	// then the file loads: wait for Main's CPU to come down (under half a
+	// core over half a second, twice)
+	if l.CPU != nil {
+		calm := 0
+		for left() && calm < 2 {
+			pid := l.Main().PID
+			a, ok1 := l.CPU(pid)
+			if !l.sleep(ctx, 500*time.Millisecond) {
+				return
+			}
+			b, ok2 := l.CPU(pid)
+			if !ok1 || !ok2 || b-a < 25 {
+				calm++
+			} else {
+				calm = 0
+			}
+		}
+	}
+	if !left() {
+		l.logf("Main still busy loading after %v; going on", max)
+	}
+	l.readyMu.Lock()
+	if l.lastIno == ino {
+		l.lastIno = 0
+	}
+	l.readyMu.Unlock()
 }
 
 // Relaunch loads the same game again, used when the user plays a game that

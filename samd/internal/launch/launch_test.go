@@ -341,3 +341,45 @@ func TestLaunchVerifySkipsTheFork(t *testing.T) {
 		t.Fatalf("accepted after %d looks", sim.looks)
 	}
 }
+
+// A launch returns only once Main has loaded the game: its FIFO made again,
+// then its CPU down. A load_core sent while Main still loads hung it.
+func TestWaitReadyForTheLoad(t *testing.T) {
+	dir := t.TempDir()
+	fifo := filepath.Join(dir, "MiSTer_cmd")
+	os.WriteFile(fifo, nil, 0o644)
+	var mu sync.Mutex
+	ticks := int64(0)
+	busy := true
+	l := &Launcher{
+		FIFO:      fifo,
+		Main:      func() mister.MainState { return mister.MainState{PID: 7, Count: 1} },
+		CPU:       func(int) (int64, bool) { mu.Lock(); defer mu.Unlock(); if busy { ticks += 50 }; return ticks, true },
+		ReadyWait: 10 * time.Second,
+		Sleep:     func(ctx context.Context, d time.Duration) bool { time.Sleep(d / 20); return ctx.Err() == nil },
+	}
+	l.lastIno = mister.FIFOInode(fifo)
+	go func() {
+		time.Sleep(50 * time.Millisecond)
+		os.WriteFile(fifo+".new", nil, 0o644) // a new inode, made while the old one exists
+		os.Rename(fifo+".new", fifo)
+		time.Sleep(300 * time.Millisecond)
+		mu.Lock()
+		busy = false
+		mu.Unlock()
+	}()
+	start := time.Now()
+	l.WaitReady(context.Background(), l.ReadyWait)
+	if d := time.Since(start); d < 300*time.Millisecond || d > 5*time.Second {
+		t.Fatalf("ready after %v", d)
+	}
+	if l.lastIno != 0 {
+		t.Fatal("still pending")
+	}
+	// nothing pending: no wait
+	start = time.Now()
+	l.WaitReady(context.Background(), l.ReadyWait)
+	if time.Since(start) > 10*time.Millisecond {
+		t.Fatal("waited with nothing pending")
+	}
+}

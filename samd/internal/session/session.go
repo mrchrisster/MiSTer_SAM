@@ -113,6 +113,8 @@ type Config struct {
 	BeforeVideo func()
 
 	MenuPath string // default /media/fat/menu.rbf
+	// BeforeMenu waits, briefly, for a game that is still loading.
+	BeforeMenu func()
 	// Main finds MiSTer Main in /proc (default the real one). Main
 	// re-executes itself for every core load, so a new pid is a load;
 	// /tmp/CORENAME is not used, it lags by seconds on big games.
@@ -402,6 +404,10 @@ func (s *Session) launchNext(ctx context.Context, core, path string, events <-ch
 			s.cfg.Picker.Drop(pick.Core)
 			continue
 		}
+		if errors.Is(err, launch.ErrMainHung) {
+			// Another load_core would hang behind the first: stop here.
+			return launch.Game{}, nil, nil, nil, fmt.Errorf("%w: %v", ErrNothingToPlay, err)
+		}
 		if failures++; failures >= s.cfg.LaunchFailed {
 			return launch.Game{}, nil, nil, nil, fmt.Errorf("%w: %d launches failed, last: %v", ErrNothingToPlay, failures, err)
 		}
@@ -634,6 +640,9 @@ func (s *Session) finish(end Ending, g launch.Game) {
 }
 
 func (s *Session) loadMenu() {
+	if s.cfg.BeforeMenu != nil {
+		s.cfg.BeforeMenu() // a game still loading: a load_core now can hang Main
+	}
 	before := s.cfg.Main()
 	if err := s.cfg.Cmd.Send("load_core " + s.cfg.MenuPath); err != nil {
 		s.cfg.Log("loading the menu: %v", err)
