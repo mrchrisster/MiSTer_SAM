@@ -1,0 +1,392 @@
+package watch
+
+import (
+	"context"
+	"encoding/binary"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+)
+
+func TestShouldStart(t *testing.T) {
+	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	r := IdleRules{Timeout: 60 * time.Second, MenuOnly: true}
+	base := IdleState{Now: now, CoreName: "MENU\n", CoreChanged: now.Add(-5 * time.Minute), LastActivity: now.Add(-61 * time.Second)}
+	cases := []struct {
+		name string
+		mod  func(*IdleState, *IdleRules)
+		want bool
+	}{
+		{"idle in menu", func(*IdleState, *IdleRules) {}, true},
+		{"recent input", func(s *IdleState, _ *IdleRules) { s.LastActivity = now.Add(-59 * time.Second) }, false},
+		{"menu just loaded", func(s *IdleState, _ *IdleRules) { s.CoreChanged = now.Add(-30 * time.Second) }, false},
+		{"in a core with menuonly", func(s *IdleState, _ *IdleRules) { s.CoreName = "SNES" }, false},
+		{"in a core without menuonly", func(s *IdleState, r *IdleRules) { s.CoreName = "SNES"; r.MenuOnly = false }, true},
+		{"no CORENAME yet", func(s *IdleState, r *IdleRules) { s.CoreName = ""; s.CoreChanged = time.Time{}; r.MenuOnly = false }, false},
+	}
+	for _, c := range cases {
+		s, rr := base, r
+		c.mod(&s, &rr)
+		if got := ShouldStart(s, rr); got != c.want {
+			t.Errorf("%s: got %v", c.name, got)
+		}
+	}
+}
+
+func TestBlockingProcess(t *testing.T) {
+	proc := t.TempDir()
+	mk := func(pid int, cmd ...string) {
+		os.MkdirAll(filepath.Join(proc, fmt.Sprint(pid)), 0o755)
+		os.WriteFile(filepath.Join(proc, fmt.Sprint(pid), "cmdline"), []byte(strings.Join(cmd, "\x00")+"\x00"), 0o644)
+	}
+	mk(1, "/sbin/init")
+	mk(50, "/media/fat/Scripts/.MiSTer_SAM/samd", "watch")
+	if p := blockingProcess(proc, 50); p != "" {
+		t.Fatalf("nothing should block: %q", p)
+	}
+	mk(60, "/bin/bash", "/media/fat/Scripts/update_all.sh")
+	if p := blockingProcess(proc, 50); !strings.Contains(p, "update_all") {
+		t.Errorf("updater: %q", p)
+	}
+	os.RemoveAll(filepath.Join(proc, "60"))
+	mk(70, "bash", "/media/fat/Scripts/MiSTer_SAM_on.sh", "loop_core")
+	if p := blockingProcess(proc, 50); p == "" {
+		t.Error("SAM running")
+	}
+}
+
+// fakeSystem is a /proc, /sys, /dev and /tmp a watcher can run against.
+type fakeSystem struct {
+	t    *testing.T
+	root string
+}
+
+func newFake(t *testing.T) *fakeSystem {
+	root := t.TempDir()
+	for _, d := range []string{"proc/bus/input", "sys/class/hidraw", "dev/input", "tmp/.SAM_tmp", "sam"} {
+		os.MkdirAll(filepath.Join(root, d), 0o755)
+	}
+	os.WriteFile(filepath.Join(root, "sam/sam_controllers.json"), []byte(`{"default":{"name":"Generic","button":{"start":9,"next":8},"axis":{}}}`), 0o644)
+	f := &fakeSystem{t, root}
+	f.devices("")
+	return f
+}
+
+func (f *fakeSystem) p(rel string) string { return filepath.Join(f.root, rel) }
+
+func (f *fakeSystem) devices(s string) {
+	os.WriteFile(f.p("proc/bus/input/devices"), []byte(s), 0o644)
+}
+
+func padBlock(js, name string) string {
+	return fmt.Sprintf("I: Bus=0003 Vendor=1234 Product=abcd Version=1\nN: Name=%q\nP: Phys=usb-1/%s\nS: Sysfs=/devices/platform/usb/%s\nH: Handlers=event9 %s\nB: EV=1b\n\n", name, js, js, js)
+}
+
+const kbdBlock = "I: Bus=0003 Vendor=046d Product=c31c Version=1\nN: Name=\"Keyboard\"\nP: Phys=usb-kbd/input0\nS: Sysfs=/devices/platform/usb/kbd\nH: Handlers=sysrq kbd event4\nB: KEY=fffffffffffffffe\n\n"
+
+// writePad stores a joydev snapshot with 12 buttons and 2 axes.
+func (f *fakeSystem) writePad(js string, pressed ...int) {
+	var b []byte
+	rec := func(v int16, typ, num byte) {
+		r := make([]byte, 8)
+		binary.LittleEndian.PutUint16(r[4:], uint16(v))
+		r[6], r[7] = typ|0x80, num
+		b = append(b, r...)
+	}
+	for i := 0; i < 12; i++ {
+		v := int16(0)
+		for _, p := range pressed {
+			if p == i {
+				v = 1
+			}
+		}
+		rec(v, 1, byte(i))
+	}
+	rec(0, 2, 0)
+	rec(0, 2, 1)
+	tmp := f.p("dev/input/." + js)
+	os.WriteFile(tmp, b, 0o644)
+	os.Rename(tmp, f.p("dev/input/"+js))
+}
+
+type logBuf struct {
+	mu    sync.Mutex
+	lines []string
+}
+
+func (l *logBuf) log(format string, a ...any) {
+	l.mu.Lock()
+	l.lines = append(l.lines, fmt.Sprintf(format, a...))
+	l.mu.Unlock()
+}
+
+func (l *logBuf) has(s string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, x := range l.lines {
+		if strings.Contains(x, s) {
+			return true
+		}
+	}
+	return false
+}
+
+func (f *fakeSystem) watcher(cfg Config) (*Watcher, *logBuf, func()) {
+	lb := &logBuf{}
+	cfg.Root = f.root
+	cfg.SamDir = "/sam"
+	cfg.Poll = 10 * time.Millisecond
+	cfg.Rescan = 50 * time.Millisecond
+	cfg.Tick = 20 * time.Millisecond
+	cfg.Log = lb.log
+	if cfg.Activity == nil {
+		cfg.Activity = &Files{Dir: f.p("tmp/.SAM_tmp")}
+	}
+	if cfg.Rules.Timeout == 0 {
+		cfg.Rules = IdleRules{Timeout: time.Hour, MenuOnly: true}
+	}
+	w := New(cfg)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error)
+	go func() { done <- w.Run(ctx) }()
+	return w, lb, func() {
+		cancel()
+		select {
+		case <-done:
+		case <-time.After(2 * time.Second):
+			f.t.Fatal("watcher did not stop within 2 s")
+		}
+	}
+}
+
+func eventually(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if cond() {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("timed out waiting for %s", what)
+}
+
+func (f *fakeSystem) activity(name string) string {
+	b, _ := os.ReadFile(f.p("tmp/.SAM_tmp/" + name))
+	return string(b)
+}
+
+func TestPadButtonsWriteMainsActivityText(t *testing.T) {
+	f := newFake(t)
+	f.writePad("js0")
+	f.devices(padBlock("js0", "Pad") + padBlock("js1", "Pad Motion Sensors"))
+	f.writePad("js1")
+	_, lb, stop := f.watcher(Config{})
+	defer stop()
+	eventually(t, "pad watched", func() bool { return lb.has("watching controller /dev/input/js0") })
+	if lb.has("js1") {
+		t.Error("motion sensor must not be watched")
+	}
+	time.Sleep(30 * time.Millisecond)
+	f.writePad("js0", 9)
+	eventually(t, "Start", func() bool { return f.activity("SAM_Joy_Activity") == "Start" })
+	f.writePad("js0")
+	os.WriteFile(f.p("tmp/.SAM_tmp/SAM_Joy_Activity"), nil, 0o644) // engine consumed it
+	f.writePad("js0", 8)
+	eventually(t, "Next", func() bool { return f.activity("SAM_Joy_Activity") == "Next" })
+	f.writePad("js0", 8, 2)
+	eventually(t, "other button", func() bool { return f.activity("SAM_Joy_Activity") == "Button pushed" })
+}
+
+func TestHotplugAddsAndDropsPads(t *testing.T) {
+	f := newFake(t)
+	_, lb, stop := f.watcher(Config{})
+	defer stop()
+	time.Sleep(50 * time.Millisecond)
+	f.devices(padBlock("js2", "Late Pad"))
+	f.writePad("js2")
+	eventually(t, "new pad", func() bool { return lb.has("watching controller /dev/input/js2") })
+	time.Sleep(30 * time.Millisecond)
+	f.writePad("js2", 0)
+	eventually(t, "press on new pad", func() bool { return f.activity("SAM_Joy_Activity") == "Button pushed" })
+	os.Remove(f.p("dev/input/js2"))
+	f.devices("")
+	eventually(t, "disconnect", func() bool { return lb.has("js2 disconnected") })
+}
+
+func TestKeyboardAndMouse(t *testing.T) {
+	f := newFake(t)
+	f.devices(kbdBlock)
+	os.MkdirAll(f.p("sys/class/hidraw/hidraw3/device"), 0o755)
+	os.WriteFile(f.p("sys/class/hidraw/hidraw3/device/uevent"), []byte("HID_PHYS=usb-kbd/input0\n"), 0o644)
+	for _, n := range []string{"dev/hidraw3", "dev/input/mice"} {
+		if err := syscall.Mkfifo(f.p(n), 0o644); err != nil {
+			t.Skip("no fifos:", err)
+		}
+	}
+	// Hold the write ends open so readers block like on a real device.
+	kbd, _ := os.OpenFile(f.p("dev/hidraw3"), os.O_RDWR, 0)
+	mice, _ := os.OpenFile(f.p("dev/input/mice"), os.O_RDWR, 0)
+	defer kbd.Close()
+	defer mice.Close()
+	_, lb, stop := f.watcher(Config{MouseInput: true})
+	eventually(t, "keyboard watched", func() bool { return lb.has("watching keyboard /dev/hidraw3") })
+	kbd.Write([]byte{0, 0, 4, 0, 0, 0, 0, 0})
+	eventually(t, "key", func() bool { return f.activity("SAM_Keyboard_Activity") == "Button pushed" })
+	mice.Write([]byte{8, 1, 0})
+	eventually(t, "mouse", func() bool { return f.activity("SAM_Mouse_Activity") == "Mouse moved" })
+	stop() // must not hang on the blocked reads
+}
+
+func TestMouseOffWhenNotListening(t *testing.T) {
+	f := newFake(t)
+	syscall.Mkfifo(f.p("dev/input/mice"), 0o644)
+	mice, _ := os.OpenFile(f.p("dev/input/mice"), os.O_RDWR, 0)
+	defer mice.Close()
+	_, _, stop := f.watcher(Config{MouseInput: false})
+	defer stop()
+	time.Sleep(50 * time.Millisecond)
+	mice.Write([]byte{8, 1, 0})
+	time.Sleep(100 * time.Millisecond)
+	if f.activity("SAM_Mouse_Activity") != "" {
+		t.Error("mouse was read with listenmouse off")
+	}
+}
+
+func TestRemoteLog(t *testing.T) {
+	f := newFake(t)
+	log := f.p("tmp/remote.log")
+	os.WriteFile(log, []byte("kbd old entry before SAM started\n"), 0o644)
+	mem := &Memory{}
+	_, lb, stop := f.watcher(Config{Activity: mem})
+	defer stop()
+	time.Sleep(1200 * time.Millisecond) // opened and at the end
+	if lb.has("MiSTer Remote") {
+		t.Fatal("an old entry counted")
+	}
+	app := func(s string) {
+		fh, _ := os.OpenFile(log, os.O_APPEND|os.O_WRONLY, 0)
+		fh.WriteString(s)
+		fh.Close()
+	}
+	app("joy something\n")
+	time.Sleep(700 * time.Millisecond)
+	if lb.has("MiSTer Remote") {
+		t.Fatal("a non-kbd entry counted")
+	}
+	app("kbd 30\n")
+	eventually(t, "remote press", func() bool { return lb.has("MiSTer Remote") })
+
+	// Truncated in place, then written again.
+	lb.mu.Lock()
+	lb.lines = nil
+	lb.mu.Unlock()
+	time.Sleep(1100 * time.Millisecond)
+	os.WriteFile(log, []byte("kbd 1\n"), 0o644)
+	eventually(t, "press after truncate", func() bool { return lb.has("MiSTer Remote") })
+
+	// Replaced by a new file.
+	lb.mu.Lock()
+	lb.lines = nil
+	lb.mu.Unlock()
+	time.Sleep(1100 * time.Millisecond)
+	os.Remove(log)
+	time.Sleep(700 * time.Millisecond)
+	os.WriteFile(log, nil, 0o644)
+	time.Sleep(1200 * time.Millisecond)
+	app("kbd 2\n")
+	eventually(t, "press after replace", func() bool { return lb.has("MiSTer Remote") })
+}
+
+func TestIdleStartsSAMOnce(t *testing.T) {
+	f := newFake(t)
+	os.WriteFile(f.p("tmp/CORENAME"), []byte("MENU"), 0o644)
+	old := time.Now().Add(-2 * time.Minute)
+	os.Chtimes(f.p("tmp/CORENAME"), old, old)
+	var mu sync.Mutex
+	starts := 0
+	release := make(chan struct{})
+	_, _, stop := f.watcher(Config{
+		Rules: IdleRules{Timeout: 150 * time.Millisecond, MenuOnly: true},
+		StartSAM: func(ctx context.Context) error {
+			mu.Lock()
+			starts++
+			mu.Unlock()
+			select {
+			case <-release:
+			case <-ctx.Done():
+			}
+			return nil
+		},
+	})
+	defer stop()
+	eventually(t, "SAM started", func() bool { mu.Lock(); defer mu.Unlock(); return starts == 1 })
+	time.Sleep(400 * time.Millisecond)
+	mu.Lock()
+	if starts != 1 {
+		t.Errorf("started %d times while the first start was still running", starts)
+	}
+	mu.Unlock()
+	close(release)
+}
+
+func TestIdleWaitsForInput(t *testing.T) {
+	f := newFake(t)
+	os.WriteFile(f.p("tmp/CORENAME"), []byte("MENU"), 0o644)
+	old := time.Now().Add(-2 * time.Minute)
+	os.Chtimes(f.p("tmp/CORENAME"), old, old)
+	f.writePad("js0")
+	f.devices(padBlock("js0", "Pad"))
+	started := make(chan struct{}, 10)
+	_, _, stop := f.watcher(Config{
+		Rules:    IdleRules{Timeout: 300 * time.Millisecond, MenuOnly: true},
+		StartSAM: func(context.Context) error { started <- struct{}{}; return nil },
+	})
+	defer stop()
+	// Keep pressing for longer than the timeout: SAM must not start.
+	for i := 0; i < 8; i++ {
+		f.writePad("js0", i%2)
+		time.Sleep(25 * time.Millisecond)
+		f.writePad("js0")
+		time.Sleep(75 * time.Millisecond)
+	}
+	select {
+	case <-started:
+		t.Fatal("SAM started while someone was playing")
+	default:
+	}
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("SAM never started after input stopped")
+	}
+}
+
+func TestDryRunWritesNothing(t *testing.T) {
+	f := newFake(t)
+	f.writePad("js0")
+	f.devices(padBlock("js0", "Pad"))
+	os.WriteFile(f.p("tmp/CORENAME"), []byte("MENU"), 0o644)
+	old := time.Now().Add(-2 * time.Minute)
+	os.Chtimes(f.p("tmp/CORENAME"), old, old)
+	_, lb, stop := f.watcher(Config{
+		DryRun:   true,
+		Activity: &Memory{},
+		Rules:    IdleRules{Timeout: 100 * time.Millisecond, MenuOnly: true},
+		StartSAM: func(context.Context) error { t.Error("dry run started SAM"); return nil },
+	})
+	time.Sleep(50 * time.Millisecond)
+	f.writePad("js0", 9)
+	eventually(t, "logged press", func() bool { return lb.has("js0 start") })
+	eventually(t, "would start", func() bool { return lb.has("would start SAM") })
+	stop()
+	entries, _ := os.ReadDir(f.p("tmp/.SAM_tmp"))
+	if len(entries) != 0 {
+		t.Errorf("dry run wrote %v", entries)
+	}
+}

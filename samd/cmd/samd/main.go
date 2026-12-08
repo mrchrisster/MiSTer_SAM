@@ -1,0 +1,161 @@
+// Command samd is the Go core of MiSTer Super Attract Mode.
+//
+//	samd watch [-dry-run] [-v]   button and idle watcher (replaces MiSTer_SAM_MCP)
+//	samd joy id /dev/input/jsN    print the pad's vendor_product id
+//	samd joy button /dev/input/jsN wait for a button press and print its number
+//	samd version
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"log"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/ini"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/input"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/watch"
+)
+
+var version = "dev"
+
+const (
+	scripts  = "/media/fat/Scripts"
+	samDir   = scripts + "/.MiSTer_SAM"
+	iniPath  = scripts + "/MiSTer_SAM.ini"
+	onScript = scripts + "/MiSTer_SAM_on.sh"
+	tmpDir   = "/tmp/.SAM_tmp"
+)
+
+func main() {
+	if len(os.Args) < 2 {
+		usage()
+	}
+	var err error
+	switch os.Args[1] {
+	case "watch":
+		err = cmdWatch(os.Args[2:])
+	case "joy":
+		err = cmdJoy(os.Args[2:])
+	case "version":
+		fmt.Println(version)
+	default:
+		usage()
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "samd:", err)
+		os.Exit(1)
+	}
+}
+
+func usage() {
+	fmt.Fprintln(os.Stderr, "usage: samd watch [-dry-run] [-v] | joy id|button /dev/input/jsN | version")
+	os.Exit(2)
+}
+
+// signalContext ends on SIGTERM, SIGINT or SIGHUP (tmux kill-session).
+func signalContext() (context.Context, context.CancelFunc) {
+	return signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
+}
+
+func cmdWatch(args []string) error {
+	fs := flag.NewFlagSet("watch", flag.ExitOnError)
+	dry := fs.Bool("dry-run", false, "only log what would happen: write nothing, never start SAM")
+	verbose := fs.Bool("v", false, "log every input and device change")
+	fs.Parse(args)
+
+	v, err := ini.Load(iniPath)
+	if err != nil {
+		return err
+	}
+	logf := func(string, ...any) {}
+	if *verbose || *dry || !v.Bool("samquiet", true) {
+		l := log.New(os.Stdout, "", log.Ltime)
+		logf = func(f string, a ...any) { l.Printf(f, a...) }
+	}
+
+	cfg := watch.Config{
+		SamDir:     samDir,
+		OnScript:   onScript,
+		Rules:      watch.IdleRules{Timeout: time.Duration(v.Int("samtimeout", 60)) * time.Second, MenuOnly: v.Bool("menuonly", true)},
+		MouseInput: v.Bool("listenmouse", true),
+		DryRun:     *dry,
+		Log:        logf,
+	}
+	if *dry {
+		cfg.Activity = &watch.Memory{}
+	} else {
+		cfg.Activity = &watch.Files{Dir: tmpDir}
+		unlock, err := lock(tmpDir + "/samd_watch.lock")
+		if err != nil {
+			return err
+		}
+		defer unlock()
+	}
+	logf("samd %s watching (samtimeout %s, menuonly %v, mouse %v, dry run %v)", version, cfg.Rules.Timeout, cfg.Rules.MenuOnly, cfg.MouseInput, *dry)
+
+	ctx, cancel := signalContext()
+	defer cancel()
+	err = watch.New(cfg).Run(ctx)
+	logf("watcher stopped")
+	return err
+}
+
+// lock makes sure only one watcher runs. The lock is a flock on a file in
+// /tmp, so it is released by the kernel even if samd is killed.
+func lock(path string) (func(), error) {
+	os.MkdirAll(tmpDir, 0o755)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		f.Close()
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			fmt.Println("samd watch is already running")
+			os.Exit(0)
+		}
+		return nil, err
+	}
+	f.Truncate(0)
+	fmt.Fprintf(f, "%d\n", os.Getpid())
+	return func() { f.Close() }, nil
+}
+
+// cmdJoy replaces the two uses of MiSTer_SAM_joy.py in the controller setup
+// menu.
+func cmdJoy(args []string) error {
+	if len(args) != 2 {
+		usage()
+	}
+	node := args[1]
+	switch args[0] {
+	case "id":
+		devs, err := input.Paths{}.LoadDevices()
+		if err != nil {
+			return err
+		}
+		d, ok := input.DeviceForNode(devs, node)
+		if !ok {
+			return fmt.Errorf("%s not found", node)
+		}
+		fmt.Println(d.ID())
+		return nil
+	case "button":
+		ctx, cancel := signalContext()
+		defer cancel()
+		n, err := input.WaitButton(ctx, node, 20*time.Millisecond)
+		if err != nil {
+			return err
+		}
+		fmt.Println(n)
+		return nil
+	}
+	usage()
+	return nil
+}

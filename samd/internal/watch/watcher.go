@@ -1,0 +1,350 @@
+package watch
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/input"
+)
+
+// Config is everything the watcher needs. Paths are on the MiSTer; Root
+// lets tests use a fake tree.
+type Config struct {
+	Root       string
+	SamDir     string // /media/fat/Scripts/.MiSTer_SAM
+	OnScript   string // /media/fat/Scripts/MiSTer_SAM_on.sh
+	Rules      IdleRules
+	Poll       time.Duration // pad poll interval; default 50 ms
+	Rescan     time.Duration // wait after a hotplug before rescanning; default 1 s
+	Tick       time.Duration // idle check interval; default 1 s
+	DryRun     bool          // log only: write nothing and never start SAM
+	Activity   Activity
+	Log        func(format string, args ...any)
+	StartSAM   func(ctx context.Context) error // default runs OnScript start
+	MouseInput bool                            // watch /dev/input/mice
+}
+
+// Watcher owns every reader. All of them stop when Run's context ends.
+type Watcher struct {
+	cfg      Config
+	p        input.Paths
+	mappings input.Mappings
+
+	mu       sync.Mutex
+	lastSent map[Kind]time.Time
+	starting bool
+}
+
+func New(cfg Config) *Watcher {
+	if cfg.Poll == 0 {
+		cfg.Poll = 50 * time.Millisecond
+	}
+	if cfg.Rescan == 0 {
+		cfg.Rescan = time.Second
+	}
+	if cfg.Tick == 0 {
+		cfg.Tick = time.Second
+	}
+	if cfg.Log == nil {
+		cfg.Log = func(string, ...any) {}
+	}
+	w := &Watcher{cfg: cfg, p: input.Paths{Root: cfg.Root}, lastSent: map[Kind]time.Time{}}
+	if cfg.StartSAM == nil {
+		w.cfg.StartSAM = w.runOnScript
+	}
+	return w
+}
+
+// Run watches until ctx is cancelled, then waits for every reader to stop.
+func (w *Watcher) Run(ctx context.Context) error {
+	var err error
+	w.mappings, err = input.LoadMappings(w.p.J(w.cfg.SamDir))
+	if err != nil {
+		w.cfg.Log("controller maps: %v (using defaults)", err)
+	}
+	if !w.cfg.DryRun {
+		w.cfg.Activity.Clear()
+	}
+
+	var wg sync.WaitGroup
+	defer wg.Wait()
+
+	changes := make(chan struct{}, 1)
+	if err := w.watchHotplug(ctx, &wg, changes); err != nil {
+		w.cfg.Log("hotplug watch unavailable: %v", err)
+	}
+	wg.Add(1)
+	go func() { defer wg.Done(); w.remoteLog(ctx) }()
+	wg.Add(1)
+	go func() { defer wg.Done(); w.idleLoop(ctx) }()
+
+	for {
+		devCtx, stop := context.WithCancel(ctx)
+		var devWG sync.WaitGroup
+		w.startDevices(devCtx, &devWG)
+		select {
+		case <-ctx.Done():
+			stop()
+			devWG.Wait()
+			return nil
+		case <-changes:
+		}
+		// Let the device settle, as main did, and fold a burst of events
+		// into one rescan.
+		select {
+		case <-ctx.Done():
+		case <-time.After(w.cfg.Rescan):
+		}
+		drain(changes)
+		stop()
+		devWG.Wait()
+		if ctx.Err() != nil {
+			return nil
+		}
+		w.cfg.Log("input devices changed, rescanning")
+	}
+}
+
+func drain(c chan struct{}) {
+	for {
+		select {
+		case <-c:
+		default:
+			return
+		}
+	}
+}
+
+func (w *Watcher) startDevices(ctx context.Context, wg *sync.WaitGroup) {
+	devs, err := w.p.LoadDevices()
+	if err != nil {
+		w.cfg.Log("reading input devices: %v", err)
+	}
+	for _, pad := range input.Pads(devs) {
+		pad := pad
+		m := w.mappings.For(pad.Device.ID())
+		w.cfg.Log("watching controller %s %q (%s, map %q)", pad.Node, pad.Device.Name, pad.Device.ID(), m.Name)
+		wg.Add(1)
+		go func() { defer wg.Done(); w.pad(ctx, pad, m) }()
+	}
+	for _, node := range w.p.KeyboardHidraw(devs) {
+		node := node
+		w.cfg.Log("watching keyboard %s", node)
+		wg.Add(1)
+		go func() { defer wg.Done(); w.rawReader(ctx, node, Keyboard, "Button pushed", 300*time.Millisecond) }()
+	}
+	if w.cfg.MouseInput {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			w.rawReader(ctx, "/dev/input/mice", Mouse, "Mouse moved", 400*time.Millisecond)
+		}()
+	}
+}
+
+// pad polls one joystick's snapshot until it disappears or ctx ends.
+func (w *Watcher) pad(ctx context.Context, pad input.Pad, m input.Mapping) {
+	det := &input.Detector{Mapping: m}
+	t := time.NewTicker(w.cfg.Poll)
+	defer t.Stop()
+	node := w.p.J(pad.Node)
+	for {
+		s, err := input.ReadSnapshot(node)
+		if errors.Is(err, input.ErrGone) {
+			w.cfg.Log("controller %s disconnected", pad.Node)
+			return
+		}
+		if err == nil {
+			if a := det.Feed(s); a != input.ActNone {
+				w.report(Joy, a.ActivityText(), fmt.Sprintf("%s %s", pad.Node, a))
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+// rawReader treats any data from a hidraw node or the mouse as activity.
+// Closing the file on cancel unblocks the read.
+func (w *Watcher) rawReader(ctx context.Context, node string, k Kind, text string, every time.Duration) {
+	f, err := os.OpenFile(w.p.J(node), os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		w.cfg.Log("%s %s: %v", k, node, err)
+		return
+	}
+	stop := context.AfterFunc(ctx, func() { f.Close() })
+	defer stop()
+	defer f.Close()
+	buf := make([]byte, 256)
+	for {
+		n, err := f.Read(buf)
+		if n > 0 {
+			w.reportEvery(k, text, node, every)
+		}
+		if err != nil {
+			if ctx.Err() == nil && !errors.Is(err, os.ErrClosed) {
+				w.cfg.Log("%s %s stopped: %v", k, node, err)
+			}
+			return
+		}
+	}
+}
+
+func (w *Watcher) reportEvery(k Kind, text, what string, every time.Duration) {
+	w.mu.Lock()
+	recent := time.Since(w.lastSent[k]) < every
+	w.mu.Unlock()
+	if !recent {
+		w.report(k, text, what)
+	}
+}
+
+func (w *Watcher) report(k Kind, text, what string) {
+	w.mu.Lock()
+	w.lastSent[k] = time.Now()
+	w.mu.Unlock()
+	w.cfg.Log("input: %s %s", k, what)
+	w.cfg.Activity.Touch(k, text)
+}
+
+// remoteLog follows /tmp/remote.log, which MiSTer Remote writes for presses
+// sent over the network, and counts each "kbd" entry as a key press. A burst
+// within a second counts once. The log can be replaced or truncated at any
+// time.
+func (w *Watcher) remoteLog(ctx context.Context) {
+	path := w.p.J("/tmp/remote.log")
+	var f *os.File
+	var r *bufio.Reader
+	defer func() {
+		if f != nil {
+			f.Close()
+		}
+	}()
+	wait := func(d time.Duration) bool {
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(d):
+			return true
+		}
+	}
+	for {
+		if f == nil {
+			var err error
+			if f, err = os.Open(path); err != nil {
+				f = nil
+				if !wait(time.Second) {
+					return
+				}
+				continue
+			}
+			f.Seek(0, io.SeekEnd)
+			r = bufio.NewReader(f)
+		}
+		line, err := r.ReadString('\n')
+		if err == nil {
+			if strings.Contains(line, "kbd") {
+				w.report(Keyboard, "Button pushed", "MiSTer Remote")
+				if !wait(time.Second) {
+					return
+				}
+				f.Seek(0, io.SeekEnd)
+				r.Reset(f)
+			}
+			continue
+		}
+		// At the end: reopen if replaced, rewind if truncated.
+		cur, err1 := os.Stat(path)
+		opened, err2 := f.Stat()
+		pos, _ := f.Seek(0, io.SeekCurrent)
+		switch {
+		case err1 != nil || err2 != nil || !os.SameFile(cur, opened):
+			f.Close()
+			f = nil
+		case cur.Size() < pos-int64(r.Buffered()):
+			f.Seek(0, io.SeekStart)
+			r.Reset(f)
+		default:
+			if len(line) > 0 {
+				// Keep a partial line until the rest arrives.
+				f.Seek(-int64(len(line)), io.SeekCurrent)
+				r.Reset(f)
+			}
+		}
+		if !wait(500 * time.Millisecond) {
+			return
+		}
+	}
+}
+
+// idleLoop starts SAM after samtimeout without input, like main's MCP.
+func (w *Watcher) idleLoop(ctx context.Context) {
+	t := time.NewTicker(w.cfg.Tick)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		s := IdleState{Now: time.Now(), LastActivity: w.cfg.Activity.Last()}
+		if b, err := os.ReadFile(w.p.J("/tmp/CORENAME")); err == nil {
+			s.CoreName = string(b)
+			if st, err := os.Stat(w.p.J("/tmp/CORENAME")); err == nil {
+				s.CoreChanged = st.ModTime()
+			}
+		}
+		if !ShouldStart(s, w.cfg.Rules) {
+			continue
+		}
+		w.mu.Lock()
+		busy := w.starting
+		w.mu.Unlock()
+		if busy {
+			continue
+		}
+		if w.cfg.DryRun {
+			w.cfg.Log("idle for %s: would start SAM now (dry run)", w.cfg.Rules.Timeout)
+			w.cfg.Activity.Clear()
+			continue
+		}
+		w.cfg.Activity.Clear()
+		if p := blockingProcess(w.p.J("/proc"), os.Getpid()); p != "" {
+			w.cfg.Log("idle, but not starting SAM while this runs: %s", p)
+			continue
+		}
+		w.cfg.Log("no activity for %s, starting SAM", w.cfg.Rules.Timeout)
+		w.mu.Lock()
+		w.starting = true
+		w.mu.Unlock()
+		go func() {
+			if err := w.cfg.StartSAM(ctx); err != nil {
+				w.cfg.Log("starting SAM: %v", err)
+			}
+			w.cfg.Activity.Clear()
+			w.mu.Lock()
+			w.starting = false
+			w.mu.Unlock()
+		}()
+	}
+}
+
+func (w *Watcher) runOnScript(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, w.cfg.OnScript, "start")
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	return cmd.Run()
+}

@@ -1,0 +1,129 @@
+package input
+
+import (
+	"encoding/json"
+	"os"
+)
+
+// Action is what a press means to SAM.
+type Action string
+
+const (
+	ActNone    Action = ""
+	ActDefault Action = "default" // any other input: stop SAM
+	ActStart   Action = "start"   // play the game on screen
+	ActNext    Action = "next"    // skip to the next game
+)
+
+// ActivityText is what main's bash engine expects in SAM_Joy_Activity.
+func (a Action) ActivityText() string {
+	switch a {
+	case ActStart:
+		return "Start"
+	case ActNext:
+		return "Next"
+	case ActDefault:
+		return "Button pushed"
+	}
+	return ""
+}
+
+// AxisRule maps an axis to an action. Value 0 means any movement counts.
+type AxisRule struct {
+	Axis  int
+	Value int
+}
+
+// Mapping is one controller's entry in sam_controllers.json.
+type Mapping struct {
+	Name   string
+	Button map[Action]int
+	Axis   map[Action]AxisRule
+}
+
+type rawMapping struct {
+	Name   string                     `json:"name"`
+	Button map[string]int             `json:"button"`
+	Axis   map[string]json.RawMessage `json:"axis"`
+}
+
+// Mappings is the whole file, keyed by vendor_product and "default".
+type Mappings map[string]Mapping
+
+// LoadMappings reads sam_controllers.custom.json if it exists, otherwise
+// sam_controllers.json, as main's joy.py does.
+func LoadMappings(dir string) (Mappings, error) {
+	path := dir + "/sam_controllers.custom.json"
+	if _, err := os.Stat(path); err != nil {
+		path = dir + "/sam_controllers.json"
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return DefaultMappings(), err
+	}
+	return ParseMappings(b)
+}
+
+// DefaultMappings matches the "default" entry SAM ships.
+func DefaultMappings() Mappings {
+	return Mappings{"default": {Name: "Generic Controller", Button: map[Action]int{ActStart: 9, ActNext: 8}}}
+}
+
+// ParseMappings accepts both axis forms SAM has used: "next": 5 (any
+// movement of axis 5) and "next": {"code": 5, "value": 32767}.
+func ParseMappings(b []byte) (Mappings, error) {
+	var raw map[string]rawMapping
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return DefaultMappings(), err
+	}
+	out := Mappings{}
+	for id, r := range raw {
+		m := Mapping{Name: r.Name, Button: map[Action]int{}, Axis: map[Action]AxisRule{}}
+		for k, n := range r.Button {
+			m.Button[Action(k)] = n
+		}
+		for k, v := range r.Axis {
+			var n int
+			if json.Unmarshal(v, &n) == nil {
+				m.Axis[Action(k)] = AxisRule{Axis: n}
+				continue
+			}
+			var o struct{ Code, Value int }
+			if json.Unmarshal(v, &o) == nil {
+				m.Axis[Action(k)] = AxisRule{Axis: o.Code, Value: o.Value}
+			}
+		}
+		out[id] = m
+	}
+	if _, ok := out["default"]; !ok {
+		out["default"] = DefaultMappings()["default"]
+	}
+	return out, nil
+}
+
+// For returns the mapping for a vendor_product id, or the default one.
+func (m Mappings) For(id string) Mapping {
+	if v, ok := m[id]; ok {
+		return v
+	}
+	return m["default"]
+}
+
+func (m Mapping) buttonAction(n int) Action {
+	// Fixed order so a button mapped twice always means the same thing.
+	for _, a := range []Action{ActStart, ActNext} {
+		if b, ok := m.Button[a]; ok && b == n {
+			return a
+		}
+	}
+	return ActDefault
+}
+
+func (m Mapping) axisAction(n, value int) Action {
+	for _, a := range []Action{ActStart, ActNext} {
+		if r, ok := m.Axis[a]; ok && r.Axis == n && (r.Value == 0 || r.Value == value) {
+			return a
+		}
+	}
+	return ActDefault
+}
