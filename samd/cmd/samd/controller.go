@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -37,6 +38,7 @@ type ctrl struct {
 	sel       int
 	quit      bool
 	debug     bool // the full samd log (samdebug=yes, or the d key)
+	color     bool // ANSI colours (a terminal, NO_COLOR unset)
 }
 
 func (c *ctrl) refresh() {
@@ -139,10 +141,17 @@ type played struct{ at, system, game string }
 
 // summary picks from the log what a viewer wants: the games played (the
 // last one is the current game) and the last start, stop or failure.
-func summary(log []string) (games []played, event string) {
+func summary(log []string) (games []played, event string, inputs []string) {
+	pads := map[string]string{} // connected controllers: node -> name
 	for _, l := range log {
 		at, msg, ok := strings.Cut(l, " ")
 		if !ok || len(at) != 8 || at[2] != ':' {
+			continue
+		}
+		if in, ok := inputLine(msg, pads); ok {
+			if in != "" {
+				inputs = append(inputs, at+"  "+in)
+			}
 			continue
 		}
 		switch {
@@ -157,7 +166,104 @@ func summary(log []string) (games []played, event string) {
 			event = at + "  " + msg
 		}
 	}
-	return games, event
+	return games, event, inputs
+}
+
+// inputLine turns the watcher's log lines into plain words: a controller
+// connected or disconnected, a button, a key, the mouse. ok is false for
+// any other line; "" with ok is an input line not worth showing (a
+// controller watched again after another was plugged in).
+func inputLine(msg string, pads map[string]string) (string, bool) {
+	switch {
+	case strings.HasPrefix(msg, "watching controller "):
+		rest := strings.TrimPrefix(msg, "watching controller ")
+		node, rest, _ := strings.Cut(rest, " ")
+		name := node
+		if q, err := strconv.QuotedPrefix(rest); err == nil {
+			if n, err := strconv.Unquote(q); err == nil && n != "" {
+				name = n
+			}
+		}
+		if _, known := pads[node]; known {
+			return "", true
+		}
+		pads[node] = name
+		return "Controller connected: " + name, true
+	case strings.HasPrefix(msg, "controller ") && strings.HasSuffix(msg, " disconnected"):
+		node := strings.TrimSuffix(strings.TrimPrefix(msg, "controller "), " disconnected")
+		name, ok := pads[node]
+		if !ok {
+			name = node
+		}
+		delete(pads, node)
+		return "Controller disconnected: " + name, true
+	case strings.HasPrefix(msg, "input: controller "):
+		f := strings.Fields(strings.TrimPrefix(msg, "input: controller "))
+		what := "button pressed"
+		if len(f) == 2 {
+			switch f[1] {
+			case "start":
+				what = "Start pressed"
+			case "next":
+				what = "Next pressed"
+			}
+		}
+		name := ""
+		if len(f) > 0 {
+			name = pads[f[0]]
+		}
+		if name == "" {
+			return "Controller: " + what, true
+		}
+		return name + ": " + what, true
+	case strings.HasPrefix(msg, "input: keyboard"):
+		return "Keyboard: key pressed", true
+	case strings.HasPrefix(msg, "input: mouse"):
+		return "Mouse moved", true
+	}
+	return "", false
+}
+
+// The banner, figlet's "standard" font: plain ASCII, so the MiSTer's own
+// console font draws it too.
+var banner = []string{
+	`  ____    _    __  __ `,
+	` / ___|  / \  |  \/  |`,
+	` \___ \ / _ \ | |\/| |`,
+	`  ___) / ___ \| |  | |`,
+	` |____/_/   \_\_|  |_|`,
+}
+
+// bannerColors run from cyan to magenta down the banner.
+var bannerColors = []string{"1;96", "1;36", "1;94", "1;35", "1;95"}
+
+// clip cuts s to n visible columns, skipping ANSI escapes, and resets the
+// colour after a cut.
+func clip(s string, n int) string {
+	var b strings.Builder
+	w := 0
+	esc := false
+	for _, r := range s {
+		switch {
+		case esc:
+			b.WriteRune(r)
+			if r >= '@' && r <= '~' && r != '[' {
+				esc = false
+			}
+			continue
+		case r == '\x1b':
+			esc = true
+			b.WriteRune(r)
+			continue
+		}
+		if w == n {
+			b.WriteString("\x1b[0m")
+			return b.String()
+		}
+		b.WriteRune(r)
+		w++
+	}
+	return b.String()
 }
 
 func clock(sec int) string {
@@ -170,24 +276,35 @@ func clock(sec int) string {
 func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 	var b strings.Builder
 	b.WriteString("\x1b[H\x1b[2J")
-	line := func(s string) {
-		if r := []rune(s); len(r) > cols {
-			s = string(r[:cols])
+	line := func(s string) { b.WriteString(clip(s, cols) + "\r\n") }
+	col := func(code, s string) string {
+		if !c.color || s == "" {
+			return s
 		}
-		b.WriteString(s + "\r\n")
+		return "\x1b[" + code + "m" + s + "\x1b[0m"
 	}
+	rule := func() { line(col("2;36", strings.Repeat("=", cols))) }
+	used := 2
 	switch {
 	case !c.debug:
-		state := "stopped (attract mode starts when the MiSTer is idle)"
+		state, sc := "waiting: attract mode starts when the MiSTer is idle", "1;33"
 		switch {
 		case !c.running:
-			state = "samd is not running"
+			state, sc = "samd is not running", "1;31"
 		case c.status.Active && c.status.Paused:
-			state = "paused"
+			state, sc = "paused", "1;33"
 		case c.status.Active:
-			state = "running"
+			state, sc = "running", "1;32"
 		}
-		line(" Super Attract Mode   " + state)
+		if rows >= 20 && cols >= 50 {
+			side := []string{"", col("1;97", "Super Attract Mode"), "", col(sc, "* "+state), ""}
+			for i, l := range banner {
+				line(" " + col(bannerColors[i], l) + "    " + side[i])
+			}
+			used += len(banner) - 1
+		} else {
+			line(" " + col("1;95", "Super Attract Mode") + "   " + col(sc, state))
+		}
 	case !c.running:
 		line(" SAM  samd is not running")
 	case c.status.Active && c.status.Paused:
@@ -197,8 +314,7 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 	default:
 		line(" SAM  waiting (attract mode starts when the MiSTer is idle)")
 	}
-	line(strings.Repeat("-", cols))
-	used := 2
+	rule()
 	if c.searching {
 		line(" search: " + c.query + "_")
 		used++
@@ -218,7 +334,7 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 			used++
 		}
 	} else if !c.debug {
-		games, event := summary(logLines)
+		games, event, inputs := summary(logLines)
 		line("")
 		used++
 		if c.running && c.status.Active && c.status.Game != "" {
@@ -226,24 +342,25 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 			if sys == "" {
 				sys = strings.ToUpper(c.status.Core)
 			}
-			line("   Now playing   " + c.status.Game)
-			line("   System        " + sys)
+			label := func(l string) string { return "   " + col("36", fmt.Sprintf("%-14s", l)) }
+			line(label("Now playing") + col("1;97", c.status.Game))
+			line(label("System") + col("1;33", sys))
 			if c.status.Paused {
-				line("   Paused        " + clock(c.status.Remaining) + " left (space resumes)")
+				line(label("Paused") + col("1;33", clock(c.status.Remaining)) + " left (space resumes)")
 			} else {
-				line("   Next game in  " + clock(c.status.Remaining))
+				line(label("Next game in") + col("1;32", clock(c.status.Remaining)))
 			}
 			used += 3
 			if len(games) > 0 {
 				games = games[:len(games)-1] // the current game
 			}
 		} else if c.running && c.status.Active {
-			line("   Starting: picking and loading a game...")
+			line("   " + col("1;33", "Starting: picking and loading a game..."))
 			used++
 		}
 		if len(games) > 0 {
 			line("")
-			line("   Earlier")
+			line("   " + col("1;95", "Earlier"))
 			used += 2
 			room := rows - used - 6
 			if room > 3 {
@@ -251,13 +368,35 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 			}
 			for i := len(games) - 1; i >= 0 && room > 0; i, room = i-1, room-1 {
 				g := games[i]
-				line(fmt.Sprintf("     %s  %-22s %s", g.at, g.system, g.game))
+				line("     " + col("2", g.at) + "  " + col("33", fmt.Sprintf("%-22s", g.system)) + " " + g.game)
+				used++
+			}
+		}
+		if len(inputs) > 0 {
+			line("")
+			line("   " + col("1;95", "Input"))
+			used += 2
+			from := len(inputs) - 3
+			if from < 0 {
+				from = 0
+			}
+			for _, in := range inputs[from:] {
+				at, what, _ := strings.Cut(in, "  ")
+				code := "96"
+				switch {
+				case strings.Contains(what, "disconnected"):
+					code = "1;31"
+				case strings.Contains(what, "connected"):
+					code = "1;32"
+				}
+				line("     " + col("2", at) + "  " + col(code, what))
 				used++
 			}
 		}
 		if event != "" {
 			line("")
-			line("   " + event)
+			at, what, _ := strings.Cut(event, "  ")
+			line("   " + col("2", at) + "  " + col("1;35", what))
 			used += 2
 		}
 	} else {
@@ -276,15 +415,22 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 	for ; used < rows-2; used++ {
 		b.WriteString("\r\n")
 	}
-	line(strings.Repeat("-", cols))
-	if c.searching {
-		line(" type to search  up/down choose  Enter play now  Esc back")
-	} else {
-		help := " n next  p play this  space pause  i ignore  / search  x stop  s start  d log  q quit"
-		if c.note != "" {
-			help += "   [" + c.note + "]"
+	rule()
+	keys := func(pairs ...string) string {
+		var h strings.Builder
+		for i := 0; i+1 < len(pairs); i += 2 {
+			h.WriteString(" " + col("1;96", pairs[i]) + " " + pairs[i+1] + " ")
 		}
-		b.WriteString(help)
+		return h.String()
+	}
+	if c.searching {
+		line(keys("type", "to search", "up/down", "choose", "Enter", "play now", "Esc", "back"))
+	} else {
+		help := keys("n", "next", "p", "play", "space", "pause", "i", "ignore", "/", "search", "x", "stop", "s", "start", "d", "log", "q", "quit")
+		if c.note != "" {
+			help += "  " + col("1;33", "["+c.note+"]")
+		}
+		b.WriteString(clip(help, cols))
 	}
 	io.WriteString(w, b.String())
 }
@@ -307,6 +453,12 @@ func tailLines(path string, n int) []string {
 		lines = lines[len(lines)-n:]
 	}
 	return lines
+}
+
+func isTerminal() bool {
+	var t syscall.Termios
+	_, _, e := syscall.Syscall(syscall.SYS_IOCTL, 1, syscall.TCGETS, uintptr(unsafe.Pointer(&t)))
+	return e == 0
 }
 
 type winsize struct{ Row, Col, X, Y uint16 }
@@ -355,7 +507,7 @@ func cmdController() error {
 			keys <- string(buf[:n])
 		}
 	}()
-	c := &ctrl{call: func(r control.Request) (control.Reply, error) {
+	c := &ctrl{color: isTerminal() && os.Getenv("NO_COLOR") == "", call: func(r control.Request) (control.Reply, error) {
 		return control.Call(daemon.Socket, r, 2*time.Second)
 	}}
 	// samdebug=yes in MiSTer_SAM.ini opens the full log; d switches.

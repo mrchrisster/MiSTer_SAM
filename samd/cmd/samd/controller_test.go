@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"os"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -152,3 +154,64 @@ func TestControllerEarlierThree(t *testing.T) {
 		t.Errorf("%d earlier titles\n%s", n, b.String())
 	}
 }
+
+// The clean view names controllers coming and going and presses, the
+// last three of them; a controller watched again is not "connected" twice.
+func TestControllerInputShown(t *testing.T) {
+	var sent []control.Request
+	c := &ctrl{call: fakeDaemon(&sent)}
+	c.refresh()
+	log := []string{
+		`10:00:01 watching controller /dev/input/js0 "8BitDo Pro 2" (2dc8:6006, map "8BitDo")`,
+		`10:00:05 watching controller /dev/input/js0 "8BitDo Pro 2" (2dc8:6006, map "8BitDo")`,
+		`10:00:05 watching controller /dev/input/js1 "Xbox Pad" (045e:028e, map "Xbox")`,
+		"10:00:06 input: keyboard /dev/hidraw0",
+		"10:00:07 input: controller /dev/input/js1 start",
+		"10:00:08 controller /dev/input/js0 disconnected",
+	}
+	var b strings.Builder
+	c.render(&b, 40, 100, log)
+	out := b.String()
+	for _, want := range []string{"Keyboard: key pressed", "Xbox Pad: Start pressed", "Controller disconnected: 8BitDo Pro 2"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "Controller connected: 8BitDo") || strings.Contains(out, "watching") {
+		t.Errorf("older or debug lines shown\n%s", out)
+	}
+	_, _, in := summary(log)
+	if len(in) != 5 || !strings.HasSuffix(in[0], "Controller connected: 8BitDo Pro 2") || !strings.HasSuffix(in[1], "Controller connected: Xbox Pad") {
+		t.Errorf("%q", in)
+	}
+}
+
+// Colours never count toward the width: every line fits the screen.
+func TestControllerColorFits(t *testing.T) {
+	var sent []control.Request
+	c := &ctrl{call: fakeDaemon(&sent), color: true}
+	c.refresh()
+	log := []string{
+		"10:00:01 SAM started",
+		"10:00:03 playing Nintendo NES: Metroid",
+		`10:00:04 watching controller /dev/input/js0 "8BitDo Pro 2" (2dc8:6006, map "8BitDo")`,
+		"10:00:41 playing Nintendo NES: The Legend of Zelda - A Very Long Title Indeed To Cut",
+	}
+	for _, cols := range []int{40, 80} {
+		var b strings.Builder
+		c.render(&b, 24, cols, log)
+		if os.Getenv("SAM_PREVIEW") != "" {
+			fmt.Println(b.String())
+		}
+		for _, l := range strings.Split(strings.TrimPrefix(b.String(), "\x1b[H\x1b[2J"), "\r\n") {
+			if n := len([]rune(ansi.ReplaceAllString(l, ""))); n > cols {
+				t.Errorf("%d columns at width %d: %q", n, cols, l)
+			}
+		}
+		if !strings.Contains(b.String(), "\x1b[") {
+			t.Error("no colour")
+		}
+	}
+}
+
+var ansi = regexp.MustCompile("\x1b\\[[0-9;]*[A-Za-z]")
