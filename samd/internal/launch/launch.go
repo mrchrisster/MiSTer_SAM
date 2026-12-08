@@ -365,8 +365,9 @@ func (l *Launcher) WaitReady(ctx context.Context, max time.Duration) {
 	if !l.sleep(ctx, 2*time.Second) {
 		return
 	}
-	// then the file loads: wait until Main reads under 256 KB in half a
-	// second, twice (a CD core streams its image slower than that)
+	// then the file loads: wait until Main reads under 128 KB in half a
+	// second, twice: on the device loads read 350 KB to 7.5 MB a half
+	// second, idle and a playing CD core 56 KB at most
 	if l.IO != nil {
 		calm := 0
 		for left() && calm < 2 {
@@ -376,7 +377,7 @@ func (l *Launcher) WaitReady(ctx context.Context, max time.Duration) {
 				return
 			}
 			b, ok2 := l.IO(pid)
-			if !ok1 || !ok2 || b-a < 256<<10 {
+			if !ok1 || !ok2 || b-a < 128<<10 {
 				calm++
 			} else {
 				calm = 0
