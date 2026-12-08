@@ -30,6 +30,10 @@ Build the ARM binary:
       edits); archive.org 640x480_videogame_commercials-mp4 with the old item's MP4s as fallback, listing cached
       in /tmp; downloads in /tmp (newest 3) or samvideo_path with keep_local_copy; samvideo_source=local;
       samvideo_tvc plays the commercial then its game; sound on during videos; no player or no videos = games only
+- [x] internal/extras + daemon: BGM over /tmp/bgm.sock (start bgm.sh if needed, play in cores, pause for
+      videos, stop at the end, bgmstop stops the player; n64/psx left out; core-only mute) and tty2oled
+      (helper started without tmux, tty_currentinfo written bash-safe, display_info/stop over the pipe
+      without blocking, sleep file)
 - [x] Hardware: watcher dry run + samindex comparison (Dec 8)
 
 ## In progress / next
@@ -37,7 +41,7 @@ Build the ARM binary:
 - [ ] modes: categories (Sources done), kids/mature (filters done), `mode=` key per the layout doc
 - [ ] SAM video: opt-in install of the H264 release from the menu; device check of TLS roots and of how many
       shipped tvc entries match the MP4 item's names
-- [ ] hooks: bgm, tty2oled (install, use, shutdown)
+- [ ] bgm/tty2oled install from the menu, and a device run with both on
 - [ ] bash: MiSTer_SAM_on.sh / menu talk to samd; `m <cmd>` compat; init starts `samd daemon`
 - [ ] menu: regrouped top level, every item a Settings toggle, Kids Safe -> rating key (agreed Dec 8)
 - [ ] controller (was monitor), keyboard search, static screen detector

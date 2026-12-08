@@ -270,6 +270,11 @@ func (d *Daemon) build() (*session.Session, error) {
 		corelist, sources = modes.GOAT(text, func(core string) []string { return d.master(store, b, core) })
 		mode = "goat"
 	}
+	bgmOn := v.Bool("bgm", false)
+	if bgmOn {
+		// As main: N64 and PSX games don't mix with background music.
+		corelist = without(corelist, "n64", "psx")
+	}
 	if len(corelist) == 0 {
 		return nil, errors.New("the corelist is empty")
 	}
@@ -328,6 +333,8 @@ func (d *Daemon) build() (*session.Session, error) {
 		}
 	}
 	hideBoot := v.Bool("disablebootrom", true)
+	ext := d.extras(v, bgmOn)
+	afterVideo := false
 	return session.New(session.Config{
 		Picker: sp, Launcher: l, Cmd: d.o.Cmd, Extend: extend, GameTimer: gameTimer, Mode: mode,
 		ListenJoy:      listenJoy,
@@ -337,6 +344,7 @@ func (d *Daemon) build() (*session.Session, error) {
 		IgnoreWhenSkip: v.Bool("ignore_when_skip", false),
 		MuteCore:       muteMode == audio.Core,
 		Prepare: func() error {
+			ext.start()
 			if hideBoot {
 				return br.Hide()
 			}
@@ -349,8 +357,14 @@ func (d *Daemon) build() (*session.Session, error) {
 			if err := state.Playing(mode, gameTimer, time.Now(), g, g.TTYCore); err != nil {
 				d.o.Log("SAM_state: %v", err)
 			}
+			if afterVideo {
+				afterVideo = false
+				ext.resume()
+			}
+			ext.show(g, gameTimer)
 		},
 		OnEnd: func(e session.Ending, g launch.Game) {
+			ext.stop()
 			state.Ended(g, e == session.EndPlay || e == session.EndZaparoo)
 			if e != session.EndPlay {
 				os.WriteFile(d.j("/tmp/ACTIVEGAME"), nil, 0o644)
@@ -360,6 +374,8 @@ func (d *Daemon) build() (*session.Session, error) {
 		// mutes again as it launches.
 		Video: playVideo,
 		BeforeVideo: func() {
+			afterVideo = true
+			ext.pause()
 			if err := a.Restore(); err != nil {
 				d.o.Log("before video: %v", err)
 			}
