@@ -26,7 +26,10 @@ type Video struct {
 	Path string // local path, if already on the card or in /tmp
 }
 
-var playable = map[string]bool{".mp4": true, ".m4v": true, ".mov": true, ".mkv": true}
+// playable are the containers the H264 core's player opens. H.264 plays on
+// the core; the older collection's .avi files (XviD / MPEG-4 Part 2,
+// 640x480) are decoded on the ARM, about half a CPU core on the MiSTer.
+var playable = map[string]bool{".mp4": true, ".m4v": true, ".mov": true, ".mkv": true, ".avi": true}
 
 // ParseArchiveFiles reads an item's _files.xml and returns its playable
 // originals as download URLs.
@@ -44,7 +47,7 @@ func ParseArchiveFiles(r io.Reader, item string) ([]Video, error) {
 	}
 	var out []Video
 	for _, f := range doc.Files {
-		if !playable[strings.ToLower(path.Ext(f.Name))] || !Fits(f.Width, f.Height) {
+		if f.Source == "derivative" || f.Source == "metadata" || !playable[strings.ToLower(path.Ext(f.Name))] || !Fits(f.Width, f.Height) {
 			continue
 		}
 		u := "https://archive.org/download/" + item + "/" + escapePath(f.Name)

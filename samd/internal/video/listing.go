@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"time"
@@ -102,3 +103,41 @@ func (l Listing) files(ctx context.Context, item string) ([]byte, error) {
 	}
 	return b, nil
 }
+
+// All lists the playable videos of every item that answers, one per name
+// (without extension): an H.264 file before an .avi of the same name, then
+// the earlier item first. The commercials lists name the older
+// collection's .avi files, and most of the newer collection is 1280x960,
+// above what the core plays: together they cover far more commercials.
+// It fails only if no item gave a video.
+func (l Listing) All(ctx context.Context, items ...string) ([]Video, map[string]int, error) {
+	var errs []error
+	var all []Video
+	from := map[string]int{}
+	byStem := map[string]int{}
+	for _, item := range items {
+		v, _, err := l.Videos(ctx, item)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		for _, x := range v {
+			k := strings.ToLower(stem(x.Name))
+			i, seen := byStem[k]
+			switch {
+			case !seen:
+				byStem[k] = len(all)
+				all = append(all, x)
+				from[item]++
+			case isAVI(all[i].Name) && !isAVI(x.Name):
+				all[i] = x
+			}
+		}
+	}
+	if len(all) == 0 {
+		return nil, from, errors.Join(errs...)
+	}
+	return all, from, nil
+}
+
+func isAVI(name string) bool { return strings.EqualFold(path.Ext(name), ".avi") }

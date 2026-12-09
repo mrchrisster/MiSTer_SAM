@@ -46,7 +46,7 @@ func TestParseArchiveFiles(t *testing.T) {
 func TestLocalVideos(t *testing.T) {
 	dir := t.TempDir()
 	os.MkdirAll(filepath.Join(dir, "nes"), 0o755)
-	for _, n := range []string{"a.mp4", "nes/b.MKV", ".hidden.mp4", "c.avi", "d.txt"} {
+	for _, n := range []string{"a.mp4", "nes/b.MKV", ".hidden.mp4", "c.wmv", "d.txt"} {
 		os.WriteFile(filepath.Join(dir, n), []byte("x"), 0o644)
 	}
 	got := LocalVideos(dir)
@@ -303,9 +303,9 @@ func TestListingFallsBackAndCaches(t *testing.T) {
 		hits[r.URL.Path]++
 		switch r.URL.Path {
 		case "/new/new_files.xml":
-			w.Write([]byte(`<files><file name="only.avi"/></files>`))
+			w.Write([]byte(`<files><file name="only.txt"/></files>`))
 		case "/old/old_files.xml":
-			w.Write([]byte(`<files><file name="NES-Tetris.mp4"/><file name="x.avi"/></files>`))
+			w.Write([]byte(`<files><file name="NES-Tetris.mp4"/><file name="x.txt"/></files>`))
 		default:
 			http.NotFound(w, r)
 		}
@@ -379,5 +379,36 @@ func TestCommercialsDontRepeatSoon(t *testing.T) {
 	}
 	if len(*fetched) != 10 {
 		t.Fatalf("%v", *fetched)
+	}
+}
+
+// The commercials lists name the old collection's .avi files and most of
+// the new one is above 720p: both are listed, one per name, H.264 first.
+func TestListingAllMergesCollections(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/new/new_files.xml":
+			w.Write([]byte(`<files><file name="NES-Tetris.mp4" source="original"><width>640</width><height>480</height></file><file name="Big.mp4" source="original"><width>1280</width><height>960</height></file></files>`))
+		case "/old/old_files.xml":
+			w.Write([]byte(`<files><file name="NES-Tetris.avi" source="original"/><file name="Big.avi" source="original"/><file name="SNES-Mario.avi" source="original"/><file name="SNES-Mario.mp4" source="derivative"/></files>`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	l := Listing{CacheDir: t.TempDir(), Base: srv.URL}
+	v, from, err := l.All(context.Background(), "gone", "new", "old")
+	if err != nil || len(v) != 3 || from["new"] != 1 || from["old"] != 2 {
+		t.Fatalf("v=%+v from=%v err=%v", v, from, err)
+	}
+	names := map[string]bool{}
+	for _, x := range v {
+		names[x.Name] = true
+	}
+	if !names["NES-Tetris.mp4"] || !names["Big.avi"] || !names["SNES-Mario.avi"] {
+		t.Fatalf("%+v", v)
+	}
+	if _, _, err := l.All(context.Background(), "gone"); err == nil {
+		t.Fatal("no error when nothing is reachable")
 	}
 }

@@ -247,12 +247,15 @@ full-size frame buffer; every other core keeps your settings.
 
 **Where videos come from** (`samvideo_source`):
 
-- `archive` (default): the archive.org collection
-  `640x480_videogame_commercials-mp4` (640x480 H.264 MP4). If it has no playable
-  files, the MP4s of the older `640x480_videogame_commercials` item are used.
+- `archive` (default): two archive.org collections together, one file per
+  name. `640x480_videogame_commercials-mp4` (H.264; most of its files are
+  1280x960, above the 720p the H264 core plays, which leaves about 50) and the
+  older `640x480_videogame_commercials` (about 650 AVIs, XviD at 640x480,
+  decoded on the ARM at about half a CPU core). The commercials lists name the
+  older collection's files, so commercials mode has about 600 to pick from.
   The file list is cached in `/tmp` for a day. Videos are downloaded when they
   are about to play, into `/tmp/.SAM_tmp/SAMvideos` (RAM; the newest 3 are kept).
-- `local`: your own `.mp4`, `.m4v`, `.mov` or `.mkv` files in `samvideo_path`
+- `local`: your own `.mp4`, `.m4v`, `.mov`, `.mkv` or `.avi` files in `samvideo_path`
   (default `/media/fat/video`).
 - With `keep_local_copy="Yes"`, archive.org downloads are saved to
   `samvideo_path` on the SD card and never pruned.
