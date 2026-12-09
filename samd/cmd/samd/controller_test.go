@@ -241,3 +241,30 @@ func TestControllerIdleCountdown(t *testing.T) {
 		}
 	}
 }
+
+func TestSummaryStaticTags(t *testing.T) {
+	log := []string{
+		"10:39:40 playing Philips CD-i: Link: The Faces of Evil",
+		"10:42:13 playing Philips CD-i: Hotel Mario",
+		"10:43:13 added Hotel Mario (Europe) to cdi_blacklist_custom.txt",
+		"10:43:13 static screen, skipped and blacklisted (no picture change for 60 s): Hotel Mario",
+		"10:44:02 playing Philips CD-i: Burn:Cycle",
+		"10:45:30 static screen, blacklisted (no picture change in all 24 s it was watched): Burn:Cycle",
+	}
+	games, event, _ := summary(log)
+	if len(games) != 3 || games[0].tag != "" || games[1].tag != "[static: blacklisted]" || games[2].tag != "[static: blacklisted]" {
+		t.Fatalf("tags: %+v", games)
+	}
+	if games[0].game != "Link: The Faces of Evil" {
+		t.Fatalf("title with a colon: %q", games[0].game)
+	}
+	want := "10:45:30  Burn:Cycle: no picture change in all 24 s it was watched - timer ran out, blacklisted"
+	if event != want {
+		t.Fatalf("event %q, want %q", event, want)
+	}
+	games, event, _ = summary(log[:4])
+	if event != "10:43:13  Hotel Mario: no picture change for 60 s - skipped and blacklisted" {
+		t.Fatalf("event %q", event)
+	}
+	_, _, _ = summary([]string{"10:00:00 static screen, skipped (no picture change for 60 s): Odd (USA): Game"})
+}

@@ -160,8 +160,23 @@ func (c *ctrl) key(k string) {
 	}
 }
 
-// played is one "playing" line of the log.
-type played struct{ at, system, game string }
+// played is one "playing" line of the log; tag is set when the static
+// screen check skipped or blacklisted the game.
+type played struct{ at, system, game, tag string }
+
+// staticLine reads samd's "static screen, WHAT (WHY): NAME" line.
+func staticLine(msg string) (name, what, why string, ok bool) {
+	rest, ok := strings.CutPrefix(msg, "static screen, ")
+	if !ok {
+		return "", "", "", false
+	}
+	i := strings.Index(rest, "): ")
+	j := strings.Index(rest, " (")
+	if i < 0 || j < 0 || j > i {
+		return "", "", "", false
+	}
+	return rest[i+3:], rest[:j], rest[j+2 : i], true
+}
 
 // summary picks from the log what a viewer wants: the games played (the
 // last one is the current game) and the last start, stop or failure.
@@ -178,16 +193,36 @@ func summary(log []string) (games []played, event string, inputs []string) {
 			}
 			continue
 		}
+		if name, what, why, ok := staticLine(msg); ok {
+			tag := "[static: skipped]"
+			if strings.Contains(what, "blacklisted") && !strings.Contains(what, "not blacklisted") {
+				tag = "[static: blacklisted]"
+			} else if strings.Contains(what, "not blacklisted") {
+				tag = "[static]"
+			}
+			for i := len(games) - 1; i >= 0; i-- {
+				if games[i].game == name {
+					games[i].tag = tag
+					break
+				}
+			}
+			ev := what
+			if what == "blacklisted" || what == "not blacklisted" {
+				ev = "timer ran out, " + what
+			}
+			event = at + "  " + name + ": " + why + " - " + ev
+			continue
+		}
 		switch {
 		case strings.HasPrefix(msg, "playing video "):
 			label, title, ok := strings.Cut(strings.TrimPrefix(msg, "playing video "), ": ")
 			if !ok {
 				label, title = "Video", strings.TrimPrefix(msg, "playing video ")
 			}
-			games = append(games, played{at, label, title})
+			games = append(games, played{at: at, system: label, game: title})
 		case strings.HasPrefix(msg, "playing "):
 			sys, game, _ := strings.Cut(strings.TrimPrefix(msg, "playing "), ": ")
-			games = append(games, played{at, sys, game})
+			games = append(games, played{at: at, system: sys, game: game})
 		case strings.HasPrefix(msg, "SAM started"), strings.HasPrefix(msg, "SAM stopped"),
 			strings.HasPrefix(msg, "no activity for"), strings.Contains(msg, "taken over"),
 			strings.Contains(msg, "did not load"), strings.Contains(msg, "launches failed"):
@@ -457,7 +492,11 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 			bottom = append(bottom, "", "   "+col("1;95", "Earlier"))
 			for i := len(games) - 1; i >= from; i-- {
 				g := games[i]
-				bottom = append(bottom, "     "+col("2", g.at)+"  "+g.system+" - "+g.game)
+				l := "     " + col("2", g.at) + "  " + g.system + " - " + g.game
+				if g.tag != "" {
+					l += "   " + col("1;31", g.tag)
+				}
+				bottom = append(bottom, l)
 			}
 		}
 		if len(mid) > 0 {

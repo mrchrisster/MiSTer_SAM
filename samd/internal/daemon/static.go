@@ -128,10 +128,13 @@ func (w *staticWatch) launched(g launch.Game) {
 		if !det.Watch(ctx) || ctx.Err() != nil {
 			return
 		}
-		w.d.o.Log("static screen for %v: skipping %s", det.Static, g.Name)
-		if w.blacklist {
-			w.addToBlacklist(g)
+		what := "skipped"
+		if w.blacklist && w.addToBlacklist(g) {
+			what = "skipped and blacklisted"
 		}
+		// One line the controller reads (summary): "static screen, WHAT
+		// (WHY): NAME". The name goes last: titles hold ": " too.
+		w.d.o.Log("static screen, %s (no picture change for %d s): %s", what, int(det.Static/time.Second), g.Name)
 		w.d.deliver(session.Event{Kind: session.CmdNext})
 	}()
 }
@@ -152,9 +155,10 @@ func (w *staticWatch) gameDone(g launch.Game, timedOut bool) {
 	if !timedOut || changed || watched < staticShortest {
 		return
 	}
-	w.d.o.Log("static screen for all %v of %s's watched time", watched.Round(time.Second), g.Name)
-	if w.blacklist {
-		w.addToBlacklist(g)
+	if w.blacklist && w.addToBlacklist(g) {
+		w.d.o.Log("static screen, blacklisted (no picture change in all %d s it was watched): %s", int(watched/time.Second), g.Name)
+	} else {
+		w.d.o.Log("static screen, not blacklisted (no picture change in all %d s it was watched): %s", int(watched/time.Second), g.Name)
 	}
 }
 
@@ -170,18 +174,24 @@ func (w *staticWatch) stop() {
 	}
 }
 
-func (w *staticWatch) addToBlacklist(g launch.Game) {
+// addToBlacklist appends the game's file name to its core's custom
+// blacklist and says whether it did.
+func (w *staticWatch) addToBlacklist(g launch.Game) bool {
 	name := strings.TrimSuffix(filepath.Base(g.Path), filepath.Ext(g.Path))
 	if name == "" || name == "." {
-		return
+		return false
 	}
 	p := filepath.Join(w.d.o.Gamelists, g.Core+"_blacklist_custom.txt")
 	f, err := os.OpenFile(p, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o644)
 	if err != nil {
 		w.d.o.Log("blacklist: %v", err)
-		return
+		return false
 	}
 	defer f.Close()
-	f.WriteString(name + "\n")
+	if _, err := f.WriteString(name + "\n"); err != nil {
+		w.d.o.Log("blacklist: %v", err)
+		return false
+	}
 	w.d.o.Log("added %s to %s", name, filepath.Base(p))
+	return true
 }
