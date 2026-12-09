@@ -372,10 +372,13 @@ function menu_choose_cores() {
 function menu_singlecore() {
   while true; do
     # Build the menu entries dynamically
-    local menulist=()
-    for core in "${corelistall[@]}"; do
-      menulist+=( "${core^^}" "${CORE_PRETTY[$core]} games only" )
-    done
+    # Sorted by the system's name, as it is shown.
+    local menulist=() core pretty
+    while IFS=$'\t' read -r pretty core; do
+      menulist+=( "${core^^}" "${pretty} games only" )
+    done < <(for core in "${corelistall[@]}"; do
+               printf '%s\t%s\n' "${CORE_PRETTY[$core]:-$core}" "${core}"
+             done | sort -f)
 
     # Show the single‐system menu
     dialog --clear --ascii-lines --no-tags \
