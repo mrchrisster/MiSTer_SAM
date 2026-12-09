@@ -1416,7 +1416,7 @@ function sam_menu() {
               Start              "Start SAM"
               Startmonitor       "SAM controller: watch, skip, search (SSH)"
               Stop               "Stop SAM"
-              Skip               "Skip game"
+              Skip               "Next game"
               Ignore             "Ignore current game"
               separator          "-----------------------------"
               menu_presets       "Game Modes"
