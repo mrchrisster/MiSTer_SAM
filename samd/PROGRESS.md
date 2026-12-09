@@ -50,7 +50,7 @@ Build the ARM binary:
       broken Kids Safe entries; Reset > Reinstall works (stop, then sam_update, ini and lists kept)
 - [x] updater downloads samd (get_samd: refuses a download that does not run, stops and restarts a
       running engine around the swap)
-- [x] internal/screen + daemon: static screen detection (static_skip, static_timeout, static_blacklist);
+- [x] internal/screen + daemon: static screen detection (static_skip; 60 s and the custom blacklist fixed);
       samples a 32x24 grid of the scaler frame buffer (0x20000000, header as Main_MiSTer's screenshot
       reader) every 2 s after a 15 s grace; tiny blinks don't count as motion; off in M82 and videos
 - [x] SAM controller (`samd controller`, menu "Start + SAM controller", `m monitor`): status, log, keys

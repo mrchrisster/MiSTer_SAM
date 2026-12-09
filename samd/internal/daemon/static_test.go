@@ -29,7 +29,7 @@ func TestStaticScreenSkipsAndBlacklists(t *testing.T) {
 	first := r.status(t).Path
 	r.waitFor(t, "a skip", func() bool { p := r.status(t).Path; return p != "" && p != first })
 	r.call(t, "stop", "")
-	b, _ := os.ReadFile(r.root + Gamelists + "/nes_blacklist.txt")
+	b, _ := os.ReadFile(r.root + Gamelists + "/nes_blacklist_custom.txt")
 	name := strings.TrimSuffix(first[strings.LastIndex(first, "/")+1:], ".nes")
 	if !strings.Contains(string(b), name+"\n") {
 		t.Fatalf("blacklist %q lacks %s", b, name)

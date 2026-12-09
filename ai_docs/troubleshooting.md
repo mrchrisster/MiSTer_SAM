@@ -61,8 +61,8 @@ id: `samd joy id /dev/input/js0`; a button's number:
 
 ## A game shows the MiSTer OSD, a BIOS screen or "press start" forever
 
-- Turn on *static screen detection* (`static_skip="Yes"`), optionally with
-  `static_blacklist="Yes"` so it is not picked again.
+- Turn on *static screen detection* (`static_skip="Yes"`): the game is skipped
+  and not picked again.
 - Add it to the ignore list: `m ignore` while it shows.
 - CD games (Mega CD, PC Engine CD, PSX, Saturn) must be `.chd` or `.cue`, not in
   zips. Mega CD works best with a region-free BIOS.

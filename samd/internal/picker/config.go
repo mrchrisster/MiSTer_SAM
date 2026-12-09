@@ -60,7 +60,10 @@ func FiltersFromIni(v ini.Values, gamelistDir, ratedDir string) func(core string
 			}
 		}
 		if useBlacklist {
-			f.Blacklist = lists.ReadLines(filepath.Join(gamelistDir, core+"_blacklist.txt"))
+			// SAM's shipped list (Update SAM replaces it) plus the user's own
+			// (the static screen check adds to it; updates never touch it).
+			f.Blacklist = append(lists.ReadLines(filepath.Join(gamelistDir, core+"_blacklist.txt")),
+				lists.ReadLines(filepath.Join(gamelistDir, core+"_blacklist_custom.txt"))...)
 		}
 		return f
 	}

@@ -40,7 +40,8 @@ by the next `samd index`.
 | File | Line format | Match |
 |---|---|---|
 | `<core>_excludelist.txt` | a game path (or name for Amiga). Appended by *Ignore* | exact path, or same file name without folder and extension |
-| `<core>_blacklist.txt` | a file name without folder and extension. Shipped; `static_blacklist` appends | same file name without extension. Skipped if it would empty the list |
+| `<core>_blacklist.txt` | a file name without folder and extension. Shipped; Update SAM replaces it | same file name without extension. Skipped if it would empty the list |
+| `<core>_blacklist_custom.txt` | same format. Yours: the static screen check appends, you can edit it; updates never touch it | read together with `<core>_blacklist.txt` |
 | `<core>_gamelist_exclude.txt` | a full path. Written by *Filters > Exclude categories* | exact path |
 | `.excludetags` | category tags chosen in the menu | used by the menu to build the files above |
 | `SAM_Rated/<core>_rated.txt` | a title fragment (ESRB all-ages) | `rating=kids`: path contains the line; one file per title (name before ` (`) |

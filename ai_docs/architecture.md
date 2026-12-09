@@ -351,10 +351,11 @@ files wider than 1280 or taller than 720 are left out.
 `screen.Scaler` maps MiSTer's scaler frame buffer (`/dev/mem` at `0x20000000`,
 the buffer Main's screenshot code reads: a header with width, height and line
 length, then RGB rows) and samples a 32 x 24 grid plus the frame size. After a
-15 s grace, every 2 s it compares with the last sample: a pixel changed if any
+a per-core grace (10-60 s: BIOS and loading), every 2 s it compares with the last sample: a pixel changed if any
 channel moved more than 24, the frame changed if more than 1 % of pixels did.
-`static_timeout` seconds without change sends a `next` event (and optionally
-appends to the blacklist).
+60 s without change sends a `next` event and appends the game to
+`<core>_blacklist_custom.txt`. Fixed values, no ini keys (the maintainer: no
+clutter).
 
 ## The bash bridge
 
@@ -409,7 +410,7 @@ All in RAM unless marked SD.
 | `/tmp/SAM_state` | daemon | key=value state |
 | `SAM_Gamelists/<core>_gamelist.txt`, `.src` (SD) | picker, index | full lists + stamps |
 | `SAM_Gamelists/<core>_excludelist.txt` (SD) | ignore | user's ignored games |
-| `SAM_Gamelists/<core>_blacklist.txt` (SD) | static_blacklist | appended |
+| `SAM_Gamelists/<core>_blacklist_custom.txt` (SD) | static_skip | appended |
 | `SAM_Gamelists/arcade_orientation_local.txt` (SD) | lists | orientation cache |
 | `MiSTer_SAM.ini.before-mode` (SD) | bash | backup before the mode migration |
 | `MiSTer.ini.before_sam_video` (SD) | bash | backup before adding `[H264]` |

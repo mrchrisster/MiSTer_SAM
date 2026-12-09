@@ -989,8 +989,6 @@ SAM_SETTINGS=(
   "samvideo_source|choice|archive local|Video: where from"
   "keep_local_copy|bool||Video: keep downloads on the SD card"
   "static_skip|bool||Skip games stuck on one screen"
-  "static_timeout|num||Static screen: seconds before a skip"
-  "static_blacklist|bool||Static screen: blacklist the game"
 )
 
 function ini_get() { # ini_get key
@@ -1488,7 +1486,7 @@ function menu_deleteall() {
 
   echo "→ Creating backup at ${backup_dir}"
   mkdir -p "${backup_dir}"
-  find "${mrsampath}/SAM_Gamelists" -name "*_excludelist.txt" -exec cp --parents '{}' "${backup_dir}" \; 2>/dev/null
+  find "${mrsampath}/SAM_Gamelists" \( -name "*_excludelist.txt" -o -name "*_blacklist_custom.txt" \) -exec cp --parents '{}' "${backup_dir}" \; 2>/dev/null
   cp --parents "${samini_file}" "${backup_dir}/" 2>/dev/null
 
   # A helper to remount /

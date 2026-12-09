@@ -267,6 +267,10 @@ func TestIniConfig(t *testing.T) {
 	if f.PathFilter != "/USA" || f.Rating != "kids" || len(f.Rated) != 1 || len(f.Blacklist) != 1 || len(f.UserExclude) != 1 || strings.Join(f.Exclude, ",") != "bios" || f.ArcadeOrient != "vertical" || f.Arcade {
 		t.Errorf("nes filters %+v", f)
 	}
+	w(filepath.Join(gl, "nes_blacklist_custom.txt"), "Static Game\n")
+	if f := FiltersFromIni(v, gl, rated)("nes"); strings.Join(f.Blacklist, ",") != "Bad Game,Static Game" {
+		t.Errorf("shipped + custom blacklist: %q", f.Blacklist)
+	}
 	if g := FiltersFromIni(v, gl, rated)("gb"); g.Rating != "no" {
 		t.Error("a core without a rated list must not lose all its games")
 	}

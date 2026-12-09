@@ -21,7 +21,7 @@ type Filters struct {
 	UserExclude     []string                 // <core>_excludelist.txt: games the user ignored
 	Rating          string                   // rating: no, kids or mature
 	Rated           []string                 // SAM_Rated/<core>_rated.txt or _mature.txt
-	Blacklist       []string                 // <core>_blacklist.txt: file names without extension
+	Blacklist       []string                 // <core>_blacklist.txt + _blacklist_custom.txt: file names without extension
 	DiscCore        bool                     // CD cores never load from zips
 	Orientation     func(game string) string // horizontal, vertical or "" (unknown)
 	Arcade          bool

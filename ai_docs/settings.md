@@ -60,7 +60,7 @@ Gamepad Start / Next buttons are not ini keys: they are in
 | `dupe_mode` | `normal` | normal | samd | `normal`: one file per file name. `strict`: also drop hacks, betas, prototypes; one file per title |
 | `rating` | `no` | no | samd | `kids` (ESRB all-ages lists) or `mature`. Limits the corelist to cores with a list in `SAM_Rated/`; Amiga is never rated |
 | `kids_safe` | `no` | no | samd | Deprecated: `yes` means `rating=kids`. The menu clears it when you set `rating` |
-| `disable_blacklist` | `No` | no | samd | `Yes`: ignore `<core>_blacklist.txt` |
+| `disable_blacklist` | `No` | no | samd | `Yes`: ignore `<core>_blacklist.txt` and `<core>_blacklist_custom.txt` |
 | `arcadeorient` | `""` | | samd | `horizontal` or `vertical`: arcade only. Uses `arcade_orientation.txt` (+ `_local.txt`), then folder names |
 | `<core>pathfilter` | `""` | | samd | Keep only games whose path contains this text (case-sensitive), e.g. `nespathfilter="(Japan)"`. A trailing `/` is ignored |
 | `exclude` | `( readme unsupported bios )` | | samd | Drop paths containing any of these whole words, any case |
@@ -106,9 +106,7 @@ Gamepad Start / Next buttons are not ini keys: they are in
 
 | Key | Shipped | If missing | Read by | Meaning |
 |---|---|---|---|---|
-| `static_skip` | `No` | no | samd | Skip a game whose picture doesn't change |
-| `static_timeout` | `60` | 60 | samd | Seconds of unchanged picture before the skip (at least 45), counted after a per-core grace period (10-60 s) |
-| `static_blacklist` | `No` | no | samd | Also append such games to `<core>_blacklist.txt` |
+| `static_skip` | `No` | no | samd | Skip a game whose picture doesn't change for 60 s after a per-core boot grace (10-60 s), and add it to `<core>_blacklist_custom.txt` |
 
 ## Add-ons
 

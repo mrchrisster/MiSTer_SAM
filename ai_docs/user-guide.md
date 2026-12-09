@@ -355,11 +355,13 @@ of pixels from MiSTer's scaler, every 2 seconds). Watching starts after a grace
 period for the core's BIOS and loading: 10 s for simple cartridge systems, 20 s
 for SNES / Genesis / N64 / arcade, 30 s for FDS and NeoGeo, 60 s for CD systems
 (PSX, Saturn, Mega CD, PC Engine CD, NeoGeo CD, CD-i, CD32), Amiga and ao486.
-A game that then shows the same picture for `static_timeout` seconds
-(default 60, at least 45 so an attract mode has time to start) is skipped: a title screen with no attract mode, a "press start"
-prompt, a black screen. Small blinking (a flashing "PRESS START") does not count
-as motion. With `static_blacklist="Yes"` such a game is also added to
-`SAM_Gamelists/<core>_blacklist.txt` so it is never picked again.
+A game that then shows the same picture for 60 seconds (long enough for an
+attract mode to start) is skipped: a title screen with no attract mode, a "press
+start" prompt, a black screen. Small blinking (a flashing "PRESS START") does
+not count as motion. The game is also added to
+`SAM_Gamelists/<core>_blacklist_custom.txt` so it is never picked again. That
+file is yours: Update SAM replaces the shipped `<core>_blacklist.txt` but never
+touches the custom one, and you can add or remove lines by hand.
 
 It is off in M82 and during videos. If the scaler can't be read the log says
 "static screen detection is off" and SAM plays normally.
