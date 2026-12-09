@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -17,6 +18,20 @@ import (
 
 // Curl is the curl binary (tests may point it elsewhere).
 var Curl = "curl"
+
+// CABundles are where a MiSTer keeps its root certificates. Its curl looks
+// only in /etc/ssl/certs, which holds one cacert.pem and no hash links, so
+// it finds no roots unless it is told the file (what Go's TLS read itself).
+var CABundles = []string{"/etc/ssl/certs/cacert.pem", "/etc/ssl/cert.pem", "/etc/ssl/certs/ca-certificates.crt"}
+
+func caArgs() []string {
+	for _, f := range CABundles {
+		if st, err := os.Stat(f); err == nil && st.Size() > 0 {
+			return []string{"--cacert", f}
+		}
+	}
+	return nil
+}
 
 // Get writes url's body to w: following redirects, failing on an HTTP
 // error status, giving up after timeout, and refusing a body over max
@@ -29,6 +44,7 @@ func Get(ctx context.Context, url string, timeout time.Duration, w io.Writer, ma
 	if max > 0 {
 		args = append(args, "--max-filesize", strconv.FormatInt(max, 10))
 	}
+	args = append(args, caArgs()...)
 	cmd := exec.CommandContext(ctx, Curl, append(args, "--", url)...)
 	var stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = w, &stderr

@@ -3103,8 +3103,11 @@ declare -g sam_bundle="/tmp/sam_bundle"
 function sam_bundle_fetch() {
 	local url="https://github.com/mrchrisster/MiSTer_SAM/releases/download/bundle-${branch}/SAM_${branch}.tar.gz"
 	rm -rf "${sam_bundle}" /tmp/sam_bundle.tgz
+	local ca=()
+	# The MiSTer's curl finds no roots unless told its bundle file.
+	[ -s /etc/ssl/certs/cacert.pem ] && ca=(--cacert /etc/ssl/certs/cacert.pem)
 	echo -n " Downloading the ${branch} update bundle..."
-	if curl --connect-timeout 15 --max-time 300 --retry 3 --retry-delay 5 --silent --show-error --fail --location \
+	if curl "${ca[@]}" --connect-timeout 15 --max-time 300 --retry 3 --retry-delay 5 --silent --show-error --fail --location \
 			-o /tmp/sam_bundle.tgz "${url}" && mkdir -p "${sam_bundle}" && tar -xzf /tmp/sam_bundle.tgz -C "${sam_bundle}" \
 			&& [ -s "${sam_bundle}/MiSTer_SAM_on.sh" ] && [ -s "${sam_bundle}/.MiSTer_SAM/samd" ]; then
 		rm -f /tmp/sam_bundle.tgz
