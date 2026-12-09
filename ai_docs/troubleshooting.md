@@ -10,7 +10,7 @@
 | `/tmp/SAM_state` | The current game and mode, key=value |
 | `samd version` | The engine build (a git commit) |
 | `samd diag screen` | Reads MiSTer's scaler twice, 2 s apart, and says how many sampled pixels changed (static screen detection check) |
-| `samd diag tls URL` | Fetches a URL with the system's certificates (SAM video download check) |
+| `samd diag tls URL` | Fetches a URL with curl, certificates verified (SAM video download check; samd downloads through curl) |
 | `samd watch -dry-run -v` | Runs the input watcher alone and logs every press and device change, without starting SAM. Stop the daemon first if you want it to see the devices alone |
 
 The SAM controller (`m monitor`) shows the status and the end of the log live.
