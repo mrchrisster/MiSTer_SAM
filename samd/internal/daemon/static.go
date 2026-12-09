@@ -4,12 +4,12 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/ini"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/launch"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/lists"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/screen"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/session"
 )
@@ -157,7 +157,7 @@ func (w *staticWatch) stop() {
 // addToBlacklist appends the game's file name to its core's custom
 // blacklist and says whether it did.
 func (w *staticWatch) addToBlacklist(g launch.Game) bool {
-	name := strings.TrimSuffix(filepath.Base(g.Path), filepath.Ext(g.Path))
+	name := lists.Stem(g.Path)
 	if name == "" || name == "." {
 		return false
 	}

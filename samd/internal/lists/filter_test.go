@@ -127,3 +127,18 @@ func TestPathFilterMatchingNothingIgnored(t *testing.T) {
 		t.Fatalf("a matching path filter left %v, want the one game", r.Games)
 	}
 }
+
+func TestStemKeepsTitleDots(t *testing.T) {
+	for in, want := range map[string]string{
+		"/games/NES/Mario.nes":                                "Mario",
+		"E.T.'s Rugby League":                                 "E.T.'s Rugby League",
+		"Demo: CeBIT Demo 90 (Red Sector Inc.)(OCS)":          "Demo: CeBIT Demo 90 (Red Sector Inc.)(OCS)",
+		"/media/fat/games/PSX/Final Fantasy VII (Disc 1).chd": "Final Fantasy VII (Disc 1)",
+		"Demo: Megademo Vol.2":                                "Demo: Megademo Vol.2",
+		"Dr. Mario":                                           "Dr. Mario",
+	} {
+		if got := Stem(in); got != want {
+			t.Errorf("Stem(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

@@ -138,12 +138,35 @@ func set(lines []string) map[string]bool {
 }
 
 // stem is the file name without folder and extension.
-func stem(p string) string {
+func stem(p string) string { return Stem(p) }
+
+// Stem is a list entry's name as blacklists and exclude lists write it: the
+// file name without folder and extension. Only a real extension goes (up to
+// 5 letters or digits after the last dot): Amiga entries are titles, not
+// files, and "E.T.'s Rugby League" or "(Red Sector Inc.)(OCS)" keep their
+// dots (samd cut them at the last one, so they never matched).
+func Stem(p string) string {
 	b := path.Base(p)
-	if i := strings.LastIndexByte(b, '.'); i >= 0 {
-		b = b[:i]
+	if i := strings.LastIndexByte(b, '.'); i >= 0 && isExt(b[i+1:]) {
+		// A bare title (no folder) keeps ".2" in "Vol.2": an extension
+		// there has a letter.
+		if strings.Contains(p, "/") || strings.IndexFunc(b[i+1:], func(c rune) bool { return c > '9' }) >= 0 {
+			b = b[:i]
+		}
 	}
 	return b
+}
+
+func isExt(e string) bool {
+	if e == "" || len(e) > 5 {
+		return false
+	}
+	for _, c := range e {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9') {
+			return false
+		}
+	}
+	return true
 }
 
 func dedupeByFileName(in []string) []string {
