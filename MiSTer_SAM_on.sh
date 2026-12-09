@@ -1161,17 +1161,6 @@ function samd_running() {
 # samd_migrate_mode adds the one mode= key to an ini from before it, worked
 # out from the old switches (m82, sam_goat_list, samvideo), once, with a
 # backup of the ini first.
-# samd_migrate_static turns static screen detection on once (it shipped
-# off, with no blacklisting): after that a user's No stays No.
-function samd_migrate_static() {
-	local ini="/media/fat/Scripts/MiSTer_SAM.ini" mark="${mrsampath}/.static_default_on"
-	[ -f "${ini}" ] && [ ! -f "${mark}" ] || return 0
-	grep -qi '^static_skip="\{0,1\}no' "${ini}" && samini_mod static_skip Yes "${ini}"
-	grep -qi '^static_blacklist="\{0,1\}no' "${ini}" && samini_mod static_blacklist Yes "${ini}"
-	touch "${mark}"
-	return 0
-}
-
 function samd_migrate_mode() {
 	local ini="/media/fat/Scripts/MiSTer_SAM.ini" m
 	[ -f "${ini}" ] || return 0
@@ -3479,7 +3468,6 @@ function sam_update() { # sam_update (next command)
 			# mode= first, from the old switches (samvideo, m82, sam_goat_list),
 			# which the new ini no longer has: the merge drops them.
 			samd_migrate_mode
-			samd_migrate_static
 			get_samstuff MiSTer_SAM.ini /tmp
 			echo " Backing up MiSTer_SAM.ini to MiSTer_SAM.ini.bak"
 			cp "${samini_file}" "${samini_file}".bak
