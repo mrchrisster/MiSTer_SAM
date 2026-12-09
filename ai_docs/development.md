@@ -1,10 +1,23 @@
 # Development
 
+## Design philosophy (the maintainer, 2026-12-09)
+
+**Assume the most sensible settings: most users never customise SAM past the
+corelist.** A feature works well with no setup, on by default when it helps
+most people, with fixed values chosen for them (timeouts, thresholds, per-core
+waits) rather than new ini keys or menu items. Add a setting only when users
+clearly need different behaviour, never to avoid choosing a default. When a
+default changes, migrate existing inis once (as `samd_migrate_static` does),
+and never touch MiSTer.ini. Examples: static screen detection (one switch, on;
+60 s after a per-core boot grace; always blacklists), Start / Next taken from
+the pad's MiSTer definition instead of a gamepad setup menu.
+
 ## Rules of the rewrite
 
 From `samd/PROGRESS.md`, which also holds the running to-do list and findings:
 
-- Branch `sam-rewrite-2027`. Never push to `main` or `test`.
+- Work on `test` (the maintainer, 2026-12-08: "only use test branch for now"; the
+  test branch is the agent's to push). Never push to `main`.
 - Small steps, each with Go tests; then a read-only or `/tmp`-only run on a
   MiSTer; then a real run with a backup and a restore.
 - No tmux. Runtime state in `/tmp`; no SD writes during attract mode.
