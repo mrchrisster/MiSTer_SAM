@@ -34,7 +34,7 @@ type staticWatch struct {
 const staticShortest = 20 * time.Second
 
 func (d *Daemon) staticWatch(v ini.Values, mode string) *staticWatch {
-	if !v.Bool("static_skip", false) || mode == "m82" {
+	if !v.Bool("static_skip", true) || mode == "m82" {
 		return nil
 	}
 	src := d.screenSource()

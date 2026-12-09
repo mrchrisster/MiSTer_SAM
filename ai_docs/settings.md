@@ -106,7 +106,7 @@ Gamepad Start / Next buttons are not ini keys: they are in
 
 | Key | Shipped | If missing | Read by | Meaning |
 |---|---|---|---|---|
-| `static_skip` | `No` | no | samd | Skip a game whose picture doesn't change for 60 s after a per-core boot grace (10-60 s), and add it to `<core>_blacklist_custom.txt` |
+| `static_skip` | `Yes` | yes | samd | Skip a game whose picture doesn't change for 60 s after a per-core boot grace (10-60 s), and add it to `<core>_blacklist_custom.txt` |
 
 ## Add-ons
 

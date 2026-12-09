@@ -350,7 +350,7 @@ sound. Videos follow `mute` like games (the H264 core's `H264_volume.cfg` with `
 
 ## Static screen detection
 
-Off by default. With `static_skip="Yes"` SAM watches the picture (a 32 x 24 grid
+On by default (`static_skip="No"` turns it off). SAM watches the picture (a 32 x 24 grid
 of pixels from MiSTer's scaler, every 2 seconds). Watching starts after a grace
 period for the core's BIOS and loading: 10 s for simple cartridge systems, 20 s
 for SNES / Genesis / N64 / arcade, 30 s for FDS and NeoGeo, 60 s for CD systems

@@ -37,8 +37,8 @@ func TestStaticScreenSkipsAndBlacklists(t *testing.T) {
 	}
 }
 
-func TestStaticScreenOffByDefault(t *testing.T) {
-	r := newRigWith(t, baseIni, nil, func(o *Options) { o.Screen, o.StaticDetector = stillScreen{}, fastStatic })
+func TestStaticScreenOff(t *testing.T) {
+	r := newRigWith(t, baseIni+"static_skip=\"No\"\n", nil, func(o *Options) { o.Screen, o.StaticDetector = stillScreen{}, fastStatic })
 	defer r.shutdown(t)
 	r.call(t, "start", "nes")
 	r.waitFor(t, "a game", func() bool { return r.status(t).Path != "" })
