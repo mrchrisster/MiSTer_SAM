@@ -1393,7 +1393,7 @@ function sam_menu() {
   # SAM keeps playing while the menu is open; settings changed here apply
   # from the next game (samini_mod tells samd to reload).
   while true; do
-    dialog --clear --ascii-lines --no-tags \
+    dialog --clear --ascii-lines --no-tags --colors \
            --ok-label "Select" --cancel-label "Exit" \
            --backtitle "Super Attract Mode" --title "[ Main Menu ]" \
            --menu "$(sam_menu_status)" 0 0 0 \
@@ -1438,33 +1438,34 @@ function sam_menu() {
 
 # sam_menu_status is the main menu's top line: what SAM is doing now.
 function sam_menu_status() {
-  local st line auto=OFF
-  grep -iq "mister_sam" "${userstartup}" 2>/dev/null && auto=ON
-  # What the old pre-menu showed, on one line under the status.
-  local info="Autoplay ${auto}  |  Mode: ${mode:-normal}  |  ${gametimer:-180} s a game"
-  if [ "${auto}" = ON ]; then
-    info+="  |  Starts after ${samtimeout:-60} s idle"
-    [[ "${menuonly,,}" == y* ]] && info+=" (menu only)"
+  local st line auto
+  # The old pre-menu's facts, in colour at the top (dialog --colors:
+  # \Zb bold, \Z2 green, \Z1 red, \Z3 yellow, \Zn back to normal).
+  if grep -iq "mister_sam" "${userstartup}" 2>/dev/null; then
+    auto="\Zb\Z2AUTOPLAY ON\Zn  starts after ${samtimeout:-60} s idle"
+    [[ "${menuonly,,}" == y* ]] && auto+=" on the menu"
+  else
+    auto="\Zb\Z1AUTOPLAY OFF\Zn  SAM starts only from here or MiSTer_SAM_start.sh"
   fi
+  local info="\ZbMode:\Zn ${mode:-normal}    \ZbGame time:\Zn ${gametimer:-180} s    \ZbMute:\Zn ${mute:-yes}"
   if st=$("${samd_bin}" status 2>/dev/null); then
     if [[ "${st}" == *'"active":true'* ]]; then
       local game core
       game=$(sed -n 's/.*"game":"\([^"]*\)".*/\1/p' <<<"${st}")
       core=$(sed -n 's/.*"core":"\([^"]*\)".*/\1/p' <<<"${st}")
+      game=${game//\\Z/Z}   # a game name must not carry dialog colour codes
       if [ -z "${core}" ]; then
-        line="SAM is starting (picking and loading a game)..."
+        line="\Zb\Z3SAM IS STARTING\Zn  picking and loading a game..."
       else
-        line="SAM is playing: ${game:-a game} (${core}). Changes apply from the next game."
+        line="\Zb\Z2SAM IS PLAYING\Zn  ${game:-a game} (${core})"
       fi
-    elif [ "${auto}" = ON ]; then
-      line="SAM is stopped. It starts after ${samtimeout:-60} s without input, once this menu is closed."
     else
-      line="SAM is stopped. Autoplay is off: start it here or with MiSTer_SAM_start.sh."
+      line="\ZbSAM IS STOPPED\Zn"
     fi
   else
-    line="Use arrow keys or d-pad to navigate"
+    line="\ZbSAM IS STOPPED\Zn"
   fi
-  printf '%s\n%s' "${line}" "${info}"
+  printf '%s\n%s\n%s\n\nChanges apply from the next game.' "${line}" "${auto}" "${info}"
 }
 
 # samd_reload tells a running samd to re-read MiSTer_SAM.ini after the
