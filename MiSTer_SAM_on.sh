@@ -3198,34 +3198,6 @@ function get_samstuff() { #get_samstuff file (path)
 	echo " Done."
 }
 
-function get_partun() {
-    REPOSITORY_URL="https://github.com/woelper/partun"
-    echo "Downloading partun - needed for unzipping roms from big archives..."
-    echo "Created for MiSTer by woelper - Talk to him at this year's PartunCon"
-    echo "${REPOSITORY_URL}"
-
-    # Fetch the latest download URL for partun
-    latest=$(curl -s -L --insecure https://api.github.com/repos/woelper/partun/releases/latest | jq -r ".assets[] | select(.name | contains(\"armv7\")) | .browser_download_url")
-    if [ -z "$latest" ]; then
-        echo "Error: Unable to fetch the latest release URL for partun" >&2
-        return 1
-    fi
-
-    # Define paths
-    tmp_file="/tmp/partun"
-    local_file="${mrsampath}/partun"
-
-    # Check and update partun
-    check_and_update "$latest" "$tmp_file" "$local_file" "partun"
-    result=$?
-
-}
-
-
-
-
-
-
 # get_tvc_lists fetches the commercial-to-game lists (SAM_Gamelists/
 # <core>_tvc.txt) that TV commercial mode needs, under either engine.
 function get_tvc_lists() {
@@ -3391,7 +3363,6 @@ function sam_update() { # sam_update (next command)
 		fi
 		cp --force "/tmp/MiSTer_SAM_on.sh" "/media/fat/Scripts/MiSTer_SAM_on.sh"
 
-		get_partun
 		get_samd
 		get_mbc
 		#get_samstuff .MiSTer_SAM/MiSTer_SAM.default.ini
@@ -3407,7 +3378,8 @@ function sam_update() { # sam_update (next command)
 		# The bash engine's helpers, gone since samd is the only engine.
 		rm -f "${mrsampath}/MiSTer_SAM_MCP" "${mrsampath}/MiSTer_SAM_MCP.py" "${mrsampath}/MiSTer_SAM_joy.py" \
 		      "${mrsampath}/MiSTer_SAM_keyboard.py" "${mrsampath}/MiSTer_SAM_mouse.py" "${mrsampath}/samindex" \
-		      "${mrsampath}/mplayer.zip"
+		      "${mrsampath}/mplayer.zip" \
+		      "${mrsampath}/partun" "${mrsampath}/mplayer" "${mrsampath}/libtinfo.so.6"
 		get_inputmap
 		get_blacklist
 		# The game modes' own lists (GOAT, M82).
