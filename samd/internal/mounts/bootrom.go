@@ -8,7 +8,11 @@ import (
 
 // BootROMs hides boot ROMs for the session (ini disablebootrom), as main's
 // disable_bootrom does: an empty folder over Bootrom and an empty file over
-// NES boot1-3.rom (boot0.rom, the FDS BIOS, stays). Nothing is written to any
+// each boot ROM a core starts as a game (autoload): NES boot1.rom (a cart) and
+// boot2.rom (a disk), Game Boy boot2.rom. Every other boot ROM is a BIOS,
+// firmware or setting the core needs and stays: NES boot0 (FDS BIOS) and
+// boot3 (the custom palette, which main's script hid too), Game Boy
+// boot0/1, GBA's BIOS, SNES boot1 (save-state helper), the CD systems'. Nothing is written to any
 // drive. Main takes a core's folder from the first of /media/usb0-5, the
 // network share and the SD card that has one (findPrefixDir), so every one of
 // them is covered: main's script covered only the SD card, and a boot ROM on
@@ -30,6 +34,16 @@ func (b BootROMs) logf(format string, a ...any) {
 func (b BootROMs) emptyDir() string  { return filepath.Join(b.TmpDir, "Bootrom") }
 func (b BootROMs) emptyFile() string { return filepath.Join(b.TmpDir, "brfake") }
 
+// autoload is each core's boot ROMs that start a game (from the cores'
+// READMEs); dir is the games folder (FAT ignores case).
+var autoload = []struct {
+	dir   string
+	files []string
+}{
+	{"NES", []string{"boot1.rom", "boot2.rom"}},
+	{"GAMEBOY", []string{"boot2.rom"}},
+}
+
 // roots are the places Main looks for a core's games folder.
 func (b BootROMs) roots() []string {
 	var r []string
@@ -45,8 +59,10 @@ func (b BootROMs) targets() []string {
 		t = append(t, filepath.Join(r, "Bootrom"))
 		// games is how MiSTer spells it; a case-sensitive share may say Games.
 		for _, g := range []string{"games", "Games"} {
-			for _, f := range []string{"boot1.rom", "boot2.rom", "boot3.rom"} {
-				t = append(t, filepath.Join(r, g, "NES", f))
+			for _, a := range autoload {
+				for _, f := range a.files {
+					t = append(t, filepath.Join(r, g, a.dir, f))
+				}
 			}
 		}
 	}
