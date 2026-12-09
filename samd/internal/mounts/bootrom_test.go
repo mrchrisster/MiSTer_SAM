@@ -35,3 +35,29 @@ func TestBootROMs(t *testing.T) {
 		t.Fatal("Show touched a foreign bind or left one", m.Binds)
 	}
 }
+
+// Main takes NES from a USB drive before the SD card: a boot ROM there is
+// hidden too (the office MiSTer's Super Mario Bros).
+func TestBootROMsOnUSB(t *testing.T) {
+	root := t.TempDir()
+	os.MkdirAll(root+"/media/fat/games/NES", 0o755)
+	os.WriteFile(root+"/media/fat/games/NES/boot0.rom", []byte("fds"), 0o644)
+	os.MkdirAll(root+"/media/usb0/games/NES", 0o755)
+	for _, f := range []string{"boot0.rom", "boot1.rom"} {
+		os.WriteFile(root+"/media/usb0/games/NES/"+f, []byte("rom"), 0o644)
+	}
+	os.MkdirAll(root+"/media/fat/cifs/games/NES", 0o755)
+	os.WriteFile(root+"/media/fat/cifs/games/NES/boot2.rom", []byte("rom"), 0o644)
+	m := NewFake()
+	b := BootROMs{Root: root, Mister: "/media/fat", TmpDir: filepath.Join(root, "tmp"), Mount: m}
+	if err := b.Hide(); err != nil {
+		t.Fatal(err)
+	}
+	if !m.Mounted(root+"/media/usb0/games/NES/boot1.rom") || !m.Mounted(root+"/media/fat/cifs/games/NES/boot2.rom") ||
+		m.Mounted(root+"/media/usb0/games/NES/boot0.rom") || len(m.Binds) != 2 {
+		t.Fatal(m.Binds)
+	}
+	if err := b.Show(); err != nil || len(m.Binds) != 0 {
+		t.Fatal("Show left", m.Binds, err)
+	}
+}

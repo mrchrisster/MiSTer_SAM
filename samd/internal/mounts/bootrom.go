@@ -7,9 +7,12 @@ import (
 )
 
 // BootROMs hides boot ROMs for the session (ini disablebootrom), as main's
-// disable_bootrom does: an empty folder over /media/fat/Bootrom and an empty
-// file over NES boot1-3.rom (boot0.rom, the FDS BIOS, stays). Nothing is
-// written to the SD card.
+// disable_bootrom does: an empty folder over Bootrom and an empty file over
+// NES boot1-3.rom (boot0.rom, the FDS BIOS, stays). Nothing is written to any
+// drive. Main takes a core's folder from the first of /media/usb0-5, the
+// network share and the SD card that has one (findPrefixDir), so every one of
+// them is covered: main's script covered only the SD card, and a boot ROM on
+// a USB drive still played (found 2026-12-09).
 type BootROMs struct {
 	Root   string // path prefix for tests
 	Mister string // /media/fat
@@ -27,14 +30,27 @@ func (b BootROMs) logf(format string, a ...any) {
 func (b BootROMs) emptyDir() string  { return filepath.Join(b.TmpDir, "Bootrom") }
 func (b BootROMs) emptyFile() string { return filepath.Join(b.TmpDir, "brfake") }
 
-func (b BootROMs) targets() []string {
-	m := b.Root + b.Mister
-	return []string{
-		filepath.Join(m, "Bootrom"),
-		filepath.Join(m, "Games/NES/boot1.rom"),
-		filepath.Join(m, "Games/NES/boot2.rom"),
-		filepath.Join(m, "Games/NES/boot3.rom"),
+// roots are the places Main looks for a core's games folder.
+func (b BootROMs) roots() []string {
+	var r []string
+	for i := 0; i <= 5; i++ {
+		r = append(r, b.Root+"/media/usb"+string(rune('0'+i)))
 	}
+	return append(r, b.Root+b.Mister+"/cifs", b.Root+b.Mister)
+}
+
+func (b BootROMs) targets() []string {
+	var t []string
+	for _, r := range b.roots() {
+		t = append(t, filepath.Join(r, "Bootrom"))
+		// games is how MiSTer spells it; a case-sensitive share may say Games.
+		for _, g := range []string{"games", "Games"} {
+			for _, f := range []string{"boot1.rom", "boot2.rom", "boot3.rom"} {
+				t = append(t, filepath.Join(r, g, "NES", f))
+			}
+		}
+	}
+	return t
 }
 
 func (b BootROMs) source(target string) string {
@@ -53,11 +69,18 @@ func (b BootROMs) Hide() error {
 		return err
 	}
 	var errs []error
-	var hidden, missing, already []string
+	var hidden, already []string
+	missing := 0
 	for _, t := range b.targets() {
-		short := t[len(b.Root+b.Mister)+1:]
-		if _, err := os.Stat(t); err != nil {
-			missing = append(missing, short)
+		short := t[len(b.Root):]
+		st, err := os.Stat(t)
+		if err != nil {
+			missing++
+			continue
+		}
+		// The other spelling of one already hidden (FAT and exFAT ignore
+		// case) is the empty file or folder now.
+		if src, err := os.Stat(b.source(t)); err == nil && os.SameFile(st, src) {
 			continue
 		}
 		if b.Mount.Mounted(t) {
@@ -72,7 +95,7 @@ func (b BootROMs) Hide() error {
 	}
 	// Say what happened: a missing Bootrom folder is normal, and the device
 	// run could not tell "nothing to hide" from "hide failed".
-	b.logf("boot ROMs: hidden %v, already mounted %v, not present %v", hidden, already, missing)
+	b.logf("boot ROMs: hidden %v, already mounted %v (%d places have none)", hidden, already, missing)
 	return errors.Join(errs...)
 }
 

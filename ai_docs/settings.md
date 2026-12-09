@@ -74,7 +74,7 @@ Gamepad Start / Next buttons are not ini keys: they are in
 |---|---|---|---|---|
 | `skipmessage` | `Yes` | yes | samd | Press keys after load to skip BIOS / warning screens on cores that need it (FDS, Saturn, Intellivision, ...) |
 | `skiptime` | `10` | 10 | samd | Seconds after load before those key presses (ao486 always uses it; CD32 uses 10) |
-| `disablebootrom` | `Yes` | yes | samd | Hide `/media/fat/Bootrom` and NES `boot1-3.rom` for the session (RAM binds, nothing written) so a boot game doesn't flash before SAM's |
+| `disablebootrom` | `Yes` | yes | samd | Hide `Bootrom` and NES `boot1-3.rom` on the SD card, USB drives (usb0-5) and the network share (where Main looks) for the session (RAM binds, nothing written) so a boot game doesn't flash before SAM's |
 
 ## Sound
 
