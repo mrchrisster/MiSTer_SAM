@@ -1412,25 +1412,42 @@ function sam_menu() {
   # SAM keeps playing while the menu is open; settings changed here apply
   # from the next game (samini_mod tells samd to reload).
 
+  local -a items=(
+              Start              "Start SAM"
+              Startmonitor       "SAM controller: watch, skip, search (SSH)"
+              Stop               "Stop SAM"
+              Skip               "Skip game"
+              Ignore             "Ignore current game"
+              separator          "-----------------------------"
+              menu_presets       "Game Modes"
+              menu_coreconfig    "Cores"
+              menu_filters       "Filters"
+              menu_controls      "Controls: gamepad, keyboard, mouse, exit"
+              menu_addons        "Add-ons: video, music, tty2oled"
+              menu_settings      "Settings"
+              menu_maintenance   "Maintenance: update, game lists, reset"
+  )
+  local -a opts=(--ascii-lines --no-tags --colors --no-shadow --ok-label "Select" --cancel-label "Exit"
+                 --backtitle "Super Attract Mode")
   while true; do
-    dialog --clear --ascii-lines --no-tags --colors \
-           --ok-label "Select" --cancel-label "Exit" \
-           --backtitle "Super Attract Mode" --title "[ Main Menu ]" \
-           --menu "$(sam_menu_status)" 0 0 0 \
-              Start              "Start SAM" \
-              Startmonitor       "SAM controller: watch, skip, search (SSH)" \
-              Stop               "Stop SAM" \
-              Skip               "Skip game" \
-              Ignore             "Ignore current game" \
-              separator          "-----------------------------" \
-              menu_presets       "Game Modes" \
-              menu_coreconfig    "Cores" \
-              menu_filters       "Filters" \
-              menu_controls      "Controls: gamepad, keyboard, mouse, exit" \
-              menu_addons        "Add-ons: video, music, tty2oled" \
-              menu_settings      "Settings" \
-              menu_maintenance   "Maintenance: update, game lists, reset" \
-              2> "${sam_menu_file}"
+    # The status in its own box under Select / Exit (Christoph, 2026-12-09),
+    # when the console has room: the menu box is 20 rows, a 2-row gap, the
+    # status box 5, under dialog's 2-row back title. A smaller console gets
+    # the status as the menu's text, as before.
+    local rows cols w=72 h=20 gap=2 sh=5 top left
+    rows=$(tput lines 2>/dev/null || echo 0) cols=$(tput cols 2>/dev/null || echo 0)
+    if (( rows >= 2 + h + gap + sh + 1 && cols >= w + 2 )); then
+      top=$(( 2 + (rows - 2 - h - gap - sh) / 2 )) left=$(( (cols - w) / 2 ))
+      dialog --clear "${opts[@]}" --begin $(( top + h + gap )) "${left}" --title "[ SAM Status ]" \
+             --infobox "$(sam_menu_status box)" "${sh}" "${w}" \
+             --and-widget "${opts[@]}" --keep-window --begin "${top}" "${left}" --title "[ Main Menu ]" \
+             --menu "Changes apply from the next game." "${h}" "${w}" 13 "${items[@]}" \
+             2> "${sam_menu_file}"
+    else
+      dialog --clear "${opts[@]}" --title "[ Main Menu ]" \
+             --menu "$(sam_menu_status)" 0 0 0 "${items[@]}" \
+             2> "${sam_menu_file}"
+    fi
 
     local rc=$? choice=$(<"${sam_menu_file}")
     clear
@@ -1485,7 +1502,11 @@ function sam_menu_status() {
   else
     line="\ZbSAM IS STOPPED\Zn"
   fi
-  printf '%s\n%s\n%s\n\nChanges apply from the next game.' "${line}" "${auto}" "${info}"
+  if [ "$1" == box ]; then
+    printf '%s\n%s\n%s' "${line}" "${auto}" "${info}"
+  else
+    printf '%s\n%s\n%s\n\nChanges apply from the next game.' "${line}" "${auto}" "${info}"
+  fi
 }
 
 # samd_reload tells a running samd to re-read MiSTer_SAM.ini after the
