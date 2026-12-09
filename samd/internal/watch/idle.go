@@ -86,3 +86,14 @@ func blockingProcess(procDir string, self int) string {
 	}
 	return ""
 }
+
+// blockingName is the word of a blocking command line that matched: the
+// script's file name, not its whole path and arguments.
+func blockingName(cmd string) string {
+	for _, f := range strings.Fields(cmd) {
+		if strings.Contains(f, "mister_sam_on") || strings.Contains(f, "update") {
+			return f[strings.LastIndexByte(f, '/')+1:]
+		}
+	}
+	return cmd
+}

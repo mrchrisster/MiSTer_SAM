@@ -26,3 +26,12 @@ func TestIdleLeft(t *testing.T) {
 		t.Fatal(left)
 	}
 }
+
+func TestBlockingName(t *testing.T) {
+	if n := blockingName("/bin/bash /media/fat/scripts/mister_sam_on.sh startmonitor"); n != "mister_sam_on.sh" {
+		t.Fatalf("got %q", n)
+	}
+	if n := blockingName("python3 /tmp/update_all.py"); n != "update_all.py" {
+		t.Fatalf("got %q", n)
+	}
+}

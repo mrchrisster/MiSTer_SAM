@@ -371,6 +371,13 @@ func (w *Watcher) Idle() (left time.Duration, why string, ok bool) {
 	}
 	s.Now = time.Now()
 	left, why = IdleLeft(s, w.cfg.Rules)
+	if why == "" {
+		// The idle start waits for these; say so rather than count down
+		// to a start that won't come.
+		if p := blockingProcess(w.p.J("/proc"), os.Getpid()); p != "" {
+			return 0, "when " + blockingName(p) + " ends", true
+		}
+	}
 	return left, why, true
 }
 

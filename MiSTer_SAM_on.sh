@@ -1156,6 +1156,11 @@ function samd_running() {
 	"${samd_bin}" ping &>/dev/null
 }
 
+# samd_playing: a SAM session is running now.
+function samd_playing() {
+	[[ "$("${samd_bin}" status 2>/dev/null)" == *'"active":true'* ]]
+}
+
 # samd_daemon starts the engine if it isn't running, and ends the old bash
 # engine's watchers an update may have left running.
 # samd_migrate_mode adds the one mode= key to an ini from before it, worked
@@ -1302,7 +1307,9 @@ function samd_video_setup() {
 
 function samd_monitor() {
 	samd_daemon || return 1
-	"${samd_bin}" controller
+	# exec: a MiSTer_SAM_on.sh left waiting behind the controller would hold
+	# off SAM's idle start (samd waits while the script runs, as for updates).
+	exec "${samd_bin}" controller
 }
 
 # ============== PARSE COMMANDS ===============
@@ -1340,7 +1347,9 @@ function parse_cmd() {
   # 4) Built-in commands (now with explicit menu handling)
   case "$first" in
     start|restart)      sam_start "$@" ;;
-    startmonitor|sm)    sam_start "$@"; sleep 1; sam_monitor ;;
+    startmonitor|sm)    # A running SAM is joined as it is; only a stopped one is started.
+                        if [ $# -gt 0 ] || ! samd_playing; then sam_start "$@"; sleep 1; fi
+                        sam_monitor ;;
     skip|next)          echo "Skipping…"
                         samd_cmd next ;;
     stop|kill)          samd_cmd stop; tmp_reset ;;

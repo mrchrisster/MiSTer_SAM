@@ -492,10 +492,13 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 			bottom = append(bottom, "", "   "+col("1;95", "Earlier"))
 			for i := len(games) - 1; i >= from; i-- {
 				g := games[i]
-				l := "     " + col("2", g.at) + "  " + g.system + " - " + g.game
+				// The tag goes before the title: a long CD-i name pushed it
+				// off an 80-column console.
+				l := "     " + col("2", g.at) + "  "
 				if g.tag != "" {
-					l += "   " + col("1;31", g.tag)
+					l += col("1;31", g.tag) + " "
 				}
+				l += g.system + " - " + g.game
 				bottom = append(bottom, l)
 			}
 		}
