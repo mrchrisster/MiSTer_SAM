@@ -252,8 +252,12 @@ func cmdClient(cmd string, args []string) int {
 		req.Core = strings.ToLower(args[0])
 	}
 	deadline := 2 * time.Second
-	if cmd == "stop" {
+	switch cmd {
+	case "stop":
 		deadline = daemon.StopWait + 5*time.Second
+	case "start", "launch", "next":
+		// A start in a video mode lists archive.org first.
+		deadline = time.Minute
 	}
 	rep, err := control.Call(daemon.Socket, req, deadline)
 	if err != nil {

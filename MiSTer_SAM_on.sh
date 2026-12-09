@@ -3372,8 +3372,11 @@ function sam_update() { # sam_update (next command)
 		if [ ! -f "${mrsampath}/sam_controllers.json" ]; then
 			get_samstuff .MiSTer_SAM/sam_controllers.json
 		fi
+		# SAM video's player and lists; the commercial lists (small) are
+		# refreshed whenever they are installed.
 		case "${mode,,}" in
 			video|commercials) get_samvideo ;;
+			*) [ -f "${mrsampath}/SAM_Gamelists/nes_tvc.txt" ] && get_tvc_lists ;;
 		esac
 		# The bash engine's helpers, gone since samd is the only engine.
 		rm -f "${mrsampath}/MiSTer_SAM_MCP" "${mrsampath}/MiSTer_SAM_MCP.py" "${mrsampath}/MiSTer_SAM_joy.py" \
