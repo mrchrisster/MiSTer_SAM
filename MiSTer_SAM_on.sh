@@ -1431,17 +1431,20 @@ function sam_menu() {
                  --backtitle "Super Attract Mode")
   while true; do
     # The status in its own box under Select / Exit (Christoph, 2026-12-09),
-    # when the console has room: the menu box is 20 rows, a 2-row gap, the
-    # status box 5, under dialog's 2-row back title. A smaller console gets
-    # the status as the menu's text, as before.
-    local rows cols w=72 h=20 gap=2 sh=5 top left
+    # when the console has room: under dialog's 2-row back title the menu
+    # box (20 rows), a 1-row gap and the status box (7, the least a tailbox
+    # shows 3 lines in). The MiSTer's dialog (1.3-20200327) repaints the
+    # screen when each widget starts, so an infobox there is wiped by the
+    # menu; a background tailbox stays, but shows plain text (no \Z
+    # colours). A smaller console gets the status as the menu's text.
+    local rows cols w=72 h=20 gap=1 sh=7 top left status=/tmp/.SAM_tmp/menu_status.txt
     rows=$(tput lines 2>/dev/null || echo 0) cols=$(tput cols 2>/dev/null || echo 0)
-    if (( rows >= 2 + h + gap + sh + 1 && cols >= w + 2 )); then
+    if (( rows >= 2 + h + gap + sh && cols >= w + 2 )) && mkdir -p "${status%/*}" \
+        && sam_menu_status box | sed 's/\\Z.//g' > "${status}"; then
       top=$(( 2 + (rows - 2 - h - gap - sh) / 2 )) left=$(( (cols - w) / 2 ))
-      # No --clear here: it erases the status box as soon as it is drawn.
-      clear
-      dialog "${opts[@]}" --keep-window --begin $(( top + h + gap )) "${left}" --title "[ SAM Status ]" \
-             --infobox "$(sam_menu_status box)" "${sh}" "${w}" \
+      clear  # not --clear, which would wipe the status box
+      dialog "${opts[@]}" --begin $(( top + h + gap )) "${left}" --title "[ SAM Status ]" \
+             --tailboxbg "${status}" "${sh}" "${w}" \
              --and-widget "${opts[@]}" --keep-window --begin "${top}" "${left}" --title "[ Main Menu ]" \
              --menu "Changes apply from the next game." "${h}" "${w}" 13 "${items[@]}" \
              2> "${sam_menu_file}"
