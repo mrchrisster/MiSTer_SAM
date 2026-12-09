@@ -1309,8 +1309,9 @@ function samd_monitor() {
 
 
 function parse_cmd() {
-  # 1) No args ⇒ show the pre-menu
-  (( $# == 0 )) && { sam_premenu; return; }
+  # 1) No args ⇒ the menu (its first item starts SAM; MiSTer_SAM_start.sh
+  #    in Scripts starts SAM in one click)
+  (( $# == 0 )) && { sam_menu; return; }
 
   # 2) Normalize
   local first="${1,,}"
@@ -1380,60 +1381,6 @@ function parse_cmd() {
 
 
 # ======== SAM MENU ========
-function sam_premenu() {
-    echo "+---------------------------+"
-    echo "| MiSTer Super Attract Mode |"
-    echo "+---------------------------+"
-    echo " SAM Configuration:"
-    if grep -iq "mister_sam" "${userstartup}"; then
-        echo " -SAM autoplay ENABLED"
-    else
-        echo " -SAM autoplay DISABLED"
-    fi
-    echo " -Start after ${samtimeout} sec. idle"
-    echo " -Start only on the menu: ${menuonly^}"
-    echo " -Show each game for ${gametimer} sec."
-    echo ""
-
-    # default action to Start; if SAM is already playing, open the menu
-    # instead of restarting it.
-    premenu="Start"
-    if "${samd_bin}" status 2>/dev/null | grep -q '"active":true'; then
-        echo " SAM is playing now."
-        premenu="Menu"
-    fi
-    echo " Press UP to open the menu"
-    echo " Press DOWN to (re)start SAM"
-    echo ""
-
-    for i in {10..1}; do
-        if [ "${premenu}" = Menu ]; then
-            echo -ne " Opening the menu in ${i} secs...\033[0K\r"
-        else
-            echo -ne " Starting SAM in ${i} secs...\033[0K\r"
-        fi
-        read -r -s -N 1 -t 1 key
-        case "$key" in
-            A)  # UP arrow
-                premenu="Menu"
-                break
-                ;;
-            B)  # DOWN arrow
-                premenu="Start"
-                break
-                ;;
-            C)  # RIGHT arrow (or Ctrl‑something)
-                premenu="Default"
-                break
-                ;;
-        esac
-    done
-    echo # clear the countdown line
-    parse_cmd "${premenu}"
-}
-
-
-
 function sam_menu() {
   # --- Ensure the menu system is available before showing the menu ---
   load_menu_if_needed
@@ -3461,6 +3408,7 @@ function sam_update() { # sam_update (next command)
 		done
 		get_ratedlist
 		get_samstuff MiSTer_SAM_off.sh /media/fat/Scripts
+		get_samstuff MiSTer_SAM_start.sh /media/fat/Scripts
 		
 
 		if [ -f "${samini_file}" ]; then

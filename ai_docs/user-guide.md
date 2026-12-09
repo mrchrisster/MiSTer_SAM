@@ -88,8 +88,8 @@ in `MiSTer_SAM.ini` and choose *Maintenance > Update SAM*.
 
 | You want to | Do |
 |---|---|
-| Start now | Run `MiSTer_SAM_on.sh` from Scripts; it starts SAM after a 10 s countdown (or press DOWN) |
-| Open the menu | Run `MiSTer_SAM_on.sh` and press UP during the countdown. If SAM is already playing, the script opens the menu by default |
+| Start now | Run `MiSTer_SAM_start.sh` from Scripts, or *Start SAM* at the top of the menu |
+| Open the menu | Run `MiSTer_SAM_on.sh` from Scripts |
 | Stop | Press any button (see below), or choose *Stop SAM* in the menu, or `MiSTer_SAM_on.sh stop` |
 | Skip a game | The *Next* button on your pad (default Select), *Skip game* in the menu, or `MiSTer_SAM_on.sh next` |
 | Keep playing this game | The *Start* button on your pad, or `MiSTer_SAM_on.sh playcurrent` |
@@ -130,7 +130,7 @@ Notes:
 
 ## The menu
 
-Run `MiSTer_SAM_on.sh` and press UP, or type `m menu` over SSH after
+Run `MiSTer_SAM_on.sh` from Scripts, or type `m menu` (or just `m`) over SSH after
 `MiSTer_SAM_on.sh sshconfig`. The top line says what SAM is doing now.
 
 ```
