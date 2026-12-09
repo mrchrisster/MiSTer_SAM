@@ -351,9 +351,12 @@ sound. Videos follow `mute` like games (the H264 core's `H264_volume.cfg` with `
 ## Static screen detection
 
 Off by default. With `static_skip="Yes"` SAM watches the picture (a 32 x 24 grid
-of pixels from MiSTer's scaler, every 2 seconds, after a 15 second grace
-period). A game that shows the same picture for `static_timeout` seconds
-(default 60) is skipped: a title screen with no attract mode, a "press start"
+of pixels from MiSTer's scaler, every 2 seconds). Watching starts after a grace
+period for the core's BIOS and loading: 10 s for simple cartridge systems, 20 s
+for SNES / Genesis / N64 / arcade, 30 s for FDS and NeoGeo, 60 s for CD systems
+(PSX, Saturn, Mega CD, PC Engine CD, NeoGeo CD, CD-i, CD32), Amiga and ao486.
+A game that then shows the same picture for `static_timeout` seconds
+(default 60, at least 45 so an attract mode has time to start) is skipped: a title screen with no attract mode, a "press start"
 prompt, a black screen. Small blinking (a flashing "PRESS START") does not count
 as motion. With `static_blacklist="Yes"` such a game is also added to
 `SAM_Gamelists/<core>_blacklist.txt` so it is never picked again.
