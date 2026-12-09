@@ -3339,41 +3339,6 @@ function get_ratedlist() {
 
 
 
-# menu_ini_cleanup undoes old SAM video's edit of MiSTer.ini (SAM before
-# 2026 wrote a [Menu] section into the file itself, marked "Modified by SAM
-# Video"): a key it changed gets its "Previous:" value back, a key it added
-# goes, and an empty [Menu] goes. A backup is kept first. samd never edits
-# MiSTer.ini.
-function menu_ini_cleanup() {
-	local ini="/media/fat/MiSTer.ini"
-	grep -q "^; Modified by SAM Video" "${ini}" 2>/dev/null || return 0
-	mountpoint -q "${ini}" && return 0
-	echo " Removing old SAM video's [Menu] changes from MiSTer.ini (backup: MiSTer.ini.before_sam_cleanup)..."
-	cp -f "${ini}" "${ini}.before_sam_cleanup"
-	awk '
-	function flush() {
-		if (real > 0) print hdr
-		for (i = 1; i <= n; i++) if (real > 0 || keep[i] ~ /^[ \t]*$/) print keep[i]
-		n = 0; real = 0; hdr = ""
-	}
-	/^\[[Mm][Ee][Nn][Uu]\]/ { flush(); inmenu = 1; hdr = $0; next }
-	/^\[/ { if (inmenu) flush(); inmenu = 0; print; next }
-	inmenu && /^; Modified by SAM Video/ { sam = 1; next }
-	inmenu {
-		if ($0 ~ /^[^;=]+=.*; *Previous: */) {
-			k = $0; sub(/=.*/, "", k); v = $0; sub(/.*; *Previous: */, "", v)
-			keep[++n] = k "=" v; real++; next
-		}
-		if (sam && $0 ~ /^[^;]+=/) next
-		keep[++n] = $0; if ($0 !~ /^[ \t]*$/) real++; next
-	}
-	{ print }
-	END { if (inmenu) flush() }
-	' "${ini}.before_sam_cleanup" > /tmp/MiSTer.ini.clean && [ -s /tmp/MiSTer.ini.clean ] && cp -f /tmp/MiSTer.ini.clean "${ini}"
-	rm -f /tmp/MiSTer.ini.clean
-	sync
-}
-
 # old_engine_cleanup undoes what main's bash engine leaves behind when it is
 # stopped without its own exit path (an update from main): its MiSTer.ini
 # override (a tmpfs bind over MiSTer.ini, SAM video), its mount binds, and
@@ -3463,7 +3428,6 @@ function sam_update() { # sam_update (next command)
 			old_engine_cleanup
 		fi
 		cp --force "/tmp/MiSTer_SAM_on.sh" "/media/fat/Scripts/MiSTer_SAM_on.sh"
-		menu_ini_cleanup
 
 		get_samd
 		get_mbc
