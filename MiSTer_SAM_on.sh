@@ -1249,7 +1249,7 @@ function samindex() {
 # it plays on a small framebuffer, so fb_terminal=2 (a CRT-sized console)
 # needs no MiSTer.ini change. sam_build.txt beside it says which build is
 # in place; a newer SAM replaces it once.
-declare -g h264_sam_build="56df5f9"
+declare -g h264_sam_build="47accaf"
 function samd_h264_player() {
 	local dir="${h264_player%/*}"
 	[ -x "${h264_player}" ] || return 0
