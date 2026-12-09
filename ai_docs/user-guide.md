@@ -123,9 +123,10 @@ Notes:
   visible to Linux and cannot stop SAM.
 - Hotplugging works: a pad or keyboard plugged in while SAM runs is picked up
   within a second or two.
-- If the *Start* / *Next* buttons are wrong on your pad, map them under
-  *Controls > Configure gamepad*. The maps live in `sam_controllers.json`
-  (shipped) and `sam_controllers.custom.json` (yours, which wins).
+- *Start* and *Next* are the buttons your pad is defined with as Start and
+  Select in MiSTer's own menu. Pads never defined there use
+  `sam_controllers.json` (shipped) or a guess; a `sam_controllers.custom.json`
+  of your own wins over all of these.
 
 ## The menu
 

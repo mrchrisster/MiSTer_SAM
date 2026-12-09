@@ -5,6 +5,7 @@ import (
 	"math/rand/v2"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/picker"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/session"
@@ -33,8 +34,15 @@ type Picker struct {
 	// keeps one); nil keeps them for this session only.
 	Recent *Recent
 
-	mu sync.Mutex
-	n  int
+	// ReloadTVC reads the commercial lists again. With TVC and no
+	// commercials (the lists were still downloading when the session
+	// started: a fresh install, an idle start at boot) it is tried once a
+	// minute, so the session does not play plain videos until a restart.
+	ReloadTVC func() []Commercial
+
+	mu       sync.Mutex
+	n        int
+	reloaded time.Time
 }
 
 // Recent is the last commercials played, not repeated soon.
@@ -102,6 +110,15 @@ func (p *Picker) videoTurn() bool {
 
 func (p *Picker) Next() (picker.Pick, error) {
 	p.mu.Lock()
+	if p.TVC && len(p.Commercials) == 0 && p.ReloadTVC != nil && time.Since(p.reloaded) >= time.Minute {
+		p.reloaded = time.Now()
+		if c := p.ReloadTVC(); len(c) > 0 {
+			p.Commercials = c
+			if p.Log != nil {
+				p.Log("SAM video: %d commercials now listed", len(c))
+			}
+		}
+	}
 	n := len(p.Videos) + len(p.Commercials)
 	p.mu.Unlock()
 	if n > 0 && p.videoTurn() {

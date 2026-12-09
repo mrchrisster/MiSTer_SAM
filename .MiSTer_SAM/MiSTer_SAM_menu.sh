@@ -129,7 +129,7 @@ function menu_preset_maturetgfx() {
 menu_preset_kids() {
 	reset_ini
 	dialog --clear --no-cancel --ascii-lines \
-		--backtitle "Super Attract Mode" --title "[ MATURE TGFX ]" \
+		--backtitle "Super Attract Mode" --title "[ KIDS MODE ]" \
 		--msgbox "SAM uses ESRB rated games to only show games suitable for all ages.\n\nPlease feel free to contribute by editing the lists under .MiSTER_SAM/SAM_Rated folder." 0 0
 	samini_mod rating kids
 	corelist_value=$(printf "%s\n" "${RATED_FILES[@]}" | sed -E 's/_.+\.txt$//' | sort -u | paste -sd, -)
@@ -144,7 +144,7 @@ menu_preset_m82_mode() {
 	reset_ini
 	dialog --clear --no-cancel --ascii-lines \
 		--backtitle "Super Attract Mode" --title "[ M82 MODE ]" \
-		--msgbox "SAM will act as an M82 unit for NES. To disable this, go to MiSTer_SAM.ini and set mode to normal or pick another preset.\n\nPlease make sure you configure Gamepad in SAM's menu\n\nGame Timer is set to ${m82_game_timer}s per Game - Change m82_game_timer in SAM's ini\n\nMiSter will restart now. " 0 0
+		--msgbox "SAM will act as an M82 unit for NES. To disable this, go to MiSTer_SAM.ini and set mode to normal or pick another preset.\n\nStart and Select on your pad are Start and Next, as defined in MiSTer's menu\n\nGame Timer is set to ${m82_game_timer}s per Game - Change m82_game_timer in SAM's ini" 0 0
 		samini_mod mode m82
 		sam_menu_start; return
 	
@@ -446,147 +446,6 @@ function menu_exitbehavior() {
   done
 }
 
-#-------------------------------------------------------------------------------
-# CONTROLLER CONFIGURATOR
-#-------------------------------------------------------------------------------
-function menu_controller() {
-    # 1) Gather all joystick devices
-    mapfile -t devices < <(ls /dev/input/js* 2>/dev/null)
-    total=${#devices[@]}
-
-    # 2) Build a parallel array of friendly names
-    names=()
-    for dev in "${devices[@]}"; do
-        js=$(basename "$dev")
-        model=$(udevadm info --query=property --name="$dev" 2>/dev/null \
-                | awk -F= '/^ID_MODEL=/{print $2}')
-        if [[ -z "$model" ]]; then
-            sysfs="/sys/class/input/$js/device/name"
-            [[ -r "$sysfs" ]] && model=$(cat "$sysfs")
-        fi
-        names+=( "$model" )
-    done
-
-    # 3) No controllers?
-    if (( total == 0 )); then
-        dialog --backtitle "Super Attract Mode" --title "[ CONTROLLER SETUP ]" \
-               --msgbox "No joysticks connected." 0 0
-        sam_exittask
-    fi
-
-	# 4) If more than one, prompt to pick by friendly name
-	if (( total > 1 )); then
-		menu=()
-		for i in "${!devices[@]}"; do
-			tag=$((i+1))
-			menu+=( "$tag" "${names[i]}" )
-		done
-	
-		# --- START: MODIFIED BLOCK ---
-	
-		# Create a temporary file to store the choice from the menu
-		CHOICE_TMP=$(mktemp)
-	
-		dialog --backtitle "Super Attract Mode" --title "[ CONTROLLER SETUP ]" \
-			   --menu "Multiple controllers detected.\nSelect one to configure:" \
-			   0 0 0 "${menu[@]}" 2> "$CHOICE_TMP"
-	
-		# Capture the dialog exit status
-		exit_status=$?
-	
-		# Check the exit status
-		if [[ $exit_status -ne 0 ]]; then
-			# If status is not 0, the user pressed Cancel or ESC.
-			rm -f "$CHOICE_TMP" # Clean up temp file
-			sam_exittask         # Call the exit function
-			return               # Exit the current function
-		fi
-	
-		# If we are here, the user pressed OK. Proceed to get the choice.
-		choice=$(< "$CHOICE_TMP")
-		rm -f "$CHOICE_TMP" # Clean up temp file
-	
-		# --- END: MODIFIED BLOCK ---
-	
-		sel=$((choice-1))
-		# Add a check to ensure the selection is valid
-		if [[ -z "$choice" || $sel -lt 0 || $sel -ge ${#devices[@]} ]]; then
-			dialog --msgbox "Invalid selection." 0 0
-			sam_exittask
-			return
-		fi
-		device="${devices[sel]}"
-		name="${names[sel]}"
-	else
-		device="${devices[0]}"
-		name="${names[0]}"
-	fi
-    # 5) Prompt & wait for START button
-    dialog --backtitle "Super Attract Mode" --title "[ CONTROLLER SETUP ]" \
-           --infobox "Using:\n  $name\n($device)\n\n⏳ Waiting for you to press the START button..." \
-           8 50
-
-    id="$("${samd_bin}" joy id "$device")"
-    startbtn="$("${samd_bin}" joy button "$device")"
-
-    dialog --clear
-    dialog --backtitle "Super Attract Mode" --title "[ CONTROLLER SETUP ]" \
-           --msgbox "Got it! START = button $startbtn" 6 50
-
-    # 6) Prompt & wait for NEXT button
-    dialog --backtitle "Super Attract Mode" --title "[ NEXT BUTTON SETUP ]" \
-           --infobox "Press the button you want to use for NEXT GAME (eg SELECT Button)...\n\n⏳ Waiting for NEXT button press..." \
-           6 50
-
-    nextbtn="$("${samd_bin}" joy button "$device")"
-
-    dialog --clear
-    dialog --backtitle "Super Attract Mode" --title "[ NEXT BUTTON SETUP ]" \
-           --msgbox "Great! NEXT = button $nextbtn" 6 50
-
-    # 7) Save into JSON
-    c_json="${mrsampath}/sam_controllers.json"
-    c_custom_json="${mrsampath}/sam_controllers.custom.json"
-
-    if [[ "$startbtn" == *not\ exist* || "$nextbtn" == *not\ exist* ]]; then
-        dialog --backtitle "Super Attract Mode" --title "[ CONTROLLER SETUP ]" \
-               --msgbox "No joysticks connected." 0 0
-        sam_exittask
-    fi
-
-    # ensure custom file exists
-    if [[ ! -f "$c_custom_json" ]]; then
-        cp "$c_json" "$c_custom_json"
-    fi
-
-    # merge safely into custom
-    if jq --arg name  "$name" \
-          --arg id    "$id" \
-          --argjson start "$startbtn" \
-          --argjson next  "$nextbtn" \
-          '. + {($id): {"name": $name, "button": {"start": $start, "next": $next}, "axis": {}}}' \
-          "$c_custom_json" > /tmp/temp.json
-    then
-        mv /tmp/temp.json "$c_custom_json"
-    else
-        dialog --backtitle "Super Attract Mode" --title "[ ERROR ]" \
-               --msgbox "Failed to update controller JSON:\n$c_custom_json" 0 0
-        return 1
-    fi
-
-	# only prompt if needed
-	if ! grep -qEi '^[[:space:]]*playcurrentgame[[:space:]]*=[[:space:]]*"?[Nn][Oo]"?[[:space:]]*$' "$samini_file"; then
-		dialog --backtitle "Super Attract Mode" --yesno \
-		"Should we adjust settings so that only pushing START button will play the active game?\
-		\n(While SAM is running, push any button to return to Menu unless START or NEXT button are pressed.)" 0 0
-					…
-	fi
-	dialog --clear --ascii-lines --no-cancel \
-	--backtitle "Super Attract Mode" --title "[ GAME CONTROLLER ]" \
-	--msgbox "Changes saved./n/nIf it doesn't work right away, you might have to restart your MiSTer. " 0 0
-	sam_menu
-	tmp_reset
-}
 
 #-------------------------------------------------------------------------------
 # FILTERS
@@ -620,15 +479,19 @@ function menu_filters() {
         menu_cat_exclude   
         ;;
       arcadehoriz)
-        samini_mod arcadepathfilter _Horizontal
+        # The orientation table decides; a _Horizontal path filter only
+        # matched the arcade organizer's folders.
+        [[ "$(ini_get arcadepathfilter)" == _Horizontal ]] && samini_mod arcadepathfilter ""
         samini_mod arcadeorient horizontal
         menu_changes_saved
         ;;
       arcadevert)
+        [[ "$(ini_get arcadepathfilter)" == _Horizontal ]] && samini_mod arcadepathfilter ""
         samini_mod arcadeorient vertical
         menu_changes_saved
         ;;
       arcadedisable)
+        samini_mod arcadepathfilter ""
         samini_mod arcadeorient
         menu_changes_saved
         ;;
@@ -987,7 +850,6 @@ function menu_controls() {
   while true; do
     dialog --clear --ascii-lines --no-tags --backtitle "Super Attract Mode" --title "[ Controls ]" \
            --ok-label "Select" --cancel-label "Back" --menu "How you control SAM" 0 0 0 \
-             menu_controller   "Configure gamepad (Start and Next buttons)" \
              menu_exitbehavior "Exit behavior (what a button press does)" \
              menu_listen       "Which devices stop SAM: pad, keyboard, mouse" \
       2> "${sam_menu_file}"
@@ -1460,7 +1322,11 @@ function menu_reset() {
 
     case "${choice,,}" in
       menu_reset_gamelists) menu_reset_gamelists  ;;  # or call sam_gamelistmenu if you prefer
-      menu_resetini)       menu_resetini        ;;
+      menu_resetini)
+        dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ Reset ]" \
+               --yesno "Reset MiSTer_SAM.ini to SAM's defaults?\n\nYour current ini is kept as a .bak file beside it, and the update branch (${branch:-main}) stays." 0 0 || continue
+        menu_resetini
+        ;;
       menu_deleteall)      menu_deleteall       ;;
       menu_reinstall)      menu_reinstall       ;;
       *)                   dialog --msgbox "Unknown selection: $choice" 0 0; continue ;;
@@ -1566,14 +1432,20 @@ function menu_resetini() {
   rm -rf "/tmp/.SAM_List" "/tmp/.SAM_tmp"
   sam_cleanup
 
-  # 2) No args → full INI reset
+  # 2) No args → full INI reset. The old ini is kept beside it, and the
+  # branch stays: a tester on test is not sent back to main.
   if (( $# == 0 )); then
+    local keep_branch
+    keep_branch=$(ini_get branch)
+    cp -f "${samini_file}" "${samini_file}.$(date +%Y%m%d-%H%M%S).bak" 2>/dev/null
     if [[ -f "${mrsampath}/MiSTer_SAM.default.ini" ]]; then
       cp "${mrsampath}/MiSTer_SAM.default.ini" "${samini_file}"
     else
       get_samstuff MiSTer_SAM.ini /tmp
       cp /tmp/MiSTer_SAM.ini "${samini_file}"
     fi
+    rm -f "${preset_saved}"
+    [[ -n "${keep_branch}" ]] && samini_mod branch "${keep_branch}"
     return
   fi
 
@@ -1601,8 +1473,18 @@ function menu_deleteall() {
   local timestamp=$(date +%Y%m%d-%H%M%S)
   local backup_dir="/media/fat/Scripts/.SAM_Backup/${timestamp}"
 
-  echo "→ Stopping any running SAM instances…"
+  dialog --clear --ascii-lines --defaultno --backtitle "Super Attract Mode" --title "[ Uninstall ]" \
+         --yesno "Completely uninstall SAM?\n\nThis removes SAM's scripts, samd, the game lists and MiSTer_SAM.ini (backed up to ${backup_dir}).\n\nThe H264 core and player stay." 0 0 || return
+  clear
+
+  echo "→ Stopping SAM…"
+  if [[ -x "${samd_bin}" ]]; then
+    # samd ends its session first: the sound and boot ROM binds go back.
+    samd_cmd stop &>/dev/null
+    killall -q samd 2>/dev/null
+  fi
   there_can_be_only_one
+  sam_cleanup &>/dev/null
 
   echo "→ Creating backup at ${backup_dir}"
   mkdir -p "${backup_dir}"
@@ -1620,17 +1502,17 @@ function menu_deleteall() {
   echo "→ Deleting MiSTer_SAM directory…"
   [[ -d "${mrsampath}" ]] && rm -rf "${mrsampath}"
 
-  echo "→ Removing INI file…"
-  [[ -f "${samini_file}" ]] && { cp "${samini_file}" "${samini_file}".bak; rm "${samini_file}"; }
+  echo "→ Removing INI file (a copy is in the backup)…"
+  rm -f "${samini_file}"
 
-  echo "→ Removing MiSTer_SAM_off.sh…"
-  [[ -f "/media/fat/Scripts/MiSTer_SAM_off.sh" ]] && rm /media/fat/Scripts/MiSTer_SAM_off.sh
+  echo "→ Removing SAM's scripts…"
+  rm -f /media/fat/Scripts/MiSTer_SAM_off.sh /media/fat/Scripts/MiSTer_SAM_on.sh
 
   echo "→ Cleaning up temporary lists…"
   rm -rf "/tmp/.SAM_List" "/tmp/.SAM_tmp"
 
-  echo "→ Removing keyboard mapping files…"
-  ls "${configpath}/inputs"*"_input_1234_5678_v3.map" &>/dev/null && rm "${configpath}/inputs"*"_input_1234_5678_v3.map"
+  # The *_input_1234_5678_v3.map files are left alone: 1234:5678 is the
+  # virtual input device Zaparoo and other scripts use too.
 
   echo "→ Deleting auto‐boot daemon…"
   with_rw_root rm -f /etc/init.d/S93mistersam /etc/init.d/_S93mistersam
@@ -1640,14 +1522,10 @@ function menu_deleteall() {
 
   echo
   echo "All SAM files removed. Backups are in ${backup_dir}."
-
-  if (( inmenu == 1 )); then
-    sleep 1
-    sam_resetmenu
-  else
-    sleep 1
-    parse_cmd stop
-  fi
+  sync
+  # Nothing of SAM is left to go back to (no menu, no samd).
+  sleep 2
+  exit 0
 }
 
 
@@ -1667,7 +1545,7 @@ function menu_changes_saved() {
 # user's own setup keeps a copy of the keys presets touch; "Default" puts
 # them back, so GOAT or Kids and then Default returns the user's corelist,
 # mute, BGM, video and filter choices.
-PRESET_KEYS=(corelist mute bgm rating coreweight arcadeorient disable_blacklist dupe_mode kids_safe)
+PRESET_KEYS=(corelist mute bgm rating coreweight arcadeorient arcadepathfilter disable_blacklist dupe_mode kids_safe)
 preset_saved="/media/fat/Scripts/.MiSTer_SAM/preset_saved.ini"
 
 function reset_ini() { # args ${nextcore}
@@ -1682,8 +1560,30 @@ function reset_ini() { # args ${nextcore}
 			[[ -n "${INI[$k]+x}" ]] && printf '%s="%s"\n' "$k" "${INI[$k]}"
 		done > "${preset_saved}"
 	fi
+	# Each preset starts from the user's own setup, not from the last
+	# preset: the saved keys back, the rest of PRESET_KEYS at SAM's defaults
+	# (a GOAT preset's bgm or a Kids rating does not stay behind).
+	preset_base
 	# Leave every mode: each preset then turns on its own.
 	samini_mod mode normal
+}
+
+function preset_base() {
+	local k line v def="${mrsampath}/MiSTer_SAM.default.ini"
+	declare -A saved=()
+	while IFS= read -r line; do
+		[[ "$line" =~ ^([A-Za-z0-9_]+)=\"(.*)\"$ ]] && saved[${BASH_REMATCH[1]}]=${BASH_REMATCH[2]}
+	done < "${preset_saved}"
+	for k in "${PRESET_KEYS[@]}"; do
+		if [[ -n "${saved[$k]+x}" ]]; then
+			v=${saved[$k]}
+		elif [[ -f "${def}" ]] && grep -q "^${k}=" "${def}"; then
+			v=$(sed -n "s/^${k}=\"\{0,1\}\([^\"]*\)\"\{0,1\}.*/\1/p" "${def}" | head -1)
+		else
+			continue
+		fi
+		[[ "$(ini_get "$k")" == "$v" ]] || samini_mod "$k" "$v"
+	done
 }
 
 # preset_restore puts back what reset_ini kept (the Default preset).

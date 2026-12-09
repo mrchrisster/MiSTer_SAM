@@ -42,9 +42,12 @@ The SAM controller (`m monitor`) shows the status and the end of the log live.
 
 ## Start / Next do the wrong thing
 
-Map them under *Controls > Configure gamepad*. That writes
-`sam_controllers.custom.json`. To find a pad's id:
-`samd joy id /dev/input/js0`; to find a button's number:
+SAM takes Start and Next from the pad's own MiSTer definition: the buttons
+defined as Start and Select in MiSTer's menu (Define joystick buttons). Define
+the pad there, or redefine those two buttons. Pads never defined in MiSTer use
+`sam_controllers.json`, then a guess (button 9 Start, 8 Next). A
+`sam_controllers.custom.json` you made still wins for its pads. To find a pad's
+id: `samd joy id /dev/input/js0`; a button's number:
 `samd joy button /dev/input/js0` and press it.
 
 ## No sound after SAM, or SAM is loud

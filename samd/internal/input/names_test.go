@@ -72,3 +72,30 @@ func TestNewKey(t *testing.T) {
 		t.Fatal("other layouts are unnamed activity")
 	}
 }
+
+func TestWithMiSTerTakesStartAndSelect(t *testing.T) {
+	def := DefaultMappings()["default"] // start 9, next 8
+	n := &Names{
+		Buttons: []uint16{0x130, 0x131, 0x133, 0x134, 0x136, 0x137, 0x13a, 0x13b, 0x13c},
+		MiSTer:  map[uint32]string{0x130: "B", 0x131: "A", 0x13a: "Select", 0x13b: "Start"},
+	}
+	m, ok := WithMiSTer(def, n)
+	if !ok || m.Button[ActStart] != 7 || m.Button[ActNext] != 6 {
+		t.Fatalf("got %v ok %v, want start 7 next 6", m.Button, ok)
+	}
+	if m.buttonAction(8) != ActDefault || m.buttonAction(9) != ActDefault {
+		t.Fatal("the default guesses 8 and 9 should no longer be Start or Next")
+	}
+	// Only Start defined: the default Next guess stays unless it is that button.
+	n.MiSTer = map[uint32]string{0x13c: "Start"} // button 8
+	m, ok = WithMiSTer(def, n)
+	if !ok || m.Button[ActStart] != 8 {
+		t.Fatalf("got %v, want start 8", m.Button)
+	}
+	if _, has := m.Button[ActNext]; has {
+		t.Fatalf("next kept the guess on Start's button: %v", m.Button)
+	}
+	if _, ok := WithMiSTer(def, &Names{Buttons: n.Buttons}); ok {
+		t.Fatal("no MiSTer definition should leave the mapping alone")
+	}
+}

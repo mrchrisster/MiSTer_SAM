@@ -42,6 +42,7 @@ type Watcher struct {
 	cfg      Config
 	p        input.Paths
 	mappings input.Mappings
+	custom   bool // sam_controllers.custom.json exists
 
 	mu       sync.Mutex
 	lastSent map[Kind]time.Time
@@ -79,6 +80,7 @@ func New(cfg Config) *Watcher {
 func (w *Watcher) Run(ctx context.Context) error {
 	var err error
 	w.mappings, err = input.LoadMappings(w.p.J(w.cfg.SamDir))
+	w.custom = input.HasCustom(w.p.J(w.cfg.SamDir))
 	if err != nil {
 		w.cfg.Log("controller maps: %v (using defaults)", err)
 	}
@@ -165,9 +167,12 @@ func (w *Watcher) startDevices(ctx context.Context, wg *sync.WaitGroup) string {
 	for _, pad := range input.Pads(devs) {
 		pad := pad
 		m := w.mappings.For(pad.Device.ID())
-		w.cfg.Log("watching controller %s %q (%s, map %q)", pad.Node, pad.Device.Name, pad.Device.ID(), m.Name)
+		// The user's own custom file wins; otherwise the buttons the pad is
+		// defined with in MiSTer's menu (Start, Select) win over the
+		// shipped table and its default guess.
+		own := w.custom && w.mappings.Has(pad.Device.ID())
 		wg.Add(1)
-		go func() { defer wg.Done(); w.pad(ctx, pad, m) }()
+		go func() { defer wg.Done(); w.pad(ctx, pad, m, own) }()
 	}
 	for _, node := range w.p.KeyboardHidraw(devs) {
 		node := node
@@ -186,13 +191,19 @@ func (w *Watcher) startDevices(ctx context.Context, wg *sync.WaitGroup) string {
 }
 
 // pad polls one joystick's snapshot until it disappears or ctx ends.
-func (w *Watcher) pad(ctx context.Context, pad input.Pad, m input.Mapping) {
+func (w *Watcher) pad(ctx context.Context, pad input.Pad, m input.Mapping, own bool) {
 	node := w.p.J(pad.Node)
 	names := input.ControlNames(node)
 	if names == nil {
 		names = &input.Names{}
 	}
 	names.MiSTer = input.MisterLabels(w.p.Root, pad.Device.Vendor, pad.Device.Product)
+	if !own {
+		if mm, ok := input.WithMiSTer(m, names); ok {
+			m = mm
+		}
+	}
+	w.cfg.Log("watching controller %s %q (%s, map %q)", pad.Node, pad.Device.Name, pad.Device.ID(), m.Name)
 	det := &input.Detector{Mapping: m, Names: names}
 	t := time.NewTicker(w.cfg.Poll)
 	defer t.Stop()

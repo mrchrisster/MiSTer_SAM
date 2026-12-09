@@ -115,3 +115,15 @@ func TestFiltersMatchMain(t *testing.T) {
 		})
 	}
 }
+
+func TestPathFilterMatchingNothingIgnored(t *testing.T) {
+	games := []string{"/media/fat/_Arcade/Metal Slug.mra", "/media/fat/_Arcade/Pac-Man.mra"}
+	r := Apply(games, Filters{PathFilter: "_The 1990s", Arcade: true})
+	if len(r.Games) != 2 {
+		t.Fatalf("a path filter matching no game left %v, want every game", r.Games)
+	}
+	r = Apply(append(games, "/media/fat/_Arcade/_Organized/_2 Year/_The 1990s/Metal Slug.mra"), Filters{PathFilter: "_The 1990s", Arcade: true})
+	if len(r.Games) != 1 {
+		t.Fatalf("a matching path filter left %v, want the one game", r.Games)
+	}
+}

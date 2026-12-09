@@ -33,7 +33,7 @@ ini  input  mister  mounts  cores  index  screen  control  search
 | `legacy-mode` | prints the `mode=` an old ini means (used by `samd_migrate_mode`) |
 | `controller` / `c` | the SAM controller (`controller.go`) |
 | `watch [-dry-run] [-v]` | the watcher alone, with a flock in `/tmp/.SAM_tmp/samd_watch.lock`; dry run touches nothing and never starts SAM |
-| `joy id NODE` / `joy button NODE` | pad id / wait for a button (the gamepad setup menu) |
+| `joy id NODE` / `joy button NODE` | pad id / wait for a button (to write a custom map by hand) |
 | `index ...` | `index.Main`; the binary also behaves as `samindex` when called by that name (`exec -a samindex samd`) |
 | `diag screen` / `diag tls URL` | device checks (`diag.go`) |
 | `version` | the `-X main.version` build stamp |

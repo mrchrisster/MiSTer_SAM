@@ -98,7 +98,9 @@ collection's `.mp4` files). The title is matched against the core's game list
 ## Controller maps: `sam_controllers.json`
 
 In `.MiSTer_SAM/`. `sam_controllers.custom.json`, if present, is used instead
-(the gamepad setup menu creates it from the shipped file). Keyed by the pad's
+(made by hand; the old gamepad setup menu created it). A pad defined in
+MiSTer's menu takes Start and Next from that definition (Start, Select) over
+the shipped file; the custom file wins over both. Keyed by the pad's
 `vendor_product` id (lowercase hex, as `samd joy id` prints), plus `default`:
 
 ```json

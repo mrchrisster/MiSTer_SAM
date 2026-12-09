@@ -87,7 +87,11 @@ func (d *Daemon) withVideo(v ini.Values, inner session.Picker, cores []string, m
 	}
 	if v.Bool("samvideo_tvc", false) {
 		vp.TVC = true
-		vp.Commercials = video.Commercials(vids, video.LoadTVC(d.o.Gamelists, d.j(Gamelists), d.j(SamDir+"/tvc")))
+		load := func() []video.Commercial {
+			return video.Commercials(vids, video.LoadTVC(d.o.Gamelists, d.j(Gamelists), d.j(SamDir+"/tvc")))
+		}
+		vp.Commercials = load()
+		vp.ReloadTVC = load
 		in := map[string]bool{}
 		for _, c := range cores {
 			in[c] = true

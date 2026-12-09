@@ -40,8 +40,14 @@ func Apply(games []string, f Filters) Result {
 	note := func(s string) { r.Notes = append(r.Notes, s) }
 
 	if f.PathFilter != "" {
-		r.Games = keep(r.Games, func(g string) bool { return strings.Contains(g, f.PathFilter) })
-		note("path filter " + f.PathFilter)
+		// A folder name ("_The 1990s") from the arcade organizer: on a card
+		// without that folder it would leave the core with nothing to play.
+		if out := keep(r.Games, func(g string) bool { return strings.Contains(g, f.PathFilter) }); len(out) > 0 {
+			r.Games = out
+			note("path filter " + f.PathFilter)
+		} else {
+			note("path filter " + f.PathFilter + " matched nothing, ignored")
+		}
 	}
 	if f.DiscCore {
 		r.Games = keep(r.Games, func(g string) bool { return !strings.Contains(strings.ToLower(g), ".zip") })
