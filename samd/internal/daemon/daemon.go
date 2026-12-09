@@ -522,6 +522,7 @@ func (d *Daemon) build() (*session.Session, error) {
 			}
 			return false
 		},
+		GameDone: static.gameDone,
 		OnEnd: func(e session.Ending, g launch.Game) {
 			static.stop()
 			if e == session.EndReload {

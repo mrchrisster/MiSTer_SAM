@@ -23,9 +23,15 @@ type staticWatch struct {
 	det       screen.Detector
 	blacklist bool
 
-	mu     sync.Mutex
-	cancel context.CancelFunc
+	mu      sync.Mutex
+	cancel  context.CancelFunc
+	watched time.Duration // the current game: watched since its grace
+	changed bool          // ... and whether its picture ever changed
 }
+
+// staticShortest is the least watching that judges a game whose timer ran
+// out before staticTimeout: a picture unchanged that long is static too.
+const staticShortest = 20 * time.Second
 
 func (d *Daemon) staticWatch(v ini.Values, mode string) *staticWatch {
 	if !v.Bool("static_skip", false) || mode == "m82" {
@@ -96,6 +102,17 @@ func (w *staticWatch) launched(g launch.Game) {
 	if det.Grace == 0 {
 		det.Grace = staticGrace(g.Core)
 	}
+	w.mu.Lock()
+	w.watched, w.changed = 0, false
+	w.mu.Unlock()
+	det.Progress = func(watched time.Duration, changed bool) {
+		if ctx.Err() != nil {
+			return // the next game's watch owns the fields now
+		}
+		w.mu.Lock()
+		w.watched, w.changed = watched, changed
+		w.mu.Unlock()
+	}
 	go func() {
 		if !det.Watch(ctx) || ctx.Err() != nil {
 			return
@@ -106,6 +123,28 @@ func (w *staticWatch) launched(g launch.Game) {
 		}
 		w.d.deliver(session.Event{Kind: session.CmdNext})
 	}()
+}
+
+// gameDone judges a game whose turn ended before the static check could:
+// its game timer ran out after at least staticShortest of watching with
+// no change at all. Then it goes on the blacklist (it is over anyway).
+// The watch stops either way, before the next load changes the picture.
+func (w *staticWatch) gameDone(g launch.Game, timedOut bool) {
+	if w == nil {
+		return
+	}
+	w.stop()
+	w.mu.Lock()
+	watched, changed := w.watched, w.changed
+	w.watched, w.changed = 0, false
+	w.mu.Unlock()
+	if !timedOut || changed || watched < staticShortest {
+		return
+	}
+	w.d.o.Log("static screen for all %v of %s's watched time", watched.Round(time.Second), g.Name)
+	if w.blacklist {
+		w.addToBlacklist(g)
+	}
 }
 
 func (w *staticWatch) stop() {

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/launch"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/screen"
 )
 
@@ -47,4 +48,33 @@ func TestStaticScreenOffByDefault(t *testing.T) {
 		t.Fatal("skipped with static_skip off")
 	}
 	r.call(t, "stop", "")
+}
+
+func TestStaticGameDoneShortTimer(t *testing.T) {
+	dir := t.TempDir()
+	d := &Daemon{o: Options{Gamelists: dir, Log: func(string, ...any) {}}}
+	w := &staticWatch{d: d, blacklist: true}
+	g := launch.Game{Core: "cdi", Path: "/media/fat/games/CD-i/Still.chd", Name: "Still"}
+	read := func() string { b, _ := os.ReadFile(dir + "/cdi_blacklist_custom.txt"); return string(b) }
+
+	w.watched, w.changed = 30*time.Second, true
+	w.gameDone(g, true)
+	if read() != "" {
+		t.Fatal("a picture that changed was blacklisted")
+	}
+	w.watched, w.changed = 10*time.Second, false
+	w.gameDone(g, true)
+	if read() != "" {
+		t.Fatal("10 s of watching is too little to judge")
+	}
+	w.watched, w.changed = 30*time.Second, false
+	w.gameDone(g, false)
+	if read() != "" {
+		t.Fatal("a game ended by a button was judged")
+	}
+	w.watched, w.changed = 30*time.Second, false
+	w.gameDone(g, true)
+	if read() != "Still\n" {
+		t.Fatalf("a still game whose timer ran out: blacklist %q", read())
+	}
 }
