@@ -356,9 +356,10 @@ period for the core's BIOS and loading: 10 s for simple cartridge systems, 20 s
 for SNES / Genesis / N64 / arcade, 30 s for FDS and NeoGeo, 60 s for CD systems
 (PSX, Saturn, Mega CD, PC Engine CD, NeoGeo CD, CD-i, CD32), Amiga and ao486.
 A game that then shows the same picture for 60 seconds (long enough for an
-attract mode to start) is skipped: a title screen with no attract mode, a "press
+attract mode to start; advanced: `static_timeout`, at least 45) is skipped: a title screen with no attract mode, a "press
 start" prompt, a black screen. Small blinking (a flashing "PRESS START") does
-not count as motion. The game is also added to
+not count as motion. The game is also added (advanced: `static_blacklist="No"`
+turns that off) to
 `SAM_Gamelists/<core>_blacklist_custom.txt` so it is never picked again. When
 the game timer ends first, a game whose picture never changed in at least 20
 watched seconds is blacklisted too. That

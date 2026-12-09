@@ -1161,13 +1161,14 @@ function samd_running() {
 # samd_migrate_mode adds the one mode= key to an ini from before it, worked
 # out from the old switches (m82, sam_goat_list, samvideo), once, with a
 # backup of the ini first.
-# samd_migrate_static turns static screen detection on once for inis from
-# before it was on by default: those still carry static_timeout, which the
-# ini merge then drops, so it runs only on that first update.
+# samd_migrate_static turns static screen detection on once (it shipped
+# off, with no blacklisting): after that a user's No stays No.
 function samd_migrate_static() {
-	local ini="/media/fat/Scripts/MiSTer_SAM.ini"
-	[ -f "${ini}" ] && grep -q '^static_timeout=' "${ini}" || return 0
+	local ini="/media/fat/Scripts/MiSTer_SAM.ini" mark="${mrsampath}/.static_default_on"
+	[ -f "${ini}" ] && [ ! -f "${mark}" ] || return 0
 	grep -qi '^static_skip="\{0,1\}no' "${ini}" && samini_mod static_skip Yes "${ini}"
+	grep -qi '^static_blacklist="\{0,1\}no' "${ini}" && samini_mod static_blacklist Yes "${ini}"
+	touch "${mark}"
 	return 0
 }
 

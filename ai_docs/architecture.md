@@ -353,9 +353,10 @@ the buffer Main's screenshot code reads: a header with width, height and line
 length, then RGB rows) and samples a 32 x 24 grid plus the frame size. After a
 a per-core grace (10-60 s: BIOS and loading), every 2 s it compares with the last sample: a pixel changed if any
 channel moved more than 24, the frame changed if more than 1 % of pixels did.
-60 s without change sends a `next` event and appends the game to
-`<core>_blacklist_custom.txt`. Fixed values, no ini keys (the maintainer: no
-clutter).
+60 s without change (`static_timeout`, at least 45) sends a `next` event and
+appends the game to `<core>_blacklist_custom.txt` (`static_blacklist`). Both keys
+sit in the ini's advanced section: sensible defaults for everyone, control for
+power users (the maintainer).
 
 ## The bash bridge
 

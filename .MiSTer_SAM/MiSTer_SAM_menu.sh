@@ -989,6 +989,8 @@ SAM_SETTINGS=(
   "samvideo_source|choice|archive local|Video: where from"
   "keep_local_copy|bool||Video: keep downloads on the SD card"
   "static_skip|bool||Skip games stuck on one screen"
+  "static_timeout|num||Advanced: static screen seconds (min 45)"
+  "static_blacklist|bool||Advanced: blacklist static games"
 )
 
 function ini_get() { # ini_get key

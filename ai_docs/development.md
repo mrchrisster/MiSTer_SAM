@@ -5,11 +5,14 @@
 **Assume the most sensible settings: most users never customise SAM past the
 corelist.** A feature works well with no setup, on by default when it helps
 most people, with fixed values chosen for them (timeouts, thresholds, per-core
-waits) rather than new ini keys or menu items. Add a setting only when users
-clearly need different behaviour, never to avoid choosing a default. When a
-default changes, migrate existing inis once (as `samd_migrate_static` does),
+waits) rather than new settings up front. Power users may still change them: such
+keys go in the ini's ADVANCED section and the menu's advanced entries, out of a
+normal user's way (the maintainer, same day). Never add a setting to avoid
+choosing a default. When a
+default changes, migrate existing inis once (as `samd_migrate_static` does, with a marker file),
 and never touch MiSTer.ini. Examples: static screen detection (one switch, on;
-60 s after a per-core boot grace; always blacklists), Start / Next taken from
+60 s after a per-core boot grace, blacklisting; `static_timeout` and
+`static_blacklist` advanced), Start / Next taken from
 the pad's MiSTer definition instead of a gamepad setup menu.
 
 ## Rules of the rewrite

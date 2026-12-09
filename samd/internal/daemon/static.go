@@ -41,17 +41,28 @@ func (d *Daemon) staticWatch(v ini.Values, mode string) *staticWatch {
 	if src == nil {
 		return nil
 	}
-	det := screen.Detector{Src: src, Static: staticTimeout}
+	timeout := time.Duration(v.Int("static_timeout", int(staticTimeout/time.Second))) * time.Second
+	if timeout < staticMin {
+		// A title screen sits still until its attract mode starts, often
+		// 20-40 s: a shorter timeout skips games that were about to move.
+		d.o.Log("static_timeout %v is too short for attract modes to start; using %v", timeout, staticMin)
+		timeout = staticMin
+	}
+	det := screen.Detector{Src: src, Static: timeout}
 	if d.o.StaticDetector != nil {
 		det = d.o.StaticDetector(src)
 	}
-	return &staticWatch{d: d, det: det, blacklist: true}
+	return &staticWatch{d: d, det: det, blacklist: v.Bool("static_blacklist", true)}
 }
 
 // staticTimeout is how long a picture must stay the same, after the grace:
-// long enough for a title screen's attract mode to start. Fixed (no ini
-// key, the maintainer: no clutter), as is the blacklisting.
-const staticTimeout = 60 * time.Second
+// long enough for a title screen's attract mode to start. Power users can
+// change it (static_timeout, in the ini's advanced section), down to
+// staticMin; static_blacklist (default yes) turns the blacklisting off.
+const (
+	staticTimeout = 60 * time.Second
+	staticMin     = 45 * time.Second
+)
 
 // staticGrace is how long after a launch the picture is not watched: the
 // core's BIOS, boot logo or disc loading, before the game's own screens.
