@@ -3091,7 +3091,43 @@ function samvideo_tvc() {
 # ======== SAM UPDATE ========
 
 
+# ======== The update bundle ========
+# A GitHub Action (.github/workflows/bundle.yml) packs everything Update SAM
+# installs (scripts, samd, mbc, lists, input maps) into one archive per
+# branch, a release asset. Update SAM downloads that one file and copies
+# from it: one request, and a consistent set of files (GitHub's raw file
+# cache could mix old and new ones). Without a bundle it downloads file by
+# file as before.
+declare -g sam_bundle="/tmp/sam_bundle"
+
+function sam_bundle_fetch() {
+	local url="https://github.com/mrchrisster/MiSTer_SAM/releases/download/bundle-${branch}/SAM_${branch}.tar.gz"
+	rm -rf "${sam_bundle}" /tmp/sam_bundle.tgz
+	echo -n " Downloading the ${branch} update bundle..."
+	if curl --connect-timeout 15 --max-time 300 --retry 3 --retry-delay 5 --silent --show-error --fail --location \
+			-o /tmp/sam_bundle.tgz "${url}" && mkdir -p "${sam_bundle}" && tar -xzf /tmp/sam_bundle.tgz -C "${sam_bundle}" \
+			&& [ -s "${sam_bundle}/MiSTer_SAM_on.sh" ] && [ -s "${sam_bundle}/.MiSTer_SAM/samd" ]; then
+		rm -f /tmp/sam_bundle.tgz
+		echo " $(cat "${sam_bundle}/VERSION" 2>/dev/null)"
+		return 0
+	fi
+	echo " not available; downloading file by file."
+	rm -rf "${sam_bundle}" /tmp/sam_bundle.tgz
+	return 1
+}
+
+# bundle_file prints the bundle's copy of a raw_base URL, if it has one.
+function bundle_file() { # bundle_file URL
+	local rel="${1#"${raw_base}/"}"
+	[ "${rel}" != "${1}" ] && [ -f "${sam_bundle}/${rel}" ] && echo "${sam_bundle}/${rel}"
+}
+
 function curl_download() { # curl_download ${filepath} ${URL}
+	local b
+	if b=$(bundle_file "${2}"); then
+		cp -f "${b}" "${1}"
+		return
+	fi
 
 	curl \
 		--connect-timeout 15 --max-time 600 --retry 3 --retry-delay 5 --silent --show-error \
@@ -3108,6 +3144,17 @@ function check_and_update() {
     local tmp_file="$2"
     local local_file="$3"
     local description="$4"
+
+    local b
+    if b=$(bundle_file "$url"); then
+        if cmp -s "$b" "$local_file"; then
+            echo "$description is up-to-date. No update required."
+            return 0
+        fi
+        cp -f "$b" "$local_file" || { echo "Error: Unable to write $local_file" >&2; return 1; }
+        echo "$description updated successfully."
+        return 2
+    fi
 
     # Fetch the remote file size (follow redirects)
     remote_size=$(curl -sI --location --insecure "$url" | awk '/^Content-Length:/ {size=$2} END {print size}' | tr -d '\r')
@@ -3328,7 +3375,10 @@ function sam_update() { # sam_update (next command)
 			echo ""
 		fi
 
-		# Download the newest MiSTer_SAM_on.sh to /tmp
+		# Download the newest MiSTer_SAM_on.sh to /tmp: from the bundle,
+		# which the new script then installs from.
+		rm -f /tmp/MiSTer_SAM_on.sh
+		sam_bundle_fetch
 		get_samstuff MiSTer_SAM_on.sh /tmp
 		if [ -f /tmp/MiSTer_SAM_on.sh ]; then
 			if [ "${1}" ]; then
@@ -3348,6 +3398,8 @@ function sam_update() { # sam_update (next command)
 			exit 1
 		fi
 	else # We're running from /tmp - download dependencies and proceed
+		# An older script ran the first step without a bundle: fetch it now.
+		[ -s "${sam_bundle}/MiSTer_SAM_on.sh" ] || sam_bundle_fetch
 		# An update from an older SAM (main's bash engine): stop its loop
 		# and its MCP first, so they don't run beside samd until a reboot.
 		local old_engine=0
@@ -3419,6 +3471,7 @@ function sam_update() { # sam_update (next command)
 	if [ "${old_engine:-0}" = 1 ] && grep -q "MiSTer_SAM" "${userstartup}" 2>/dev/null; then
 		samd_daemon
 	fi
+	rm -rf "${sam_bundle}"
 	echo " Update complete!"
 	# Started from the menu: go back to it (the new menu, just downloaded).
 	if [ "${SAM_RETURN_MENU:-0}" = 1 ]; then

@@ -1,0 +1,75 @@
+name: update bundle
+
+# Builds the update bundle Update SAM downloads: one archive per branch
+# with the scripts, samd (built here from samd/), mbc, the lists and the
+# input maps, published as the asset SAM_<branch>.tar.gz of the prerelease
+# bundle-<branch>. MiSTer_SAM_on.sh's sam_bundle_fetch reads it.
+on:
+  push:
+    branches:
+      - test
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: bundle-${{ github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+          cache-dependency-path: samd/go.sum
+
+      - name: Test samd
+        working-directory: samd
+        run: go test ./...
+
+      - name: Build samd for the MiSTer
+        working-directory: samd
+        env:
+          CGO_ENABLED: '0'
+          GOOS: linux
+          GOARCH: arm
+          GOARM: '7'
+        run: |
+          go build -trimpath -ldflags="-s -w -X main.version=${GITHUB_REF_NAME}-${GITHUB_SHA::7}" -o ../.MiSTer_SAM/samd ./cmd/samd
+
+      - name: Pack the bundle
+        run: |
+          B="${GITHUB_REF_NAME}"
+          D="$(mktemp -d)"
+          cp MiSTer_SAM_on.sh MiSTer_SAM_off.sh MiSTer_SAM.ini "$D/"
+          mkdir -p "$D/.MiSTer_SAM"
+          for f in MiSTer_SAM_init MiSTer_SAM_menu.sh MiSTer_SAM_tty2oled MiSTer_SAM.default.ini \
+                   samd mbc sam_controllers.json bgm.sh SAM_splash.gsc; do
+            [ -e ".MiSTer_SAM/$f" ] && cp -a ".MiSTer_SAM/$f" "$D/.MiSTer_SAM/"
+          done
+          for d in SAM_Gamelists SAM_Rated inputs; do
+            [ -d ".MiSTer_SAM/$d" ] && cp -a ".MiSTer_SAM/$d" "$D/.MiSTer_SAM/"
+          done
+          chmod +x "$D/MiSTer_SAM_on.sh" "$D/MiSTer_SAM_off.sh" "$D/.MiSTer_SAM/samd" "$D/.MiSTer_SAM/mbc" "$D/.MiSTer_SAM/MiSTer_SAM_init"
+          echo "${B} ${GITHUB_SHA::7} $(date -u +%Y-%m-%dT%H:%MZ)" > "$D/VERSION"
+          tar -czf "SAM_${B}.tar.gz" -C "$D" .
+          ls -l "SAM_${B}.tar.gz"
+          tar -tzf "SAM_${B}.tar.gz" | head -50
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          B="${GITHUB_REF_NAME}"
+          T="bundle-${B}"
+          if ! gh release view "$T" >/dev/null 2>&1; then
+            gh release create "$T" --prerelease --latest=false --target "$GITHUB_SHA" \
+              --title "Update bundle (${B})" \
+              --notes "Used by Update SAM on the ${B} branch. Rebuilt on every push; not a release to download by hand."
+          fi
+          gh release upload "$T" "SAM_${B}.tar.gz" --clobber

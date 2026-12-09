@@ -5,7 +5,7 @@ name: samd
 on:
   push:
     branches:
-      - sam-rewrite-2027
+      - test
     paths:
       - 'samd/**'
       - 'MiSTer_SAM_on.sh'
