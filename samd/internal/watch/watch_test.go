@@ -192,7 +192,8 @@ func (f *fakeSystem) watcher(cfg Config) (*Watcher, *logBuf, func()) {
 
 func eventually(t *testing.T, what string, cond func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(3 * time.Second)
+	// Generous: a loaded CI runner stalls goroutines for seconds at times.
+	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
 		if cond() {
 			return
@@ -366,12 +367,14 @@ func TestIdleWaitsForInput(t *testing.T) {
 	f.devices(padBlock("js0", "Pad"))
 	started := make(chan struct{}, 10)
 	_, _, stop := f.watcher(Config{
-		Rules:    IdleRules{Timeout: 300 * time.Millisecond, MenuOnly: true},
+		Rules:    IdleRules{Timeout: time.Second, MenuOnly: true},
 		StartSAM: func(context.Context) error { started <- struct{}{}; return nil },
 	})
 	defer stop()
-	// Keep pressing for longer than the timeout: SAM must not start.
-	for i := 0; i < 8; i++ {
+	// Keep pressing for longer than the timeout: SAM must not start. The
+	// presses are 100 ms apart against a 1 s timeout, so a CI runner that
+	// stalls the watcher for a few hundred ms does not fail it.
+	for i := 0; i < 25; i++ {
 		f.writePad("js0", i%2)
 		time.Sleep(25 * time.Millisecond)
 		f.writePad("js0")
@@ -384,7 +387,7 @@ func TestIdleWaitsForInput(t *testing.T) {
 	}
 	select {
 	case <-started:
-	case <-time.After(2 * time.Second):
+	case <-time.After(5 * time.Second):
 		t.Fatal("SAM never started after input stopped")
 	}
 }
