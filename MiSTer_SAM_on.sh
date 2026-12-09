@@ -1438,23 +1438,33 @@ function sam_menu() {
 
 # sam_menu_status is the main menu's top line: what SAM is doing now.
 function sam_menu_status() {
-  local st
+  local st line auto=OFF
+  grep -iq "mister_sam" "${userstartup}" 2>/dev/null && auto=ON
+  # What the old pre-menu showed, on one line under the status.
+  local info="Autoplay ${auto}  |  Mode: ${mode:-normal}  |  ${gametimer:-180} s a game"
+  if [ "${auto}" = ON ]; then
+    info+="  |  Starts after ${samtimeout:-60} s idle"
+    [[ "${menuonly,,}" == y* ]] && info+=" (menu only)"
+  fi
   if st=$("${samd_bin}" status 2>/dev/null); then
     if [[ "${st}" == *'"active":true'* ]]; then
       local game core
       game=$(sed -n 's/.*"game":"\([^"]*\)".*/\1/p' <<<"${st}")
       core=$(sed -n 's/.*"core":"\([^"]*\)".*/\1/p' <<<"${st}")
       if [ -z "${core}" ]; then
-        echo "SAM is starting (picking and loading a game)..."
+        line="SAM is starting (picking and loading a game)..."
       else
-        echo "SAM is playing: ${game:-a game} (${core}). Changes apply from the next game."
+        line="SAM is playing: ${game:-a game} (${core}). Changes apply from the next game."
       fi
-      return
+    elif [ "${auto}" = ON ]; then
+      line="SAM is stopped. It starts after ${samtimeout:-60} s without input, once this menu is closed."
+    else
+      line="SAM is stopped. Autoplay is off: start it here or with MiSTer_SAM_start.sh."
     fi
-    echo "SAM is stopped. It starts after ${samtimeout:-60} s without input, once this menu is closed."
-    return
+  else
+    line="Use arrow keys or d-pad to navigate"
   fi
-  echo "Use arrow keys or d-pad to navigate"
+  printf '%s\n%s' "${line}" "${info}"
 }
 
 # samd_reload tells a running samd to re-read MiSTer_SAM.ini after the
