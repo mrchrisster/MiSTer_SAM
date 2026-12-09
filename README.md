@@ -30,6 +30,25 @@ the dialog menu, and hands every session command (`start`, `stop`, `next`, ...)
 to samd over a Unix socket. samd is the only engine: the old bash engine, its MCP
 watcher and the Python input readers were removed.
 
+## Now playing on an Echo Show
+
+SAM pairs well with a small "now playing" screen next to the MiSTer. The
+[MiSTer Monitor for Echo Show](https://github.com/mrchrisster/MiSTer_Monitor_EchoShow)
+app turns an Echo Show 5 running LineageOS into one: it reads chipster6502's
+[MiSTer Monitor](https://github.com/chipster6502/MiSTer_monitor) server and shows
+the current game's cover, year, genre and description, the system logo, and
+SAM's state. While SAM runs, a green bar and a timer count down to the next game.
+In SAM video mode the bar turns orange.
+
+| SAM running | A DOS game | In the menu |
+|---|---|---|
+| ![SAM playing Switch on the Mega CD, with cover, description and the countdown bar](Media/echo_show_sam.jpg) | ![SAM playing Secret of the Silver Blades on the ao486 core](Media/echo_show_dos.jpg) | ![The menu screen: clock, MiSTer status and the last game played](Media/echo_show_menu.jpg) |
+
+Covers come from chipster6502's artwork packs, the MiSTer's own artwork, then
+libretro-thumbnails (also for DOS games, matched by title) and, optionally,
+ScreenScraper. When the MiSTer sits in the menu, the screen shows a clock, the
+MiSTer's status and the last game played.
+
 ## Where things live in the repository
 
 ```
