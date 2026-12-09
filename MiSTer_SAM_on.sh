@@ -1430,29 +1430,13 @@ function sam_menu() {
   local -a opts=(--ascii-lines --no-tags --colors --no-shadow --ok-label "Select" --cancel-label "Exit"
                  --backtitle "Super Attract Mode")
   while true; do
-    # The status in its own box under Select / Exit (Christoph, 2026-12-09),
-    # when the console has room: under dialog's 2-row back title the menu
-    # box (20 rows), a 1-row gap and the status box (7, the least a tailbox
-    # shows 3 lines in). The MiSTer's dialog (1.3-20200327) repaints the
-    # screen when each widget starts, so an infobox there is wiped by the
-    # menu; a background tailbox stays, but shows plain text (no \Z
-    # colours). A smaller console gets the status as the menu's text.
-    local rows cols w=72 h=20 gap=1 sh=7 top left status=/tmp/.SAM_tmp/menu_status.txt
-    rows=$(tput lines 2>/dev/null || echo 0) cols=$(tput cols 2>/dev/null || echo 0)
-    if (( rows >= 2 + h + gap + sh && cols >= w + 2 )) && mkdir -p "${status%/*}" \
-        && sam_menu_status box | sed 's/\\Z.//g' > "${status}"; then
-      top=$(( 2 + (rows - 2 - h - gap - sh) / 2 )) left=$(( (cols - w) / 2 ))
-      clear  # not --clear, which would wipe the status box
-      dialog "${opts[@]}" --begin $(( top + h + gap )) "${left}" --title "[ SAM Status ]" \
-             --tailboxbg "${status}" "${sh}" "${w}" \
-             --and-widget "${opts[@]}" --keep-window --begin "${top}" "${left}" --title "[ Main Menu ]" \
-             --menu "Changes apply from the next game." "${h}" "${w}" 13 "${items[@]}" \
-             2> "${sam_menu_file}"
-    else
-      dialog --clear "${opts[@]}" --title "[ Main Menu ]" \
-             --menu "$(sam_menu_status)" 0 0 0 "${items[@]}" \
-             2> "${sam_menu_file}"
-    fi
+    # The status as the menu's text. A separate status box under the
+    # buttons was tried (2026-12-09): the MiSTer's dialog keeps only a
+    # background tailbox beside a menu, and on a CRT console that corrupted
+    # the screen once items were chosen, so it went back to this.
+    dialog --clear "${opts[@]}" --title "[ Main Menu ]" \
+           --menu "$(sam_menu_status)" 0 0 0 "${items[@]}" \
+           2> "${sam_menu_file}"
 
     local rc=$? choice=$(<"${sam_menu_file}")
     clear
@@ -1507,11 +1491,7 @@ function sam_menu_status() {
   else
     line="\ZbSAM IS STOPPED\Zn"
   fi
-  if [ "$1" == box ]; then
-    printf '%s\n%s\n%s' "${line}" "${auto}" "${info}"
-  else
-    printf '%s\n%s\n%s\n\nChanges apply from the next game.' "${line}" "${auto}" "${info}"
-  fi
+  printf '%s\n%s\n%s\n\nChanges apply from the next game.' "${line}" "${auto}" "${info}"
 }
 
 # samd_reload tells a running samd to re-read MiSTer_SAM.ini after the
