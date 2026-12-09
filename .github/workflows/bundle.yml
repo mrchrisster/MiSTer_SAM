@@ -70,4 +70,14 @@ jobs:
               --title "Update bundle (${B})" \
               --notes "Used by Update SAM on the ${B} branch. Rebuilt on every push; not a release to download by hand."
           fi
-          gh release upload "$T" "SAM_${B}.tar.gz" --clobber
+          # Upload under a second name first, then swap it in: --clobber
+          # deletes the old asset before the upload, and an Update SAM in
+          # that minute got a 404 (and, before 2026-12-09, a stale samd).
+          A="SAM_${B}.tar.gz" N="SAM_${B}.next.tar.gz"
+          cp "$A" "$N"
+          gh release upload "$T" "$N" --clobber
+          R="repos/${GITHUB_REPOSITORY}/releases/tags/$T"
+          old=$(gh api "$R" --jq ".assets[] | select(.name == \"$A\") | .id")
+          new=$(gh api "$R" --jq ".assets[] | select(.name == \"$N\") | .id")
+          [ -n "$old" ] && gh api -X DELETE "repos/${GITHUB_REPOSITORY}/releases/assets/$old"
+          gh api -X PATCH "repos/${GITHUB_REPOSITORY}/releases/assets/$new" -f name="$A" >/dev/null

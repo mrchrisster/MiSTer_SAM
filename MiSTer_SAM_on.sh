@@ -1438,7 +1438,9 @@ function sam_menu() {
     rows=$(tput lines 2>/dev/null || echo 0) cols=$(tput cols 2>/dev/null || echo 0)
     if (( rows >= 2 + h + gap + sh + 1 && cols >= w + 2 )); then
       top=$(( 2 + (rows - 2 - h - gap - sh) / 2 )) left=$(( (cols - w) / 2 ))
-      dialog --clear "${opts[@]}" --begin $(( top + h + gap )) "${left}" --title "[ SAM Status ]" \
+      # No --clear here: it erases the status box as soon as it is drawn.
+      clear
+      dialog "${opts[@]}" --keep-window --begin $(( top + h + gap )) "${left}" --title "[ SAM Status ]" \
              --infobox "$(sam_menu_status box)" "${sh}" "${w}" \
              --and-widget "${opts[@]}" --keep-window --begin "${top}" "${left}" --title "[ Main Menu ]" \
              --menu "Changes apply from the next game." "${h}" "${w}" 13 "${items[@]}" \
@@ -3108,21 +3110,36 @@ declare -g sam_bundle="/tmp/sam_bundle"
 
 function sam_bundle_fetch() {
 	local url="https://github.com/mrchrisster/MiSTer_SAM/releases/download/bundle-${branch}/SAM_${branch}.tar.gz"
+	local tag="https://github.com/mrchrisster/MiSTer_SAM/releases/tag/bundle-${branch}"
 	rm -rf "${sam_bundle}" /tmp/sam_bundle.tgz
-	local ca=()
+	local ca=() try
 	# The MiSTer's curl finds no roots unless told its bundle file.
 	[ -s /etc/ssl/certs/cacert.pem ] && ca=(--cacert /etc/ssl/certs/cacert.pem)
 	echo -n " Downloading the ${branch} update bundle..."
-	if curl "${ca[@]}" --connect-timeout 15 --max-time 300 --retry 3 --retry-delay 5 --silent --show-error --fail --location \
-			-o /tmp/sam_bundle.tgz "${url}" && mkdir -p "${sam_bundle}" && tar -xzf /tmp/sam_bundle.tgz -C "${sam_bundle}" \
-			&& [ -s "${sam_bundle}/MiSTer_SAM_on.sh" ] && [ -s "${sam_bundle}/.MiSTer_SAM/samd" ]; then
-		rm -f /tmp/sam_bundle.tgz
-		echo " $(cat "${sam_bundle}/VERSION" 2>/dev/null)"
-		return 0
-	fi
-	echo " not available; downloading file by file."
-	rm -rf "${sam_bundle}" /tmp/sam_bundle.tgz
-	return 1
+	# A 404 can be the minute the bundle is being replaced after a push:
+	# try a few times before giving up.
+	for try in 1 2 3 4 5; do
+		if curl "${ca[@]}" --connect-timeout 15 --max-time 300 --retry 3 --retry-delay 5 --silent --show-error --fail --location \
+				-o /tmp/sam_bundle.tgz "${url}" && mkdir -p "${sam_bundle}" && tar -xzf /tmp/sam_bundle.tgz -C "${sam_bundle}" \
+				&& [ -s "${sam_bundle}/MiSTer_SAM_on.sh" ] && [ -s "${sam_bundle}/.MiSTer_SAM/samd" ]; then
+			rm -f /tmp/sam_bundle.tgz
+			echo " $(cat "${sam_bundle}/VERSION" 2>/dev/null)"
+			return 0
+		fi
+		rm -rf "${sam_bundle}" /tmp/sam_bundle.tgz
+		# A branch with no bundle at all (no bundle-<branch> release) updates
+		# file by file; one that has a bundle never falls back to that,
+		# which could install an older samd.
+		curl "${ca[@]}" --connect-timeout 15 --max-time 30 --silent --fail --location -o /dev/null "${tag}" || {
+			echo " none for ${branch}; downloading file by file."
+			return 1
+		}
+		(( try < 5 )) && { echo -n " retrying in 15 s..."; sleep 15; }
+	done
+	echo ""
+	echo " SAM update FAILED: the ${branch} update bundle could not be downloaded."
+	echo " Nothing was changed. Try again in a minute."
+	return 2
 }
 
 # bundle_file prints the bundle's copy of a raw_base URL, if it has one.
@@ -3392,6 +3409,7 @@ function sam_update() { # sam_update (next command)
 		# which the new script then installs from.
 		rm -f /tmp/MiSTer_SAM_on.sh
 		sam_bundle_fetch
+		(( $? == 2 )) && exit 1
 		get_samstuff MiSTer_SAM_on.sh /tmp
 		if [ -f /tmp/MiSTer_SAM_on.sh ]; then
 			if [ "${1}" ]; then
@@ -3412,7 +3430,10 @@ function sam_update() { # sam_update (next command)
 		fi
 	else # We're running from /tmp - download dependencies and proceed
 		# An older script ran the first step without a bundle: fetch it now.
-		[ -s "${sam_bundle}/MiSTer_SAM_on.sh" ] || sam_bundle_fetch
+		if [ ! -s "${sam_bundle}/MiSTer_SAM_on.sh" ]; then
+			sam_bundle_fetch
+			(( $? == 2 )) && exit 1
+		fi
 		# An update from an older SAM (main's bash engine): stop its loop
 		# and its MCP first, so they don't run beside samd until a reboot.
 		local old_engine=0
