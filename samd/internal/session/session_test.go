@@ -535,3 +535,17 @@ func TestHungMainGetsNoMenu(t *testing.T) {
 		t.Fatalf("%+v cmds %v restored %d", res, r.cmd.Cmds, r.restored)
 	}
 }
+
+func TestVideoTitle(t *testing.T) {
+	for _, c := range [][3]string{
+		{"/tmp/.SAM_tmp/SAMvideos/GB-Tetris_2.mov", "Tetris 2", "GB commercial"},
+		{"/x/Arcade- Gauntlet Atari commercial.avi", "Gauntlet Atari", "Arcade commercial"},
+		{"/x/Nintendo Power Pad for NES (1988) TV Commercial.mp4", "Nintendo Power Pad for NES (1988)", "Commercial"},
+		{"/x/my holiday.mkv", "my holiday", "Video"},
+		{"/x/TurboDuo-Promotional Video - SimEarth.avi", "Promotional Video - SimEarth", "TurboDuo commercial"},
+	} {
+		if title, label := VideoTitle(c[0]); title != c[1] || label != c[2] {
+			t.Errorf("%s: %q %q", c[0], title, label)
+		}
+	}
+}

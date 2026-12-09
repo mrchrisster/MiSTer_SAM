@@ -180,7 +180,11 @@ func summary(log []string) (games []played, event string, inputs []string) {
 		}
 		switch {
 		case strings.HasPrefix(msg, "playing video "):
-			games = append(games, played{at, "Video", strings.TrimPrefix(msg, "playing video ")})
+			label, title, ok := strings.Cut(strings.TrimPrefix(msg, "playing video "), ": ")
+			if !ok {
+				label, title = "Video", strings.TrimPrefix(msg, "playing video ")
+			}
+			games = append(games, played{at, label, title})
 		case strings.HasPrefix(msg, "playing "):
 			sys, game, _ := strings.Cut(strings.TrimPrefix(msg, "playing "), ": ")
 			games = append(games, played{at, sys, game})

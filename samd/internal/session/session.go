@@ -9,6 +9,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -428,8 +430,9 @@ func (s *Session) playVideo(ctx context.Context, file string, events <-chan Even
 	defer cancel()
 	done := make(chan error, 1)
 	go func() { done <- s.cfg.Video(vctx, file) }()
-	s.setStatus(Status{Active: true, Game: launch.Game{Name: file, Pretty: "Video"}, StartedAt: s.cfg.Now()})
-	s.cfg.Log("playing video %s", file)
+	title, label := VideoTitle(file)
+	s.setStatus(Status{Active: true, Game: launch.Game{Name: title, Pretty: label, Path: file}, StartedAt: s.cfg.Now()})
+	s.cfg.Log("playing video %s: %s", label, title)
 	var ev Event
 	ok := false
 wait:
@@ -739,4 +742,31 @@ func dropInput(events <-chan Event) (Event, bool) {
 			return Event{}, false
 		}
 	}
+}
+
+// VideoTitle turns a video file's name into words for the controller and
+// the log, as main's SAM showed them: "GB-Tetris_2.mov" -> "Tetris 2",
+// "GB commercial"; "Arcade- Gauntlet Atari commercial.avi" -> "Gauntlet
+// Atari", "Arcade commercial". A name without a system prefix is a "Video".
+func VideoTitle(file string) (title, label string) {
+	name := filepath.Base(file)
+	name = strings.TrimSuffix(name, filepath.Ext(name))
+	name = strings.Join(strings.Fields(strings.ReplaceAll(name, "_", " ")), " ")
+	label = "Video"
+	if pre, rest, ok := strings.Cut(name, "-"); ok {
+		pre, rest = strings.TrimSpace(pre), strings.TrimSpace(rest)
+		if pre != "" && rest != "" && len(pre) <= 12 && !strings.Contains(pre, " ") {
+			label, name = pre+" commercial", rest
+		}
+	}
+	for _, w := range []string{" TV Commercial", " TV commercial", " commercial", " Commercial"} {
+		if t := strings.TrimSuffix(name, w); t != name && t != "" {
+			name = t
+			if label == "Video" {
+				label = "Commercial"
+			}
+			break
+		}
+	}
+	return name, label
 }

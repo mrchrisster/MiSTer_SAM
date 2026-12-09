@@ -56,7 +56,9 @@ samvideo_freq="only"
 samvideo_tvc="Yes"
 `
 
-func TestCommercialThenItsGameWithSound(t *testing.T) {
+// Videos follow mute= like games (Christoph, 2026-12-09: "we need to be
+// able to mute the core").
+func TestCommercialThenItsGameMuted(t *testing.T) {
 	srv := archive(t)
 	p := &fakePlayer{installed: true, release: make(chan struct{})}
 	r := newRigWith(t, videoIni, func(root string) {
@@ -70,8 +72,8 @@ func TestCommercialThenItsGameWithSound(t *testing.T) {
 	if !strings.HasSuffix(p.files()[0], TmpDir+"/SAMvideos/NES-Mario.mp4") {
 		t.Fatalf("played %v", p.files())
 	}
-	if r.m.Mounted(r.root + ConfigDir + "/Volume.dat") {
-		t.Fatal("muted during the commercial")
+	if !r.m.Mounted(r.root + ConfigDir + "/Volume.dat") {
+		t.Fatal("not muted during the commercial")
 	}
 	p.release <- struct{}{}
 	r.waitFor(t, "its game", func() bool { s := r.status(t); return s.Core == "nes" && strings.HasSuffix(s.Path, "Mario.nes") })

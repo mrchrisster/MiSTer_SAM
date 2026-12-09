@@ -544,7 +544,15 @@ func (d *Daemon) build() (*session.Session, error) {
 			static.stop()
 			afterVideo = true
 			ext.pause()
-			if err := a.Restore(); err != nil {
+			// Videos follow mute= like games: muted on the H264 core
+			// (H264_volume.cfg with mute=core), sound only with mute=no.
+			var err error
+			if muteMode == audio.Off {
+				err = a.Restore()
+			} else {
+				err = a.Mute(muteMode, "H264")
+			}
+			if err != nil {
 				d.o.Log("before video: %v", err)
 			}
 		},

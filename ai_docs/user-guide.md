@@ -279,7 +279,7 @@ video plays.
 
 **During a video:** the *Next* button skips to the advertised game (or the next
 pick); *Start* plays the advertised game and ends SAM; any other input ends SAM.
-Videos always play with sound; background music pauses and resumes after.
+Videos follow `mute` like games (muted on the H264 core unless `mute="No"`); background music pauses and resumes after.
 
 **Limits:** the player plays up to 720p; larger files are skipped. A file the
 player refuses (codec, size) is skipped for the rest of the session. With no
@@ -345,7 +345,7 @@ The mute never writes the SD card: SAM puts a muted copy of the volume file in
 RAM over the real one. If the MiSTer loses power or samd is killed mid-session,
 the next samd start (at boot, or any command) puts your sound back. Background
 music forces `Core` (games silent, music audible). Game Roulette plays with
-sound. Videos always play with sound.
+sound. Videos follow `mute` like games (the H264 core's `H264_volume.cfg` with `Core`).
 
 ## Static screen detection
 
