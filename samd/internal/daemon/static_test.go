@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -50,31 +51,33 @@ func TestStaticScreenOff(t *testing.T) {
 	r.call(t, "stop", "")
 }
 
-func TestStaticGameDoneShortTimer(t *testing.T) {
-	dir := t.TempDir()
-	d := &Daemon{o: Options{Gamelists: dir, Log: func(string, ...any) {}}}
-	w := &staticWatch{d: d, blacklist: true}
+func TestStaticOffWhenGameTimeTooShort(t *testing.T) {
+	var logs []string
+	d := &Daemon{o: Options{Gamelists: t.TempDir(), Log: func(f string, a ...any) { logs = append(logs, fmt.Sprintf(f, a...)) }}}
 	g := launch.Game{Core: "cdi", Path: "/media/fat/games/CD-i/Still.chd", Name: "Still"}
-	read := func() string { b, _ := os.ReadFile(dir + "/cdi_blacklist_custom.txt"); return string(b) }
-
-	w.watched, w.changed = 30*time.Second, true
-	w.gameDone(g, true)
-	if read() != "" {
-		t.Fatal("a picture that changed was blacklisted")
+	det := screen.Detector{Src: stillScreen{}, Static: staticTimeout}
+	// CD-i: 60 s grace + 60 s check = 120 s. 90 s is too short.
+	w := &staticWatch{d: d, det: det, timer: 90 * time.Second, noted: map[string]bool{}}
+	w.launched(g)
+	w.launched(g)
+	if w.cancel != nil {
+		t.Fatal("watched a game whose time can't fit the check")
 	}
-	w.watched, w.changed = 10*time.Second, false
-	w.gameDone(g, true)
-	if read() != "" {
-		t.Fatal("10 s of watching is too little to judge")
+	if len(logs) != 1 || !strings.Contains(logs[0], "check off for cdi") {
+		t.Fatalf("logs %q: want one note", logs)
 	}
-	w.watched, w.changed = 30*time.Second, false
-	w.gameDone(g, false)
-	if read() != "" {
-		t.Fatal("a game ended by a button was judged")
+	// 120 s fits: watched.
+	w.timer = 120 * time.Second
+	w.launched(g)
+	if w.cancel == nil {
+		t.Fatal("a game time that fits was not watched")
 	}
-	w.watched, w.changed = 30*time.Second, false
-	w.gameDone(g, true)
-	if read() != "Still\n" {
-		t.Fatalf("a still game whose timer ran out: blacklist %q", read())
+	w.stop()
+	// A cartridge's 10 s grace fits in 90 s.
+	w.timer = 90 * time.Second
+	w.launched(launch.Game{Core: "nes", Path: "/x/a.nes", Name: "a"})
+	if w.cancel == nil {
+		t.Fatal("nes at 90 s was not watched")
 	}
+	w.stop()
 }

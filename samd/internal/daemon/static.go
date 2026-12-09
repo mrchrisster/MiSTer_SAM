@@ -22,18 +22,14 @@ type staticWatch struct {
 	d         *Daemon
 	det       screen.Detector
 	blacklist bool
+	timer     time.Duration // the game time: a core whose grace plus the check doesn't fit in it is not watched
 
-	mu      sync.Mutex
-	cancel  context.CancelFunc
-	watched time.Duration // the current game: watched since its grace
-	changed bool          // ... and whether its picture ever changed
+	mu     sync.Mutex
+	cancel context.CancelFunc
+	noted  map[string]bool // cores already logged as too slow for the game time
 }
 
-// staticShortest is the least watching that judges a game whose timer ran
-// out before staticTimeout: a picture unchanged that long is static too.
-const staticShortest = 20 * time.Second
-
-func (d *Daemon) staticWatch(v ini.Values, mode string) *staticWatch {
+func (d *Daemon) staticWatch(v ini.Values, mode string, timer time.Duration) *staticWatch {
 	if !v.Bool("static_skip", true) || mode == "m82" {
 		return nil
 	}
@@ -52,7 +48,7 @@ func (d *Daemon) staticWatch(v ini.Values, mode string) *staticWatch {
 	if d.o.StaticDetector != nil {
 		det = d.o.StaticDetector(src)
 	}
-	return &staticWatch{d: d, det: det, blacklist: v.Bool("static_blacklist", true)}
+	return &staticWatch{d: d, det: det, blacklist: v.Bool("static_blacklist", true), timer: timer, noted: map[string]bool{}}
 }
 
 // staticTimeout is how long a picture must stay the same, after the grace:
@@ -100,30 +96,37 @@ func (d *Daemon) screenSource() screen.Source {
 }
 
 // launched starts watching a new game, ending the watch on the last one.
+// A game whose time is shorter than its core's grace plus the static check
+// is not watched at all: a shorter look can't tell a slow title screen or
+// a disc still loading from a game that sits still (decided 2026-12-09).
 func (w *staticWatch) launched(g launch.Game) {
 	if w == nil {
 		return
 	}
 	w.stop()
-	ctx, cancel := context.WithCancel(context.Background())
-	w.mu.Lock()
-	w.cancel = cancel
-	w.mu.Unlock()
 	det := w.det
 	if det.Grace == 0 {
 		det.Grace = staticGrace(g.Core)
 	}
-	w.mu.Lock()
-	w.watched, w.changed = 0, false
-	w.mu.Unlock()
-	det.Progress = func(watched time.Duration, changed bool) {
-		if ctx.Err() != nil {
-			return // the next game's watch owns the fields now
-		}
-		w.mu.Lock()
-		w.watched, w.changed = watched, changed
-		w.mu.Unlock()
+	static := det.Static
+	if static == 0 {
+		static = staticTimeout
 	}
+	if w.timer > 0 && w.timer < det.Grace+static {
+		w.mu.Lock()
+		first := !w.noted[g.Core]
+		w.noted[g.Core] = true
+		w.mu.Unlock()
+		if first {
+			w.d.o.Log("static screen check off for %s: game time %d s is shorter than its %d s boot grace plus the %d s check",
+				g.Core, int(w.timer/time.Second), int(det.Grace/time.Second), int(static/time.Second))
+		}
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	w.mu.Lock()
+	w.cancel = cancel
+	w.mu.Unlock()
 	go func() {
 		if !det.Watch(ctx) || ctx.Err() != nil {
 			return
@@ -134,32 +137,9 @@ func (w *staticWatch) launched(g launch.Game) {
 		}
 		// One line the controller reads (summary): "static screen, WHAT
 		// (WHY): NAME". The name goes last: titles hold ": " too.
-		w.d.o.Log("static screen, %s (no picture change for %d s): %s", what, int(det.Static/time.Second), g.Name)
+		w.d.o.Log("static screen, %s (no picture change for %d s): %s", what, int(static/time.Second), g.Name)
 		w.d.deliver(session.Event{Kind: session.CmdNext})
 	}()
-}
-
-// gameDone judges a game whose turn ended before the static check could:
-// its game timer ran out after at least staticShortest of watching with
-// no change at all. Then it goes on the blacklist (it is over anyway).
-// The watch stops either way, before the next load changes the picture.
-func (w *staticWatch) gameDone(g launch.Game, timedOut bool) {
-	if w == nil {
-		return
-	}
-	w.stop()
-	w.mu.Lock()
-	watched, changed := w.watched, w.changed
-	w.watched, w.changed = 0, false
-	w.mu.Unlock()
-	if !timedOut || changed || watched < staticShortest {
-		return
-	}
-	if w.blacklist && w.addToBlacklist(g) {
-		w.d.o.Log("static screen, blacklisted (no picture change in all %d s it was watched): %s", int(watched/time.Second), g.Name)
-	} else {
-		w.d.o.Log("static screen, not blacklisted (no picture change in all %d s it was watched): %s", int(watched/time.Second), g.Name)
-	}
 }
 
 func (w *staticWatch) stop() {

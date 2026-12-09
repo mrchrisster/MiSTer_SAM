@@ -102,10 +102,9 @@ type Config struct {
 	Ignore        func(launch.Game) error   // add the game to its core's exclude list
 	OnLaunch      func(launch.Game)         // hooks: tty2oled, SAM_state, the monitor
 	OnEnd         func(Ending, launch.Game) // hooks: tty2oled, BGM, SAM_state
-	// GameDone hears that a game's turn is over, before the next launch:
-	// timedOut when its game timer ran out (not a button, a command or
-	// the static screen check).
-	GameDone func(g launch.Game, timedOut bool)
+	// GameDone hears that a game's turn is over, before the next launch
+	// changes the picture (the static screen watch stops there).
+	GameDone func(g launch.Game)
 
 	// Extend lets a mode keep the game on input that would otherwise end
 	// the session (M82: a button press on a game gives the player
@@ -302,7 +301,7 @@ func (s *Session) RunGame(ctx context.Context, events <-chan Event, first, first
 			ev, ok = s.countdown(gameCtx, events, game)
 		}
 		if s.cfg.GameDone != nil {
-			s.cfg.GameDone(game, !ok)
+			s.cfg.GameDone(game)
 		}
 		cancelGame()
 		s.cfg.Launcher.Wait()

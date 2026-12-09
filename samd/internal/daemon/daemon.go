@@ -468,7 +468,7 @@ func (d *Daemon) build() (*session.Session, error) {
 	}
 	hideBoot := v.Bool("disablebootrom", true)
 	ext := d.extras(v, bgmOn)
-	static := d.staticWatch(v, mode)
+	static := d.staticWatch(v, mode, gameTimer)
 	afterVideo := false
 	return session.New(session.Config{
 		Takeover: d.o.LaunchVerify > 0,
@@ -522,7 +522,8 @@ func (d *Daemon) build() (*session.Session, error) {
 			}
 			return false
 		},
-		GameDone: static.gameDone,
+		// Stop watching before the next load changes the picture.
+		GameDone: func(launch.Game) { static.stop() },
 		OnEnd: func(e session.Ending, g launch.Game) {
 			static.stop()
 			if e == session.EndReload {

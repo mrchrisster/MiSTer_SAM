@@ -116,9 +116,6 @@ type Detector struct {
 	Delta   int     // default 24
 	Changed float64 // default 0.01
 	Sleep   func(context.Context, time.Duration) bool
-	// Progress, if set, hears after each sample how long the picture has
-	// been watched (since the grace) and whether it ever changed.
-	Progress func(watched time.Duration, changed bool)
 }
 
 func (d Detector) defaults() Detector {
@@ -163,9 +160,6 @@ func (d Detector) Watch(ctx context.Context) bool {
 	}
 	var ref Sig
 	var still time.Duration
-	changed := false
-	// watched is the time the samples span: the first one starts it.
-	watched := -d.Every
 	for {
 		sig, err := d.Src.Sample()
 		if err != nil {
@@ -174,14 +168,7 @@ func (d Detector) Watch(ctx context.Context) bool {
 		if ref != nil && d.same(ref, sig) {
 			still += d.Every
 		} else {
-			if ref != nil {
-				changed = true
-			}
 			ref, still = sig, 0
-		}
-		watched += d.Every
-		if d.Progress != nil {
-			d.Progress(watched, changed)
 		}
 		if still >= d.Static {
 			return true

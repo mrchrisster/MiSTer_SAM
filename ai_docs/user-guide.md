@@ -361,8 +361,9 @@ start" prompt, a black screen. Small blinking (a flashing "PRESS START") does
 not count as motion. The game is also added (advanced: `static_blacklist="No"`
 turns that off) to
 `SAM_Gamelists/<core>_blacklist_custom.txt` so it is never picked again. When
-the game timer ends first, a game whose picture never changed in at least 20
-watched seconds is blacklisted too. That
+the game time is shorter than the core's grace plus the static check (for CD-i
+60 + 60 = 120 s), that core's games are not checked at all: a shorter look can't
+tell a slow title screen from a stuck one. The log says so once per core. That
 file is yours: Update SAM replaces the shipped `<core>_blacklist.txt` but never
 touches the custom one, and you can add or remove lines by hand.
 
