@@ -1310,8 +1310,18 @@ function samd_monitor() {
 
 function parse_cmd() {
   # 1) No args ⇒ the menu (its first item starts SAM; MiSTer_SAM_start.sh
-  #    in Scripts starts SAM in one click)
-  (( $# == 0 )) && { sam_menu autostart; return; }
+  #    in Scripts starts SAM in one click). With no terminal (MiSTer runs
+  #    the script where no console can be shown, as on a CRT without the
+  #    scaler) there is no menu to use: start SAM, as the old pre-menu
+  #    did when its key read failed.
+  if (( $# == 0 )); then
+    if [ -t 0 ] && [ -t 1 ]; then
+      sam_menu
+    else
+      parse_cmd start
+    fi
+    return
+  fi
 
   # 2) Normalize
   local first="${1,,}"
@@ -1392,21 +1402,12 @@ function sam_menu() {
   # --- Then show the main menu dialog ---
   # SAM keeps playing while the menu is open; settings changed here apply
   # from the next game (samini_mod tells samd to reload).
-  #
-  # Run from Scripts with no arguments (autostart), the first menu starts
-  # SAM when nobody touches it for 30 s, as the old pre-menu's countdown
-  # did: on a setup where the console can't be seen (a CRT with no
-  # framebuffer terminal) running the script still starts SAM.
-  local wait=() note=""
-  if [[ "${1}" == autostart ]] && ! "${samd_bin}" status 2>/dev/null | grep -q '"active":true'; then
-    wait=(--timeout 30)
-    note="\n\Zb\Z3SAM starts in 30 s unless you press a key.\Zn"
-  fi
+
   while true; do
-    DIALOG_TIMEOUT=5 dialog --clear --ascii-lines --no-tags --colors "${wait[@]}" \
+    dialog --clear --ascii-lines --no-tags --colors \
            --ok-label "Select" --cancel-label "Exit" \
            --backtitle "Super Attract Mode" --title "[ Main Menu ]" \
-           --menu "$(sam_menu_status)${note}" 0 0 0 \
+           --menu "$(sam_menu_status)" 0 0 0 \
               Start              "Start SAM" \
               Startmonitor       "SAM controller: watch, skip, search (SSH)" \
               Stop               "Stop SAM" \
@@ -1424,12 +1425,6 @@ function sam_menu() {
 
     local rc=$? choice=$(<"${sam_menu_file}")
     clear
-    if (( rc == 5 )); then          # the 30 s ran out (DIALOG_TIMEOUT)
-      echo " No key pressed: starting SAM."
-      parse_cmd start
-      break
-    fi
-    wait=() note=""                  # once a key was pressed, no countdown
     (( rc != 0 )) && break
     
     # First, handle UI-only elements like separators.

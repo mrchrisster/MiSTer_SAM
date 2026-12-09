@@ -89,7 +89,7 @@ in `MiSTer_SAM.ini` and choose *Maintenance > Update SAM*.
 | You want to | Do |
 |---|---|
 | Start now | Run `MiSTer_SAM_start.sh` from Scripts, or *Start SAM* at the top of the menu |
-| Open the menu | Run `MiSTer_SAM_on.sh` from Scripts. Untouched for 30 s it starts SAM (so a setup that can't show the console, such as a CRT with no framebuffer terminal, still starts SAM) |
+| Open the menu | Run `MiSTer_SAM_on.sh` from Scripts. Where MiSTer can't show the console (a CRT without the scaler), running it starts SAM instead |
 | Stop | Press any button (see below), or choose *Stop SAM* in the menu, or `MiSTer_SAM_on.sh stop` |
 | Skip a game | The *Next* button on your pad (default Select), *Skip game* in the menu, or `MiSTer_SAM_on.sh next` |
 | Keep playing this game | The *Start* button on your pad, or `MiSTer_SAM_on.sh playcurrent` |
