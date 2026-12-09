@@ -381,19 +381,31 @@ func (a *Audio) Settle(mode Mode) error {
 	return nil
 }
 
-// releaseCores unmounts every core volume bind SAM owns except keep.
+// releaseCores unmounts every core volume bind SAM owns except keep. A
+// bind made twice on one file (a Next landing as a game loads) is two
+// mounts: it goes round until none of SAM's is left.
 func (a *Audio) releaseCores(keep string) error {
 	var errs []error
-	for _, t := range a.Mount.Targets() {
-		if t == keep || !strings.HasSuffix(t, "_volume.cfg") || filepath.Dir(t) != filepath.Clean(a.coreDir()) {
-			continue
+	for pass := 0; pass < 4; pass++ {
+		released := false
+		seen := map[string]bool{}
+		for _, t := range a.Mount.Targets() {
+			if seen[t] || t == keep || !strings.HasSuffix(t, "_volume.cfg") || filepath.Dir(t) != filepath.Clean(a.coreDir()) {
+				continue
+			}
+			seen[t] = true
+			src := filepath.Join(a.coreSrcDir(), filepath.Base(t))
+			if !a.Mount.Owned(t, src) {
+				continue // not ours; never touch it
+			}
+			if err := a.Mount.Unmount(t); err != nil {
+				errs = append(errs, err)
+				continue
+			}
+			released = true
 		}
-		src := filepath.Join(a.coreSrcDir(), filepath.Base(t))
-		if !a.Mount.Owned(t, src) {
-			continue // not ours; never touch it
-		}
-		if err := a.Mount.Unmount(t); err != nil {
-			errs = append(errs, err)
+		if !released {
+			break
 		}
 	}
 	return errors.Join(errs...)
