@@ -59,6 +59,18 @@ func TestBlockingProcess(t *testing.T) {
 	if p := blockingProcess(proc, 50); p == "" {
 		t.Error("SAM running")
 	}
+	os.RemoveAll(filepath.Join(proc, "70"))
+	// Commands that only name such a file don't block.
+	mk(80, "cp", "/media/fat/Scripts/MiSTer_SAM.ini", "/tmp/MiSTer_SAM.ini.after_update")
+	mk(81, "tail", "-f", "/media/fat/Scripts/MiSTer_SAM_on.sh")
+	mk(82, "/bin/bash", "-c", "echo update")
+	if p := blockingProcess(proc, 50); p != "" {
+		t.Errorf("a command naming the files blocked: %q", p)
+	}
+	mk(83, "/media/fat/Scripts/MiSTer_SAM_on.sh", "update")
+	if p := blockingProcess(proc, 50); p == "" {
+		t.Error("the script run directly")
+	}
 }
 
 // fakeSystem is a /proc, /sys, /dev and /tmp a watcher can run against.

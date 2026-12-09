@@ -62,9 +62,11 @@ func IdleLeft(s IdleState, r IdleRules) (time.Duration, string) {
 	return left, ""
 }
 
-// blockingProcess reports whether SAM itself or an updater is running, in
-// which case main's MCP does not start SAM. It looks for "mister_sam_on" or
-// "update" in any command line, as main's ps | grep did.
+// blockingProcess reports whether SAM's own script or an updater is running,
+// in which case main's MCP does not start SAM. Main grepped ps for
+// "mister_sam_on" or "update" anywhere, which also caught a cp or an editor
+// on a file named like that; only the program itself is looked at here: the
+// command, or the script an interpreter runs.
 func blockingProcess(procDir string, self int) string {
 	entries, err := os.ReadDir(procDir)
 	if err != nil {
@@ -79,21 +81,42 @@ func blockingProcess(procDir string, self int) string {
 		if err != nil || len(b) == 0 {
 			continue
 		}
-		cmd := strings.ToLower(strings.ReplaceAll(strings.TrimRight(string(b), "\x00"), "\x00", " "))
-		if strings.Contains(cmd, "mister_sam_on") || strings.Contains(cmd, "update") {
-			return cmd
+		args := strings.Split(strings.TrimRight(string(b), "\x00"), "\x00")
+		if prog := program(args); blocks(prog) {
+			return strings.ToLower(strings.Join(args, " "))
 		}
 	}
 	return ""
 }
 
-// blockingName is the word of a blocking command line that matched: the
-// script's file name, not its whole path and arguments.
-func blockingName(cmd string) string {
-	for _, f := range strings.Fields(cmd) {
-		if strings.Contains(f, "mister_sam_on") || strings.Contains(f, "update") {
-			return f[strings.LastIndexByte(f, '/')+1:]
-		}
+// program is the base name, lower case, of what a command line runs: the
+// script for an interpreter ("bash -e x.sh" is x.sh), else the command.
+func program(args []string) string {
+	base := func(s string) string { return strings.ToLower(s[strings.LastIndexByte(s, '/')+1:]) }
+	if len(args) == 0 {
+		return ""
 	}
-	return cmd
+	switch p := base(args[0]); p {
+	case "bash", "sh", "ash", "dash", "busybox", "python", "python3", "perl":
+		for _, a := range args[1:] {
+			if a == "-c" {
+				return p // an inline command: not a script file
+			}
+			if !strings.HasPrefix(a, "-") {
+				return base(a)
+			}
+		}
+		return p
+	default:
+		return p
+	}
+}
+
+func blocks(prog string) bool {
+	return strings.Contains(prog, "mister_sam_on") || strings.Contains(prog, "update")
+}
+
+// blockingName is the program of a blocking command line, for the status.
+func blockingName(cmd string) string {
+	return program(strings.Fields(cmd))
 }
