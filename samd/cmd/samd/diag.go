@@ -49,7 +49,7 @@ func cmdDiag(args []string) error {
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
-		b, err := web.Bytes(ctx, args[1], 20*time.Second, 1<<20)
+		b, err := web.Bytes(ctx, args[1], 60*time.Second, 64<<20)
 		if err != nil {
 			return err
 		}

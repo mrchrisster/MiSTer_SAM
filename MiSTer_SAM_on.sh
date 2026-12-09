@@ -1027,7 +1027,6 @@ function init_data() {
 		["gg"]="sega game"
 		["megacd"]="megacd"
 		["n64"]="n64-\|n64"
-		["neogeo"]="neogeo"
 		["nes"]="^nes-\| nes"
 		["psx"]="psx\|playstation"
 		["s32x"]="sega 32x"
@@ -1212,6 +1211,13 @@ declare -g h264_player="/media/fat/h264player/h264player"
 function get_h264player() {
 	local zip="/tmp/MiSTer_h264_decoder.zip"
 	local url="https://github.com/owenb321/MiSTer_h264_decoder/releases/download/${h264_version}/MiSTer_h264_decoder_${h264_version}.zip"
+	local stamp="${h264_player%/*}/h264_version.txt"
+	# Installed already (the core and this release's player): only SAM's
+	# player build is checked.
+	if [ -x "${h264_player}" ] && [ "$(cat "${stamp}" 2>/dev/null)" == "${h264_version}" ] && ls /media/fat/_Other/H264_*.rbf &>/dev/null; then
+		samd_h264_player
+		return 0
+	fi
 	echo "Downloading the MiSTer H264 core and video player ${h264_version} (by owenb321)..."
 	if ! curl_download "${zip}" "${url}"; then
 		echo "Download failed: ${url}" >&2
@@ -1225,6 +1231,7 @@ function get_h264player() {
 	fi
 	rm -f "${zip}"
 	rm -f "${h264_player%/*}/sam_build.txt"
+	echo "${h264_version}" > "${stamp}"
 	samd_h264_player
 	sync
 	[ -x "${h264_player}" ] && echo "Installed: ${h264_player}"
@@ -3233,7 +3240,11 @@ function get_samstuff() { #get_samstuff file (path)
 		filepath="${mrsampath}"
 	fi
 
-	echo -n " Downloading from ${raw_base}/${1} to ${filepath}/..."
+	if bundle_file "${raw_base}/${1}" >/dev/null; then
+		echo -n " Installing ${1##*/} from the update bundle to ${filepath}/..."
+	else
+		echo -n " Downloading from ${raw_base}/${1} to ${filepath}/..."
+	fi
 	curl_download "/tmp/${1##*/}" "${raw_base}/${1}"
 
 
