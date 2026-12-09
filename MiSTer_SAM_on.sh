@@ -1400,9 +1400,57 @@ function parse_cmd() {
 
 
 # ======== SAM MENU ========
+# sam_menu_single closes any other SAM menu on this terminal. Leaving the
+# Scripts screen on the MiSTer does not end the script, so each new open
+# from the Scripts menu left the last one running on the same console:
+# all of them read the keys and redrew their own menu (a corrupted screen
+# on Christoph's CRT, 2026-12-09), and each held off the idle start.
+function sam_menu_single() {
+  local tty d pid ppid line
+  tty=$(readlink /proc/$$/fd/0 2>/dev/null)
+  [[ "${tty}" == /dev/tty* || "${tty}" == /dev/pts/* ]] || return 0
+  # This menu and its parents stay.
+  local -A keep=()
+  pid=$$
+  while [ -n "${pid}" ] && [ "${pid}" != 0 ] && [ -z "${keep[${pid}]}" ]; do
+    keep[${pid}]=1
+    read -r line < "/proc/${pid}/stat" 2>/dev/null || break
+    line=${line##*) }; set -- ${line}; pid=$2
+  done
+  local -a stale=()
+  for d in /proc/[0-9]*; do
+    pid=${d#/proc/}
+    [ -n "${keep[${pid}]}" ] && continue
+    [ "$(readlink "${d}/fd/0" 2>/dev/null)" == "${tty}" ] || continue
+    tr '\0' ' ' < "${d}/cmdline" 2>/dev/null | grep -q 'MiSTer_SAM_on\.sh' || continue
+    # A subshell of this menu shares its command line: skip our children.
+    read -r line < "${d}/stat" 2>/dev/null || continue
+    line=${line##*) }; set -- ${line}; ppid=$2
+    [ "${ppid}" == "$$" ] && continue
+    stale+=("${pid}")
+  done
+  (( ${#stale[@]} )) || return 0
+  # Only a menu sitting in dialog is closed (never one running an update
+  # or a command): its dialog and the script, with KILL, which also ends
+  # one stopped by the terminal.
+  local -a kill=()
+  for d in /proc/[0-9]*; do
+    read -r line < "${d}/stat" 2>/dev/null || continue
+    [[ "${line}" == *"(dialog)"* ]] || continue
+    line=${line##*) }; set -- ${line}
+    for pid in "${stale[@]}"; do
+      [ "$2" == "${pid}" ] && kill+=("${pid}" "${d#/proc/}")
+    done
+  done
+  (( ${#kill[@]} )) && kill -KILL "${kill[@]}" 2>/dev/null
+  sleep 0.2
+}
+
 function sam_menu() {
   # --- Ensure the menu system is available before showing the menu ---
   load_menu_if_needed
+  # One SAM menu per terminal.
+  sam_menu_single
 
   # If you were exporting CORE_PRETTY for the menu script, that logic can stay
   # in your new load_menu_if_needed() function or here. Let's assume
@@ -3125,6 +3173,16 @@ function sam_bundle_fetch() {
 	return 2
 }
 
+# replace_file puts a new copy in place as a new file (copied beside it,
+# then renamed over it), never by rewriting the old one: bash reads a
+# script as it runs, so a menu or monitor still open from the old
+# MiSTer_SAM_on.sh read the new file's bytes at its old offset and printed
+# "syntax error near unexpected token" when it went on (Christoph,
+# 2026-12-09). A renamed-over file leaves the old one to whoever has it open.
+function replace_file() { # replace_file SRC DEST
+	cp -f "${1}" "${2}.new" && mv -f "${2}.new" "${2}" || { rm -f "${2}.new"; return 1; }
+}
+
 # bundle_file prints the bundle's copy of a raw_base URL, if it has one.
 function bundle_file() { # bundle_file URL
 	local rel="${1#"${raw_base}/"}"
@@ -3248,7 +3306,8 @@ function get_samstuff() { #get_samstuff file (path)
 
 
 	if [ ! "${filepath}" == "/tmp" ]; then
-		mv --force "/tmp/${1##*/}" "${filepath}/${1##*/}"
+		replace_file "/tmp/${1##*/}" "${filepath}/${1##*/}"
+		rm -f "/tmp/${1##*/}"
 	fi
 
 	if [ "${1##*.}" == "sh" ]; then
@@ -3430,7 +3489,7 @@ function sam_update() { # sam_update (next command)
 			killall -q mplayer 2>/dev/null
 			old_engine_cleanup
 		fi
-		cp --force "/tmp/MiSTer_SAM_on.sh" "/media/fat/Scripts/MiSTer_SAM_on.sh"
+		replace_file "/tmp/MiSTer_SAM_on.sh" "/media/fat/Scripts/MiSTer_SAM_on.sh"
 
 		get_samd
 		get_mbc
