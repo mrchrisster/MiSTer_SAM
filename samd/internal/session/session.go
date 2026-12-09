@@ -163,6 +163,8 @@ type Session struct {
 
 	stopOnce sync.Once
 	stop     chan struct{}
+
+	carryCore, carryPath string // see Carried
 }
 
 func New(cfg Config) *Session {
@@ -224,6 +226,11 @@ func (s *Session) setStatus(st Status) {
 	s.mu.Unlock()
 }
 
+// Carried is the game a session that ended with EndReload was about to
+// launch (core and path; both empty for a random pick). The session with
+// the new settings starts with it, so a pick is not lost to the reload.
+func (s *Session) Carried() (core, path string) { return s.carryCore, s.carryPath }
+
 // ErrNothingToPlay ends a session that could not launch any game.
 var ErrNothingToPlay = errors.New("no game could be launched")
 
@@ -257,6 +264,9 @@ func (s *Session) RunGame(ctx context.Context, events <-chan Event, first, first
 			return ending, nil
 		}
 		if game.Cmd != "" && s.cfg.Reload != nil && s.cfg.Reload() {
+			// The game asked for (a search pick, a launch command, the
+			// next core) goes over to the session with the new settings.
+			s.carryCore, s.carryPath = next, nextPath
 			ending = EndReload
 			return ending, nil
 		}

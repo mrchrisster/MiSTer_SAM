@@ -390,3 +390,19 @@ func TestWaitReadyForTheLoad(t *testing.T) {
 		t.Fatal("waited with nothing pending")
 	}
 }
+
+// The device run: samd launch amiga "Hägar the Horrible (OCS)[en]" from a
+// shell passed UTF-8, and AGS, which matches its Latin-1 listings byte for
+// byte, stayed in its menu.
+func TestLatin1AgsTitle(t *testing.T) {
+	for in, want := range map[string]string{
+		"Hägar the Horrible (OCS)[en]":    "H\xe4gar the Horrible (OCS)[en]",
+		"H\xe4gar the Horrible (OCS)[en]": "H\xe4gar the Horrible (OCS)[en]",
+		"Pinball Fantasies (AGA)[en]":     "Pinball Fantasies (AGA)[en]",
+		"Picsou – Chasseur":               "Picsou – Chasseur",
+	} {
+		if got := latin1(in); got != want {
+			t.Errorf("latin1(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

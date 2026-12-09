@@ -463,6 +463,23 @@ func TestReloadWhileRunning(t *testing.T) {
 	}
 }
 
+// The device run: a setting changed while SAM played, then a game picked
+// (the controller's search, samd launch). The pick is the game that plays
+// once the new settings apply, not a random one.
+func TestReloadKeepsLaunchPick(t *testing.T) {
+	r := newRig(t, strings.Replace(baseIni, `corelist="nes,snes"`, `corelist="nes"`, 1))
+	defer r.shutdown(t)
+	r.call(t, "start", "")
+	r.waitFor(t, "a game", func() bool { return r.status(t).Core == "nes" })
+	put(t, r.root, IniPath, baseIni+`corelist="nes"`+"\n")
+	rep, err := control.Call(r.sock, control.Request{Cmd: "launch", Core: "snes", Path: "/media/fat/games/SNES/Mario World.sfc"}, 0)
+	if err != nil || !rep.OK {
+		t.Fatal(err, rep)
+	}
+	r.waitFor(t, "the picked game", func() bool { return strings.Contains(r.status(t).Path, "Mario World") })
+	r.call(t, "stop", "")
+}
+
 // The device run turned mute off in the menu while SAM played; Volume.dat
 // stayed bound through the reload. The new session drops the old mute.
 func TestReloadMuteOff(t *testing.T) {

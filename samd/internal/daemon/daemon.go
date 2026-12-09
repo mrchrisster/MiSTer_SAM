@@ -345,8 +345,9 @@ func (d *Daemon) startGame(core, path string, idle bool) error {
 				break
 			}
 			d.o.Log("settings changed; SAM continues with the new ones")
+			core, path := s.Carried()
 			s = next
-			end, err = s.RunGame(d.ctx, events, "", "")
+			end, err = s.RunGame(d.ctx, events, core, path)
 		}
 		// The idle clock starts again now, as the old MCP's did: without
 		// this the watcher saw the input from before the session and

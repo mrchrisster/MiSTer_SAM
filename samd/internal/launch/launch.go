@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/audio"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/cores"
@@ -436,7 +437,26 @@ func (l *Launcher) writeAgsBoot(title string) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(dir, "ags_boot"), []byte(title+"\n"), 0o644)
+	return os.WriteFile(filepath.Join(dir, "ags_boot"), []byte(latin1(title)+"\n"), 0o644)
+}
+
+// latin1 turns a title typed or passed as UTF-8 ("Hägar", from a shell or
+// a script) into the Latin-1 bytes of AmigaVision's listings, which AGS
+// matches byte for byte. A title read from the listings is not valid UTF-8
+// where it has accents, and passes unchanged, as does plain ASCII and
+// anything outside Latin-1.
+func latin1(s string) string {
+	if !utf8.ValidString(s) {
+		return s
+	}
+	b := make([]byte, 0, len(s))
+	for _, r := range s {
+		if r > 0xff {
+			return s
+		}
+		b = append(b, byte(r))
+	}
+	return string(b)
 }
 
 // patchCD32 puts the disc path into AmigaCD32.cfg: 108 bytes at offset 3100,
