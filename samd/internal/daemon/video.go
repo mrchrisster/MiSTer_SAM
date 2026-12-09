@@ -54,7 +54,7 @@ func (d *Daemon) withVideo(v ini.Values, inner session.Picker, cores []string, m
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		l := video.Listing{CacheDir: d.j(TmpDir), Base: d.o.ArchiveBase, Client: d.o.HTTP}
+		l := video.Listing{CacheDir: d.j(TmpDir), Base: d.o.ArchiveBase}
 		var from map[string]int
 		var err error
 		vids, from, err = l.All(ctx, video.ArchiveItem, video.ArchiveFallbackItem)
@@ -73,7 +73,7 @@ func (d *Daemon) withVideo(v ini.Values, inner session.Picker, cores []string, m
 	if keep {
 		dir = path
 	}
-	f := video.Fetcher{Dir: dir, Keep: keep, Client: d.o.HTTP}
+	f := video.Fetcher{Dir: dir, Keep: keep}
 	vp := &video.Picker{
 		Inner:  inner,
 		Freq:   v.Lower("samvideo_freq", "alternate"),

@@ -1,10 +1,10 @@
 package main
 
 import (
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/web"
+
 	"context"
 	"fmt"
-	"io"
-	"net/http"
 	"os"
 	"time"
 
@@ -49,14 +49,12 @@ func cmdDiag(args []string) error {
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
-		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, args[1], nil)
-		resp, err := http.DefaultClient.Do(req)
+		b, err := web.Bytes(ctx, args[1], 20*time.Second, 1<<20)
 		if err != nil {
 			return err
 		}
-		defer resp.Body.Close()
-		n, _ := io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
-		fmt.Fprintf(os.Stdout, "%s, %d bytes read, certificate verified\n", resp.Status, n)
+		n := len(b)
+		fmt.Fprintf(os.Stdout, "%d bytes read with curl, certificate verified\n", n)
 		return nil
 	}
 	return fmt.Errorf("unknown check %q", args[0])

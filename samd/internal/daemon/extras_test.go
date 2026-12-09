@@ -115,7 +115,7 @@ bgmstop="No"
 samvideo="Yes"
 samvideo_freq="alternate"
 `, func(root string) { bgm = fakeBGM(t, root+"/tmp/bgm.sock") },
-		func(o *Options) { o.Player, o.ArchiveBase, o.HTTP = p, srv.URL, srv.Client() })
+		func(o *Options) { o.Player, o.ArchiveBase = p, srv.URL })
 	defer r.shutdown(t)
 	r.call(t, "start", "")
 	r.waitFor(t, "a video", func() bool { return len(p.files()) == 1 })

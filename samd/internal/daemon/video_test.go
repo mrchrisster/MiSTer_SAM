@@ -61,7 +61,7 @@ func TestCommercialThenItsGameWithSound(t *testing.T) {
 	p := &fakePlayer{installed: true, release: make(chan struct{})}
 	r := newRigWith(t, videoIni, func(root string) {
 		put(t, root, SamDir+"/tvc/nes_tvc.json", `{"NES-Mario.avi": "Mario"}`)
-	}, func(o *Options) { o.Player, o.ArchiveBase, o.HTTP = p, srv.URL, srv.Client() })
+	}, func(o *Options) { o.Player, o.ArchiveBase = p, srv.URL })
 	defer r.shutdown(t)
 	if rep := r.call(t, "start", ""); !rep.OK {
 		t.Fatal(rep.Error)
@@ -88,7 +88,7 @@ func TestCommercialThenItsGameWithSound(t *testing.T) {
 func TestStopDuringVideo(t *testing.T) {
 	srv := archive(t)
 	p := &fakePlayer{installed: true, release: make(chan struct{})}
-	r := newRigWith(t, videoIni, nil, func(o *Options) { o.Player, o.ArchiveBase, o.HTTP = p, srv.URL, srv.Client() })
+	r := newRigWith(t, videoIni, nil, func(o *Options) { o.Player, o.ArchiveBase = p, srv.URL })
 	defer r.shutdown(t)
 	r.call(t, "start", "")
 	r.waitFor(t, "a video", func() bool { return len(p.files()) == 1 })

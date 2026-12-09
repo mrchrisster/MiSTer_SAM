@@ -1,11 +1,10 @@
 package video
 
 import (
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/web"
+
 	"context"
 	"errors"
-	"fmt"
-	"io"
-	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
@@ -19,15 +18,7 @@ import (
 type Fetcher struct {
 	Dir    string
 	Keep   bool // keep_local_copy: never prune
-	Client *http.Client
-	MaxTmp int // files kept in a /tmp Dir; default 3
-}
-
-func (f Fetcher) client() *http.Client {
-	if f.Client != nil {
-		return f.Client
-	}
-	return &http.Client{Timeout: 5 * time.Minute}
+	MaxTmp int  // files kept in a /tmp Dir; default 3
 }
 
 // Fetch returns a local path for v, downloading it if needed.
@@ -47,28 +38,12 @@ func (f Fetcher) Fetch(ctx context.Context, v Video) (string, error) {
 		os.Chtimes(dst, now, now)
 		return dst, nil
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, v.URL, nil)
-	if err != nil {
-		return "", err
-	}
-	resp, err := f.client().Do(req)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("download %s: %s", v.Name, resp.Status)
-	}
 	tmp := dst + ".part"
 	out, err := os.Create(tmp)
 	if err != nil {
 		return "", err
 	}
-	n, err := io.Copy(out, resp.Body)
-	err = errors.Join(err, out.Close())
-	if err == nil && resp.ContentLength > 0 && n != resp.ContentLength {
-		err = fmt.Errorf("download %s: got %d of %d bytes", v.Name, n, resp.ContentLength)
-	}
+	err = errors.Join(web.Get(ctx, v.URL, 5*time.Minute, out, 0), out.Close())
 	if err != nil {
 		os.Remove(tmp)
 		return "", err

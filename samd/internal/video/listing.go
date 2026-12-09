@@ -1,12 +1,12 @@
 package video
 
 import (
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/web"
+
 	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"io"
-	"net/http"
 	"os"
 	"path"
 	"path/filepath"
@@ -20,7 +20,6 @@ import (
 // MP4s the fallback while it is incomplete.
 type Listing struct {
 	CacheDir string
-	Client   *http.Client
 	Base     string // default https://archive.org/download
 	MaxAge   time.Duration
 }
@@ -75,23 +74,7 @@ func (l Listing) files(ctx context.Context, item string) ([]byte, error) {
 			return b, nil
 		}
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, l.base()+"/"+item+"/"+item+"_files.xml", nil)
-	if err != nil {
-		return nil, err
-	}
-	c := l.Client
-	if c == nil {
-		c = &http.Client{Timeout: 20 * time.Second}
-	}
-	resp, err := c.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("listing: %s", resp.Status)
-	}
-	b, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
+	b, err := web.Bytes(ctx, l.base()+"/"+item+"/"+item+"_files.xml", 20*time.Second, 16<<20)
 	if err != nil {
 		return nil, err
 	}

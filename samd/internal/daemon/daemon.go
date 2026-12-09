@@ -7,11 +7,9 @@ package daemon
 
 import (
 	"context"
-	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io/fs"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -73,9 +71,8 @@ type Options struct {
 	// the game. Default with the real command FIFO.
 	IO func(pid int) (int64, bool)
 
-	Player      Player       // SAM video player; default the H264 core's
-	ArchiveBase string       // tests: archive.org download base URL
-	HTTP        *http.Client // tests: client for archive.org
+	Player      Player // SAM video player; default the H264 core's
+	ArchiveBase string // tests: archive.org download base URL
 
 	Screen         screen.Source                       // tests: frames; default the scaler
 	StaticDetector func(screen.Source) screen.Detector // tests: timings
@@ -760,6 +757,7 @@ func iniStamp(path string) string {
 	if err != nil {
 		return ""
 	}
-	sum := sha256.Sum256(b)
-	return string(sum[:])
+	// The whole content: an ini is a few KB, and a hash would pull in
+	// Go's crypto code for nothing.
+	return string(b)
 }
