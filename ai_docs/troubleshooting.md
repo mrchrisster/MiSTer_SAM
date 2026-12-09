@@ -98,6 +98,19 @@ settings change).
   automatically. Check it is there.
 - Videos above 720p are skipped.
 
+## Videos flicker or drop out on an HDMI screen
+
+SAM video plays on the H264 core. Its Video Output setting, Auto, means
+"Native (HDMI)" on an HDMI-only setup: the core sends each video's own mode
+(640x480, 720x576...) and, with Refresh Rate on Auto, its own rate (50 Hz for a
+PAL commercial). Some screens re-sync on every change or can't hold a mode.
+Load the core by hand (`_Other/H264_*.rbf`), open its OSD and set Video Output
+to **Progressive** (the picture then goes through MiSTer's scaler at your
+`video_mode`), and if needed Refresh Rate to **60**. The core keeps the setting
+for SAM's videos. On a CRT leave Auto: it picks Interlaced for a 15 kHz TV and
+Progressive for a 31 kHz monitor from MiSTer.ini. SAM changes neither
+MiSTer.ini nor the core's settings.
+
 ## The menu doesn't show on a CRT
 
 The dialog menu needs a video mode for the Menu core that your CRT can show.
