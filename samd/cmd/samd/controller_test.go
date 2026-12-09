@@ -252,7 +252,7 @@ func TestSummaryStaticTags(t *testing.T) {
 		"10:45:30 static screen, blacklisted (no picture change in all 24 s it was watched): Burn:Cycle",
 	}
 	games, event, _ := summary(log)
-	if len(games) != 3 || games[0].tag != "" || games[1].tag != "[static: blacklisted]" || games[2].tag != "[static: blacklisted]" {
+	if len(games) != 3 || games[0].tag != "" || games[1].tag != "[static blacklisted]" || games[2].tag != "[static blacklisted]" {
 		t.Fatalf("tags: %+v", games)
 	}
 	if games[0].game != "Link: The Faces of Evil" {

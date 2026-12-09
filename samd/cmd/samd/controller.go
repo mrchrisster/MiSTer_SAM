@@ -194,9 +194,9 @@ func summary(log []string) (games []played, event string, inputs []string) {
 			continue
 		}
 		if name, what, why, ok := staticLine(msg); ok {
-			tag := "[static: skipped]"
+			tag := "[static skipped]"
 			if strings.Contains(what, "blacklisted") && !strings.Contains(what, "not blacklisted") {
-				tag = "[static: blacklisted]"
+				tag = "[static blacklisted]"
 			} else if strings.Contains(what, "not blacklisted") {
 				tag = "[static]"
 			}
