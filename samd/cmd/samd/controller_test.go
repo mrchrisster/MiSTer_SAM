@@ -357,3 +357,18 @@ func TestControllerCores(t *testing.T) {
 		t.Errorf("idle: %q", ls[1])
 	}
 }
+
+// Every view fills the screen without scrolling it: rows-1 line breaks,
+// none after the last line (search mode once ended with one, and the
+// banner's top line scrolled off).
+func TestControllerFillsScreenExactly(t *testing.T) {
+	c := &ctrl{running: true}
+	for _, searching := range []bool{false, true} {
+		c.searching = searching
+		var b strings.Builder
+		c.render(&b, 30, 80, nil)
+		if n := strings.Count(b.String(), "\r\n"); n != 29 || strings.HasSuffix(b.String(), "\r\n") {
+			t.Errorf("searching=%v: %d line breaks, want 29 and none at the end", searching, n)
+		}
+	}
+}
