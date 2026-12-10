@@ -502,3 +502,35 @@ func TestCommercialsRotateSystems(t *testing.T) {
 		t.Errorf("%d games while waiting for downloads, want only the first (the next one downloads ahead): %v", games, queued)
 	}
 }
+
+// Christoph, 2026-12-10: next pressed during a commercial's game played
+// another game, the next commercial still downloading. One already here
+// (not the one just shown) plays instead; with none, a game.
+func TestCommercialWhileNextDownloads(t *testing.T) {
+	p, g, _ := newPicker("alternate")
+	p.TVC = true
+	p.Cores = []string{"nes", "snes", "psx"}
+	p.Master = func(core string) []string { return []string{"/games/" + core + "/Game (USA).rom"} }
+	p.Commercials = []Commercial{
+		{Video: Video{Name: "NES-1.mp4"}, Core: "nes", Title: "Game"},
+		{Video: Video{Name: "SNES-1.mp4"}, Core: "snes", Title: "Game"},
+		{Video: Video{Name: "PSX-1.mp4"}, Core: "psx", Title: "Game"},
+	}
+	here := map[string]bool{}
+	p.Cached = func(v Video) (string, bool) { return "/tmp/" + v.Name, here[v.Name] }
+	p.Prefetch = func(Video) {} // downloads never finish
+	// Nothing here: a game.
+	if pk, _ := p.Next(); pk.Video != "" || g.n != 1 {
+		t.Fatalf("nothing downloaded, want a game: %+v", pk)
+	}
+	// One here (from before): it plays though another is queued.
+	here["PSX-1.mp4"] = true
+	pk, _ := p.Next()
+	if pk.Video != "/tmp/PSX-1.mp4" || pk.Core != "psx" || g.n != 1 {
+		t.Fatalf("want the commercial already here: %+v", pk)
+	}
+	// Only the one just shown is here: not again, a game.
+	if pk, _ := p.Next(); pk.Video != "" || g.n != 2 {
+		t.Fatalf("the same commercial twice running: %+v", pk)
+	}
+}
