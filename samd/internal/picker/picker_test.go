@@ -302,7 +302,7 @@ func TestPlayableHoldsTheRatings(t *testing.T) {
 	store := MemStore{"n64": {"/games/N64/Hexen (USA).z64", "/games/N64/Pokemon Stadium 2 (USA).z64", "/games/N64/Pokemon Stadium (USA).z64"}}
 	p := testPicker(Config{Corelist: []string{"n64"}, Store: store, Norepeat: true,
 		Filters: func(string) lists.Filters {
-			return lists.Filters{Rating: "kids", Rated: []string{"Pokemon Stadium"}}
+			return lists.Filters{Rating: "kids", Rated: []string{"Pokemon Stadium", "Pokemon Stadium 2"}}
 		}})
 	got := p.Playable("n64")
 	if len(got) != 2 || strings.Contains(strings.Join(got, "|"), "Hexen") {

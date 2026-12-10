@@ -1,9 +1,11 @@
 package daemon
 
 import (
+	"os"
 	"strings"
 
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/ini"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/picker"
 )
 
 // Modes are SAM's ways of playing, chosen by the one mode= key. The older
@@ -51,4 +53,33 @@ func ModeFromLegacy(v ini.Values) string {
 		return "video"
 	}
 	return "normal"
+}
+
+// iniMode is the mode, rating filter and corelist the next session will use, read
+// from the ini (and the menu's roulette overlay) while none runs. Video
+// modes are named even if the next session finds no video to play.
+func (d *Daemon) iniMode() (mode, rating string, corelist []string) {
+	if _, err := os.Stat(d.j(TmpDir + "/gameroulette.ini")); err == nil {
+		mode = "roulette"
+	}
+	v, err := ini.Load(d.j(IniPath))
+	if err != nil {
+		return mode, "", nil
+	}
+	applyMode(v)
+	if mode == "" {
+		mode = ModeFromLegacy(v)
+	}
+	if r := picker.Rating(v); r != "no" {
+		rating = r
+	}
+	return mode, rating, sessionCores(mode, picker.SessionCorelist(v, d.j(SessionDir), d.j(Rated)))
+}
+
+// sessionCores is the corelist a mode plays from; M82 has its own list.
+func sessionCores(mode string, corelist []string) []string {
+	if mode == "m82" {
+		return nil
+	}
+	return corelist
 }

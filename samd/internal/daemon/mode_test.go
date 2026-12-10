@@ -1,6 +1,8 @@
 package daemon
 
 import (
+	"os"
+	"strings"
 	"testing"
 
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/ini"
@@ -60,4 +62,35 @@ func contains(s, sub string) bool {
 		}
 	}
 	return false
+}
+
+// The status names the mode and the rating filter: the ini's while SAM
+// waits, the session's while it plays.
+func TestStatusMode(t *testing.T) {
+	r := newRig(t, baseIni+"mode=\"goat\"\nrating=\"kids\"\n")
+	defer r.shutdown(t)
+	if s := r.status(t); s.Mode != "goat" || s.Rating != "kids" {
+		t.Fatalf("idle: %+v", s)
+	}
+	put(t, r.root, IniPath, baseIni)
+	if s := r.status(t); strings.Join(s.Corelist, ",") != "nes,snes" || s.Cores != nil {
+		t.Fatalf("idle: %+v", s)
+	}
+	put(t, r.root, IniPath, baseIni+"samvideo=\"yes\"\nsamvideo_tvc=\"yes\"\n")
+	if s := r.status(t); s.Mode != "commercials" || s.Rating != "" {
+		t.Fatalf("idle, legacy keys: %+v", s)
+	}
+	put(t, r.root, IniPath, baseIni)
+	put(t, r.root, TmpDir+"/gameroulette.ini", "gametimer=\"60\"\n")
+	if s := r.status(t); s.Mode != "roulette" {
+		t.Fatalf("idle, roulette: %+v", s)
+	}
+	os.Remove(r.root + TmpDir + "/gameroulette.ini")
+	r.call(t, "start", "nes")
+	r.waitFor(t, "a game", func() bool { return r.status(t).Core == "nes" })
+	if s := r.status(t); s.Mode != "normal" || s.Rating != "" || strings.Join(s.Corelist, ",") != "nes,snes" || len(s.Cores) == 0 {
+		t.Fatalf("playing: %+v", s)
+	}
+	r.call(t, "stop", "")
+	r.waitFor(t, "stop", func() bool { return !r.status(t).Active })
 }

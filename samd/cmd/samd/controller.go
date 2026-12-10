@@ -145,12 +145,15 @@ func (c *ctrl) key(k string) {
 	case "i":
 		c.do("ignore")
 	case "x":
-		c.do("stop")
-	case "s":
-		c.do("start")
+		// x stops SAM, or starts it when it isn't running (s is search).
+		if c.running && c.status.Active {
+			c.do("stop")
+		} else {
+			c.do("start")
+		}
 	case " ":
 		c.do("pause")
-	case "/":
+	case "s", "/":
 		c.searching, c.query, c.results, c.sel, c.searched, c.findErr = true, "", nil, 0, "", ""
 		if c.warm != nil {
 			c.warm() // samd reads the game lists now, while the first word is typed
@@ -348,6 +351,100 @@ func cutButton(s string) (string, string) {
 	return s, ""
 }
 
+// modeNames are how the controller names SAM's modes.
+var modeNames = map[string]string{
+	"normal": "Normal", "roulette": "Game Roulette", "goat": "GOAT", "m82": "M82",
+	"video": "Video", "commercials": "Commercials",
+}
+
+// cornerItem is one line of the top right corner: a label, a value, and
+// the value's colour. A value too long for the room left is cut with "...".
+type cornerItem struct{ label, value, code string }
+
+// corner is what the top right corner shows: the mode, the rating filter
+// when one is on, and the cores SAM plays from. While SAM plays, "Cores"
+// counts those still in play of the corelist and names them, and
+// "Dropped" names those that dropped out (no playable game, after the
+// filters); while it waits, the corelist the next session will use.
+func (c *ctrl) corner() []cornerItem {
+	if !c.running || c.status.Mode == "" {
+		return nil
+	}
+	name, ok := modeNames[c.status.Mode]
+	if !ok {
+		name = c.status.Mode
+	}
+	out := []cornerItem{{"Mode", name, "1;97"}}
+	switch c.status.Rating {
+	case "kids":
+		out = append(out, cornerItem{"Rating", "Kids", "1;32"})
+	case "mature":
+		out = append(out, cornerItem{"Rating", "Mature", "1;31"})
+	}
+	list, in := c.status.Corelist, c.status.Cores
+	switch {
+	case len(list) == 0:
+	case !c.status.Active:
+		out = append(out, cornerItem{"Cores", strconv.Itoa(len(list)) + "  " + strings.Join(list, " "), "1;97"})
+	default:
+		keep := map[string]bool{}
+		for _, x := range in {
+			keep[x] = true
+		}
+		var dropped []string
+		for _, x := range list {
+			if !keep[x] {
+				dropped = append(dropped, x)
+			}
+		}
+		out = append(out, cornerItem{"Cores", fmt.Sprintf("%d/%d  %s", len(in), len(list), strings.Join(in, " ")), "1;97"})
+		if len(dropped) > 0 {
+			out = append(out, cornerItem{"Dropped", strings.Join(dropped, " "), "1;31"})
+		}
+	}
+	return out
+}
+
+// text is the item coloured, its value cut to fit room columns; "" when
+// not even the label and a few characters fit.
+func (it cornerItem) text(room int, col func(code, s string) string) string {
+	v := []rune(it.value)
+	if n := len([]rune(it.label)) + 1 + len(v); n > room {
+		keep := room - len([]rune(it.label)) - 1 - 3
+		if keep < 3 {
+			return ""
+		}
+		v = append(v[:keep], []rune("...")...)
+	}
+	return col("36", it.label+" ") + col(it.code, string(v))
+}
+
+// width is s's width on screen, without its ANSI escapes.
+func width(s string) int {
+	n, esc := 0, false
+	for _, r := range s {
+		switch {
+		case esc:
+			esc = !(r >= '@' && r <= '~' && r != '[')
+		case r == '\x1b':
+			esc = true
+		default:
+			n++
+		}
+	}
+	return n
+}
+
+// right puts r at the right edge of a line of cols columns after left, one
+// column in from the edge, or leaves left alone when both don't fit.
+func right(left, r string, cols int) string {
+	gap := cols - 1 - width(left) - width(r)
+	if gap < 2 {
+		return left
+	}
+	return left + strings.Repeat(" ", gap) + r
+}
+
 func clock(sec int) string {
 	if sec < 0 {
 		sec = 0
@@ -378,14 +475,36 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 		case c.status.Active:
 			state, sc = "running", "1;32"
 		}
+		corner := c.corner()
+		// room is what is left of a line for the corner, a gap of four
+		// and one column at the right edge kept free.
+		room := func(left string) int { return cols - 1 - width(left) - 4 }
 		if rows >= 20 && cols >= 50 {
 			side := []string{"", col("1;97", "Super Attract Mode"), "", col(sc, "* "+state), ""}
 			for i, l := range banner {
-				line(" " + col(bannerColors[i], l) + "    " + side[i])
+				left := " " + col(bannerColors[i], l) + "    " + side[i]
+				if i < len(corner) {
+					left = right(left, corner[i].text(room(left), col), cols)
+				}
+				line(left)
 			}
 			used += len(banner) - 1
 		} else {
-			line(" " + col("1;95", "Super Attract Mode") + "   " + col(sc, state))
+			left := " " + col("1;95", "Super Attract Mode") + "   " + col(sc, state)
+			var parts []string
+			for _, it := range corner {
+				if it.label == "Dropped" {
+					continue // the count in Cores says there are some
+				}
+				if it.label == "Cores" {
+					it.value, _, _ = strings.Cut(it.value, "  ")
+				}
+				parts = append(parts, it.text(1000, col))
+			}
+			if len(parts) > 0 {
+				left = right(left, strings.Join(parts, "  "), cols)
+			}
+			line(left)
 		}
 	case !c.running:
 		line(" SAM  samd is not running")
@@ -551,16 +670,22 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 	}
 	rule()
 	keys := func(pairs ...string) string {
-		var h strings.Builder
+		// Two spaces between keys and none before the first: the nine keys
+		// fit 80 columns exactly.
+		var h []string
 		for i := 0; i+1 < len(pairs); i += 2 {
-			h.WriteString(" " + col("1;96", pairs[i]) + " " + pairs[i+1] + " ")
+			h = append(h, col("1;96", pairs[i])+" "+pairs[i+1])
 		}
-		return h.String()
+		return strings.Join(h, "  ")
 	}
 	if c.searching {
 		line(keys("type", "a title", "Enter", "search, then play", "up/down", "choose", "Esc", "back"))
 	} else {
-		help := keys("n", "next", "b", "back", "p", "play", "space", "pause", "i", "ignore", "/", "search", "x", "stop", "s", "start", "d", "log", "q", "quit")
+		startStop := "stop"
+		if !c.running || !c.status.Active {
+			startStop = "start"
+		}
+		help := keys("n", "next", "b", "back", "p", "play", "space", "pause", "i", "ignore", "s", "search", "x", startStop, "d", "debug", "q", "quit")
 		if c.note != "" {
 			help += "  " + col("1;33", "["+c.note+"]")
 		}

@@ -483,6 +483,14 @@ func (d *Daemon) build() (*session.Session, error) {
 	return session.New(session.Config{
 		Takeover: d.o.LaunchVerify > 0,
 		Picker:   sp, Launcher: l, Cmd: d.o.Cmd, Extend: extend, GameTimer: gameTimer, Mode: mode,
+		Rating:   picker.Rating(v),
+		Corelist: sessionCores(mode, pk.Active()),
+		Cores: func() []string {
+			if mode == "m82" {
+				return nil
+			}
+			return pk.Active()
+		},
 		BeforeMenu: func() {
 			// A stop while a game still loads: wait for it a little, not the
 			// whole load, so quitting stays quick.
@@ -672,6 +680,18 @@ type StatusData struct {
 	PrevGame string `json:"prev_game,omitempty"`
 	PrevCore string `json:"prev_core,omitempty"`
 	IdleNote string `json:"idle_note,omitempty"`
+	// Mode is the session's mode (normal, roulette, goat, m82, video,
+	// commercials), or the ini's while no session runs; Rating its rating
+	// filter (kids, mature), absent when there is none.
+	Mode   string `json:"mode,omitempty"`
+	Rating string `json:"rating,omitempty"`
+	// Corelist is the cores SAM plays from (after the rating filter): the
+	// session's, or the ini's while none runs. Cores, while a session
+	// runs, is those still in play: a core with no playable game (none
+	// left by the filters, say) drops out the first time it is picked.
+	// Both are absent in M82 mode.
+	Corelist []string `json:"corelist,omitempty"`
+	Cores    []string `json:"cores,omitempty"`
 }
 
 func (d *Daemon) status() StatusData {
@@ -680,6 +700,7 @@ func (d *Daemon) status() StatusData {
 	d.mu.Unlock()
 	out := StatusData{Version: d.o.Version}
 	if s == nil {
+		out.Mode, out.Rating, out.Corelist = d.iniMode()
 		d.wmu.Lock()
 		w := d.watcher
 		d.wmu.Unlock()
@@ -693,6 +714,11 @@ func (d *Daemon) status() StatusData {
 	}
 	st := s.Status()
 	out.Active = true
+	out.Mode, out.Rating = s.Mode(), s.Rating()
+	out.Corelist, out.Cores = s.Cores()
+	if out.Rating == "no" {
+		out.Rating = ""
+	}
 	if st.Active {
 		out.Core, out.Game, out.Path, out.System = st.Game.Core, st.Game.Name, st.Game.Path, st.Game.Pretty
 		out.Started = st.StartedAt.Unix()
