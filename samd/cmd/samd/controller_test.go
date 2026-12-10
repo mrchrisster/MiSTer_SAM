@@ -268,3 +268,40 @@ func TestSummaryStaticTags(t *testing.T) {
 	}
 	_, _, _ = summary([]string{"10:00:00 static screen, skipped (no picture change for 60 s): Odd (USA): Game"})
 }
+
+// The mode, and a rating filter when one is on, sit in the top right
+// corner, in the banner and in the small header alike.
+func TestControllerModeCorner(t *testing.T) {
+	st := map[string]any{"active": true, "core": "nes", "game": "Zelda", "remaining": 41, "mode": "goat", "rating": "kids"}
+	c := &ctrl{call: func(r control.Request) (control.Reply, error) { return control.OK(st), nil }, color: true}
+	c.refresh()
+	for _, size := range [][2]int{{24, 80}, {12, 60}, {24, 50}} {
+		var b strings.Builder
+		c.render(&b, size[0], size[1], nil)
+		if os.Getenv("SAM_PREVIEW") != "" {
+			fmt.Println(b.String())
+		}
+		ls := strings.Split(strings.TrimPrefix(b.String(), "\x1b[H\x1b[2J"), "\r\n")
+		top := ansi.ReplaceAllString(ls[0], "")
+		if size[0] < 20 {
+			if !strings.HasSuffix(top, "Mode GOAT  Rating Kids") {
+				t.Errorf("%v: top line %q", size, top)
+			}
+		} else if !strings.HasSuffix(top, "Mode GOAT") || size[1] >= 80 && !strings.HasSuffix(ansi.ReplaceAllString(ls[1], ""), "Rating Kids") {
+			t.Errorf("%v: corner %q / %q", size, top, ls[1])
+		}
+		for _, l := range ls {
+			if n := len([]rune(ansi.ReplaceAllString(l, ""))); n > size[1] {
+				t.Errorf("%d columns at width %d: %q", n, size[1], l)
+			}
+		}
+	}
+	// No rating filter: the mode alone; samd not answering: nothing.
+	st = map[string]any{"active": false, "mode": "commercials"}
+	c.refresh()
+	var b strings.Builder
+	c.render(&b, 24, 80, nil)
+	if ls := strings.Split(ansi.ReplaceAllString(b.String(), ""), "\r\n"); !strings.HasSuffix(ls[0], "Mode Commercials") || strings.Contains(ls[1], "Rating") {
+		t.Errorf("corner %q / %q", ls[0], ls[1])
+	}
+}

@@ -483,6 +483,7 @@ func (d *Daemon) build() (*session.Session, error) {
 	return session.New(session.Config{
 		Takeover: d.o.LaunchVerify > 0,
 		Picker:   sp, Launcher: l, Cmd: d.o.Cmd, Extend: extend, GameTimer: gameTimer, Mode: mode,
+		Rating: picker.Rating(v),
 		BeforeMenu: func() {
 			// A stop while a game still loads: wait for it a little, not the
 			// whole load, so quitting stays quick.
@@ -672,6 +673,11 @@ type StatusData struct {
 	PrevGame string `json:"prev_game,omitempty"`
 	PrevCore string `json:"prev_core,omitempty"`
 	IdleNote string `json:"idle_note,omitempty"`
+	// Mode is the session's mode (normal, roulette, goat, m82, video,
+	// commercials), or the ini's while no session runs; Rating its rating
+	// filter (kids, mature), absent when there is none.
+	Mode   string `json:"mode,omitempty"`
+	Rating string `json:"rating,omitempty"`
 }
 
 func (d *Daemon) status() StatusData {
@@ -680,6 +686,7 @@ func (d *Daemon) status() StatusData {
 	d.mu.Unlock()
 	out := StatusData{Version: d.o.Version}
 	if s == nil {
+		out.Mode, out.Rating = d.iniMode()
 		d.wmu.Lock()
 		w := d.watcher
 		d.wmu.Unlock()
@@ -693,6 +700,10 @@ func (d *Daemon) status() StatusData {
 	}
 	st := s.Status()
 	out.Active = true
+	out.Mode, out.Rating = s.Mode(), s.Rating()
+	if out.Rating == "no" {
+		out.Rating = ""
+	}
 	if st.Active {
 		out.Core, out.Game, out.Path, out.System = st.Game.Core, st.Game.Name, st.Game.Path, st.Game.Pretty
 		out.Started = st.StartedAt.Unix()

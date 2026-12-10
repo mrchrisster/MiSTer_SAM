@@ -348,6 +348,58 @@ func cutButton(s string) (string, string) {
 	return s, ""
 }
 
+// modeNames are how the controller names SAM's modes.
+var modeNames = map[string]string{
+	"normal": "Normal", "roulette": "Game Roulette", "goat": "GOAT", "m82": "M82",
+	"video": "Video", "commercials": "Commercials",
+}
+
+// corner is what the top right corner shows: the mode, and the rating
+// filter when one is on.
+func (c *ctrl) corner(col func(code, s string) string) []string {
+	if !c.running || c.status.Mode == "" {
+		return nil
+	}
+	name, ok := modeNames[c.status.Mode]
+	if !ok {
+		name = c.status.Mode
+	}
+	out := []string{col("36", "Mode ") + col("1;97", name)}
+	switch c.status.Rating {
+	case "kids":
+		out = append(out, col("36", "Rating ")+col("1;32", "Kids"))
+	case "mature":
+		out = append(out, col("36", "Rating ")+col("1;31", "Mature"))
+	}
+	return out
+}
+
+// width is s's width on screen, without its ANSI escapes.
+func width(s string) int {
+	n, esc := 0, false
+	for _, r := range s {
+		switch {
+		case esc:
+			esc = !(r >= '@' && r <= '~' && r != '[')
+		case r == '\x1b':
+			esc = true
+		default:
+			n++
+		}
+	}
+	return n
+}
+
+// right puts r at the right edge of a line of cols columns after left, one
+// column in from the edge, or leaves left alone when both don't fit.
+func right(left, r string, cols int) string {
+	gap := cols - 1 - width(left) - width(r)
+	if gap < 2 {
+		return left
+	}
+	return left + strings.Repeat(" ", gap) + r
+}
+
 func clock(sec int) string {
 	if sec < 0 {
 		sec = 0
@@ -378,14 +430,23 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 		case c.status.Active:
 			state, sc = "running", "1;32"
 		}
+		corner := c.corner(col)
 		if rows >= 20 && cols >= 50 {
 			side := []string{"", col("1;97", "Super Attract Mode"), "", col(sc, "* "+state), ""}
 			for i, l := range banner {
-				line(" " + col(bannerColors[i], l) + "    " + side[i])
+				left := " " + col(bannerColors[i], l) + "    " + side[i]
+				if i < len(corner) {
+					left = right(left, corner[i], cols)
+				}
+				line(left)
 			}
 			used += len(banner) - 1
 		} else {
-			line(" " + col("1;95", "Super Attract Mode") + "   " + col(sc, state))
+			left := " " + col("1;95", "Super Attract Mode") + "   " + col(sc, state)
+			if len(corner) > 0 {
+				left = right(left, strings.Join(corner, "  "), cols)
+			}
+			line(left)
 		}
 	case !c.running:
 		line(" SAM  samd is not running")

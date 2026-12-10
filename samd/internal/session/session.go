@@ -92,6 +92,7 @@ type Config struct {
 	Cmd       mister.Commander
 	GameTimer time.Duration
 	Mode      string // normal, roulette, m82, samvideo (for SAM_state)
+	Rating    string // kids, mature or no: shown by the controller
 
 	ListenJoy, ListenKeyboard, ListenMouse bool
 	PlayCurrent                            bool // ini playcurrentgame: any input keeps the game
@@ -224,6 +225,10 @@ func (s *Session) Status() Status {
 	defer s.mu.Unlock()
 	return s.status
 }
+
+// Mode and Rating are the session's mode and rating filter, as built.
+func (s *Session) Mode() string   { return s.cfg.Mode }
+func (s *Session) Rating() string { return s.cfg.Rating }
 
 func (s *Session) setStatus(st Status) {
 	s.mu.Lock()

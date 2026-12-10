@@ -130,7 +130,7 @@ reply line per connection:
 | `cmd` | Fields | Reply / effect |
 |---|---|---|
 | `ping`, `version` | | `{"version":...}` |
-| `status` | | `{"active", "core", "system", "game", "path", "started", "remaining", "paused", "version"}`, plus `prev_game` / `prev_core` while there is a game to go back to |
+| `status` | | `{"active", "core", "system", "game", "path", "started", "remaining", "paused", "version"}`, plus `prev_game` / `prev_core` while there is a game to go back to, `idle_in` / `idle_note` while SAM waits, and `mode` (normal, roulette, goat, m82, video, commercials) and `rating` (kids, mature; absent without a filter), the session's while one runs, the ini's otherwise (the controller shows them in its top right corner) |
 | `start` | `core` optional | Start a session; with a core while running, play that core next |
 | `launch` | `core`, `path` | Play that game next, or start a session on it |
 | `find` | `text` | Up to 50 search results `[{"core","name","path"}]` |
