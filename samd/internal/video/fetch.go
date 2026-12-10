@@ -23,7 +23,7 @@ type Fetcher struct {
 	// MaxSize refuses a download over this many bytes (0: no limit): in
 	// /tmp a video takes the MiSTer's RAM.
 	MaxSize int64
-	Log    func(format string, a ...any)
+	Log     func(format string, a ...any)
 
 	bg *background
 }
