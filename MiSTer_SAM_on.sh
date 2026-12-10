@@ -3216,8 +3216,10 @@ function check_and_update() {
 
     local b
     if b=$(bundle_file "$url"); then
+        # Up to date says nothing: an update listed every list file it
+        # left alone (Christoph, 2026-12-10). Only changes are printed.
         if cmp -s "$b" "$local_file"; then
-            echo "$description is up-to-date. No update required."
+            samdebug "$description is up-to-date."
             return 0
         fi
         cp -f "$b" "$local_file" || { echo "Error: Unable to write $local_file" >&2; return 1; }
@@ -3245,7 +3247,7 @@ function check_and_update() {
 
     # Compare sizes and update if needed
     if [ "$remote_size" -eq "$local_size" ]; then
-        echo "$description is up-to-date. No update required."
+        samdebug "$description is up-to-date."
         return 0  # File is up-to-date
     else
         echo "Updating $description..."
@@ -3386,7 +3388,7 @@ function get_blacklist() {
 
 
 function get_ratedlist() {
-	echo "Downloading lists with kids-friendly games..."
+	echo "Checking the kids and mature rating lists..."
 
 	for rated_file in "${RATED_FILES[@]}"; do
 		remote_url="${raw_base}/.MiSTer_SAM/SAM_Rated/$rated_file"
