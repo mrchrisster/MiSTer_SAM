@@ -1352,6 +1352,7 @@ function parse_cmd() {
                         sam_monitor ;;
     skip|next)          echo "Skipping…"
                         samd_cmd next ;;
+    prev|previous)      samd_cmd prev ;;
     stop|kill)          samd_cmd stop; tmp_reset ;;
     update)             sam_update ;;
     monitor)            sam_monitor ;;
@@ -1465,6 +1466,7 @@ function sam_menu() {
               Startmonitor       "SAM controller: watch, skip, search (SSH)"
               Stop               "Stop SAM"
               Skip               "Next game"
+              Previous           "Previous game"
               Ignore             "Ignore current game"
               separator          "-----------------------------"
               menu_presets       "Game Modes"
@@ -1505,7 +1507,7 @@ function sam_menu() {
     # SAM plays on while you change settings.
     case "${choice,,}" in
       startmonitor|update) break ;;
-      start|stop|kill|skip|next|ignore) sleep 1 ;;
+      start|stop|kill|skip|next|previous|ignore) sleep 1 ;;
     esac
   done
 }

@@ -36,20 +36,22 @@ const (
 	InputKeyboard                  // a key
 	InputMouse                     // mouse movement or a click
 	InputZaparoo                   // an NFC tap: Zaparoo launches its own game
+	InputPrev                      // the mapped Prev button (sam_controllers.json "prev"): the game before
 	// Commands, from the socket.
 	CmdNext   // skip to the next game
 	CmdPlay   // keep playing this game and end SAM
 	CmdStop   // end SAM and go to the menu
 	CmdIgnore // never show this game again, then skip
 	CmdPause  // stop or restart the game timer (the controller's space)
+	CmdPrev   // go back to the game before this one
 	// CoreChanged: something other than SAM loaded a core (the user from
 	// the OSD, a script, MiSTer Remote). SAM steps aside and leaves it.
 	CoreChanged
 )
 
 func (k EventKind) String() string {
-	return [...]string{"start button", "next button", "controller", "keyboard", "mouse", "zaparoo",
-		"next", "play", "stop", "ignore", "pause", "core loaded by something else"}[k]
+	return [...]string{"start button", "next button", "controller", "keyboard", "mouse", "zaparoo", "prev button",
+		"next", "play", "stop", "ignore", "pause", "previous game", "core loaded by something else"}[k]
 }
 
 // Ending says how a session ended.
@@ -105,6 +107,9 @@ type Config struct {
 	// GameDone hears that a game's turn is over, before the next launch
 	// changes the picture (the static screen watch stops there).
 	GameDone func(g launch.Game)
+	// History records every game launched; "previous game" goes back
+	// through it. Nil: no history, and a prev event is ignored.
+	History *History
 
 	// Extend lets a mode keep the game on input that would otherwise end
 	// the session (M82: a button press on a game gives the player
@@ -274,7 +279,7 @@ func (s *Session) RunGame(ctx context.Context, events <-chan Event, first, first
 		game, gameCtx, cancelGame, pending, err = s.launchNext(ctx, next, nextPath, events)
 		if err == nil && cancelGame == nil {
 			// A video ended the session before any game started.
-			end, _ := s.react(*pending, game)
+			end, _, _ := s.react(*pending, game)
 			if end < 0 || end == EndPlay {
 				end = EndMenu
 			}
@@ -299,7 +304,7 @@ func (s *Session) RunGame(ctx context.Context, events <-chan Event, first, first
 		if launchedOnce || s.cfg.EarlyInput {
 			ev, ok = s.firstEvent(events)
 		} else {
-			ev, ok = dropInput(events)
+			ev, ok = s.dropInput(events)
 		}
 		launchedOnce = true
 		if pending != nil {
@@ -327,15 +332,12 @@ func (s *Session) RunGame(ctx context.Context, events <-chan Event, first, first
 		} else {
 			s.cfg.Log("%s", ev.Kind)
 		}
-		switch end, core := s.react(ev, game); {
+		switch end, core, path := s.react(ev, game); {
 		case end >= 0:
 			ending = end
 			return ending, nil
 		default:
-			next, nextPath = core, ""
-			if core != "" {
-				nextPath = ev.Path
-			}
+			next, nextPath = core, path
 		}
 	}
 }
@@ -404,6 +406,7 @@ func (s *Session) launchNext(ctx context.Context, core, path string, events <-ch
 		if err == nil {
 			st := Status{Active: true, Game: game, StartedAt: s.cfg.Now(), Timer: s.cfg.GameTimer}
 			s.setStatus(st)
+			s.cfg.History.Push(game)
 			if s.cfg.ClearActivity != nil {
 				s.cfg.ClearActivity()
 			}
@@ -465,7 +468,8 @@ wait:
 		case <-ctx.Done():
 			break wait
 		case e := <-events:
-			if s.listening(e.Kind) && e.Kind != CmdPause {
+			// Pause and "previous game" mean nothing to a video.
+			if s.listening(e.Kind) && e.Kind != CmdPause && !e.Kind.prev() {
 				ev, ok = e, true
 				break wait
 			}
@@ -526,7 +530,7 @@ func (s *Session) countdown(ctx context.Context, events <-chan Event, g launch.G
 				newPID = m.PID
 			}
 		case ev := <-events:
-			if !s.listening(ev.Kind) {
+			if !s.listening(ev.Kind) || !s.usable(ev) {
 				continue
 			}
 			if ev.Kind == CmdPause {
@@ -580,7 +584,7 @@ func (s *Session) countdown(ctx context.Context, events <-chan Event, g launch.G
 
 func (s *Session) listening(k EventKind) bool {
 	switch k {
-	case InputStart, InputNext, InputOther, InputZaparoo:
+	case InputStart, InputNext, InputOther, InputZaparoo, InputPrev:
 		return s.cfg.ListenJoy || k == InputZaparoo
 	case InputKeyboard:
 		return s.cfg.ListenKeyboard
@@ -592,26 +596,50 @@ func (s *Session) listening(k EventKind) bool {
 
 // react maps an event to the session's next step, as handle_joy_activity
 // and parse_cmd do: an ending (>= 0), or -1 to play the next game (on core
-// if set).
-func (s *Session) react(ev Event, g launch.Game) (Ending, string) {
+// if set, that game if path is set too).
+func (s *Session) react(ev Event, g launch.Game) (Ending, string, string) {
 	switch ev.Kind {
 	case InputStart, CmdPlay:
-		return EndPlay, ""
+		return EndPlay, "", ""
 	case InputZaparoo, CoreChanged:
-		return EndZaparoo, ""
+		return EndZaparoo, "", ""
 	case CmdStop:
-		return EndMenu, ""
+		return EndMenu, "", ""
 	case InputNext, CmdNext, CmdIgnore:
 		if ev.Kind == CmdIgnore || ev.Kind == InputNext && s.cfg.IgnoreWhenSkip {
 			s.ignore(g)
 		}
-		return -1, ev.Core
+		if ev.Core == "" {
+			return -1, "", ""
+		}
+		return -1, ev.Core, ev.Path
+	case InputPrev, CmdPrev:
+		if p, ok := s.cfg.History.Back(); ok {
+			s.cfg.Log("back to %s: %s", p.Pretty, p.Name)
+			return -1, p.Core, p.Path
+		}
+		return -1, "", "" // not reached: usable() drops it first
 	}
 	// Any other input: keep the game if the user asked for that.
 	if s.cfg.PlayCurrent {
-		return EndPlay, ""
+		return EndPlay, "", ""
 	}
-	return EndMenu, ""
+	return EndMenu, "", ""
+}
+
+func (k EventKind) prev() bool { return k == InputPrev || k == CmdPrev }
+
+// usable drops a "previous game" with no game to go back to: the game on
+// screen keeps playing, as if nothing was pressed.
+func (s *Session) usable(ev Event) bool {
+	if !ev.Kind.prev() {
+		return true
+	}
+	if _, ok := s.cfg.History.Previous(); ok {
+		return true
+	}
+	s.cfg.Log("%s: no game to go back to", ev.Kind)
+	return false
 }
 
 func (s *Session) ignore(g launch.Game) {
@@ -737,7 +765,7 @@ func (s *Session) firstEvent(events <-chan Event) (Event, bool) {
 	for {
 		select {
 		case ev := <-events:
-			if ev.Kind != CmdPause && s.listening(ev.Kind) {
+			if ev.Kind != CmdPause && s.listening(ev.Kind) && s.usable(ev) {
 				return ev, true
 			}
 		default:
@@ -746,12 +774,12 @@ func (s *Session) firstEvent(events <-chan Event) (Event, bool) {
 	}
 }
 
-func dropInput(events <-chan Event) (Event, bool) {
+func (s *Session) dropInput(events <-chan Event) (Event, bool) {
 	for {
 		select {
 		case ev := <-events:
 			// Commands and a Zaparoo tap are never stale.
-			if ev.Kind >= CmdNext && ev.Kind != CmdPause || ev.Kind == InputZaparoo {
+			if ev.Kind >= CmdNext && ev.Kind != CmdPause && s.usable(ev) || ev.Kind == InputZaparoo {
 				return ev, true
 			}
 		default:

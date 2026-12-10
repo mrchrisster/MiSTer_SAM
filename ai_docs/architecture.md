@@ -130,11 +130,12 @@ reply line per connection:
 | `cmd` | Fields | Reply / effect |
 |---|---|---|
 | `ping`, `version` | | `{"version":...}` |
-| `status` | | `{"active", "core", "system", "game", "path", "started", "remaining", "paused", "version"}` |
+| `status` | | `{"active", "core", "system", "game", "path", "started", "remaining", "paused", "version"}`, plus `prev_game` / `prev_core` while there is a game to go back to |
 | `start` | `core` optional | Start a session; with a core while running, play that core next |
 | `launch` | `core`, `path` | Play that game next, or start a session on it |
 | `find` | `text` | Up to 50 search results `[{"core","name","path"}]` |
 | `next` / `skip` | `core` optional | Next game (on that core) |
+| `prev` / `previous` / `back` | | Back to the game before (again: one more back, up to 20 games); `{"ok":false,"error":"no previous game"}` when there is none |
 | `play` / `playcurrent` | | Keep the game, end SAM |
 | `ignore` | | Add to `<core>_excludelist.txt`, then next |
 | `pause` | | Toggle the game timer |

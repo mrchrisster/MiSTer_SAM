@@ -93,6 +93,8 @@ type Daemon struct {
 
 	reload atomic.Bool // the ini changed; rebuild the session after this game
 
+	history session.History // games launched, for "prev"; outlives sessions
+
 	wmu       sync.Mutex // the idle watcher, restarted when its settings change
 	watcher   *watch.Watcher
 	tvcRecent video.Recent // commercials played lately, across sessions
@@ -498,6 +500,7 @@ func (d *Daemon) build() (*session.Session, error) {
 			return errors.Join(err, br.Show())
 		},
 		Restore:       func() error { return errors.Join(a.Restore(), br.Show()) },
+		History:       &d.history,
 		ClearActivity: d.clearActivity,
 		Ignore:        d.ignore,
 		OnLaunch: func(g launch.Game) {
@@ -657,7 +660,10 @@ type StatusData struct {
 	Version   string `json:"version"`
 	// While no session runs: seconds until SAM starts on its own, or why
 	// it won't (IdleNote); IdleIn is absent when there is no watcher.
-	IdleIn   *int   `json:"idle_in,omitempty"`
+	IdleIn *int `json:"idle_in,omitempty"`
+	// PrevGame / PrevCore: what "prev" goes back to, while there is one.
+	PrevGame string `json:"prev_game,omitempty"`
+	PrevCore string `json:"prev_core,omitempty"`
 	IdleNote string `json:"idle_note,omitempty"`
 }
 
@@ -686,6 +692,9 @@ func (d *Daemon) status() StatusData {
 		out.Remaining = int(time.Until(st.StartedAt.Add(st.Timer)).Seconds())
 		if st.Paused {
 			out.Paused, out.Remaining = true, int(st.Left.Seconds())
+		}
+		if p, ok := d.history.Previous(); ok {
+			out.PrevGame, out.PrevCore = p.Name, p.Core
 		}
 	}
 	return out
@@ -747,6 +756,20 @@ func (d *Daemon) handle(r control.Request) control.Reply {
 			case <-time.After(StopWait):
 				return control.Fail("SAM is still stopping")
 			}
+		}
+		return control.OK(nil)
+	case "prev", "previous", "back":
+		d.mu.Lock()
+		running := d.cur != nil
+		d.mu.Unlock()
+		if !running {
+			return control.Fail("SAM is not running")
+		}
+		if _, ok := d.history.Previous(); !ok {
+			return control.Fail("no previous game")
+		}
+		if !d.deliver(session.Event{Kind: session.CmdPrev}) {
+			return control.Fail("SAM is not running")
 		}
 		return control.OK(nil)
 	case "next", "skip", "play", "playcurrent", "ignore", "pause":

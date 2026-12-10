@@ -169,6 +169,9 @@ core; `ErrNotLoaded` is a launch Main never performed.
 events, pause, M82 extend, takeover check), `react`, `finish`, `loadMenu`.
 `activity.go`: `ParseActivity`, `WatchActivity` (inotify on the activity files).
 Event kinds and endings are listed at the top of `session.go`.
+`history.go`: `History`, the last 20 games launched (owned by the daemon, so it
+outlives a reload or a new session); `prev` / the *Prev* button pop the game on
+screen and launch the one before. Amiga games (no path) are passed over.
 
 ## internal/modes
 

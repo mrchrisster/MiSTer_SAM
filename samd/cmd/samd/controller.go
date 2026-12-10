@@ -138,6 +138,8 @@ func (c *ctrl) key(k string) {
 	switch k {
 	case "n":
 		c.do("next")
+	case "b":
+		c.do("prev")
 	case "p":
 		c.do("play")
 	case "i":
@@ -558,7 +560,7 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 	if c.searching {
 		line(keys("type", "a title", "Enter", "search, then play", "up/down", "choose", "Esc", "back"))
 	} else {
-		help := keys("n", "next", "p", "play", "space", "pause", "i", "ignore", "/", "search", "x", "stop", "s", "start", "d", "log", "q", "quit")
+		help := keys("n", "next", "b", "back", "p", "play", "space", "pause", "i", "ignore", "/", "search", "x", "stop", "s", "start", "d", "log", "q", "quit")
 		if c.note != "" {
 			help += "  " + col("1;33", "["+c.note+"]")
 		}

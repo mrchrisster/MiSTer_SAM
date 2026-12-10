@@ -31,6 +31,8 @@ func ParseActivity(file, text string) (Event, bool) {
 			return Event{Kind: InputStart}, true
 		case "Next":
 			return Event{Kind: InputNext}, true
+		case "Prev":
+			return Event{Kind: InputPrev}, true
 		case "zaparoo":
 			return Event{Kind: InputZaparoo}, true
 		}

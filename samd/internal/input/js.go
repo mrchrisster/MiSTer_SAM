@@ -174,7 +174,7 @@ func (d *Detector) axis(n uint8, old, v int16) Action {
 }
 
 func stronger(a, b Action) Action {
-	rank := map[Action]int{ActNone: 0, ActDefault: 1, ActNext: 2, ActStart: 3}
+	rank := map[Action]int{ActNone: 0, ActDefault: 1, ActNext: 2, ActPrev: 2, ActStart: 3}
 	if rank[b] > rank[a] {
 		return b
 	}
