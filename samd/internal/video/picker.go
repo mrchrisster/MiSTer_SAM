@@ -4,6 +4,7 @@ import (
 	"context"
 	"math/rand/v2"
 	"path/filepath"
+	"sort"
 	"sync"
 	"time"
 
@@ -52,6 +53,15 @@ type Picker struct {
 	mu       sync.Mutex
 	n        int
 	reloaded time.Time
+
+	// The commercials' systems take turns like cores do: one per round
+	// until each with a commercial has had one (Christoph, 2026-12-10: a
+	// pick over all commercials played mostly N64, the system with the
+	// most commercials for his games).
+	round  []string          // systems that had a commercial this round
+	queued *Commercial       // the next commercial, downloading in the background
+	waits  int               // turns the queued one has been waited for
+	games  map[string]string // commercial name -> its game ("" none), per session
 }
 
 // Recent is the last commercials played, not repeated soon.
@@ -85,13 +95,18 @@ func (p *Picker) played(name string) bool {
 	return false
 }
 
-func (p *Picker) newRound() {
+// playedAt is where a commercial last is among the recent ones (higher is
+// later), -1 if it is not.
+func (p *Picker) playedAt(name string) int {
 	r := p.rec()
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if n := len(r.names); n > 0 {
-		r.names = r.names[n-1:]
+	for i := len(r.names) - 1; i >= 0; i-- {
+		if r.names[i] == name {
+			return i
+		}
 	}
+	return -1
 }
 
 func (p *Picker) remember(name string) {
@@ -242,54 +257,159 @@ const (
 	tvcFailed                  // the download failed (no fallback this turn)
 )
 
-// commercial picks a commercial whose game the session may play.
-func (p *Picker) commercial() (picker.Pick, tvcState) {
+// maxWaits is how many turns a queued commercial is waited for (a game
+// each) before another is chosen: its download may have failed.
+const maxWaits = 3
+
+// gameFor is the game a commercial's title finds in its system's list.
+func (p *Picker) gameFor(c Commercial) string {
 	p.mu.Lock()
-	tvc := p.Commercials
+	if p.games == nil {
+		p.games = map[string]string{}
+	}
+	g, ok := p.games[c.Video.Name]
 	p.mu.Unlock()
-	ctx := context.Background()
+	if ok {
+		return g
+	}
+	g = FindGame(p.Master(c.Core), c.Title)
+	p.mu.Lock()
+	p.games[c.Video.Name] = g
+	p.mu.Unlock()
+	return g
+}
+
+// choose picks the next commercial: a system this round has not had (at
+// random among them), then one of its commercials not played lately.
+func (p *Picker) choose(tvc []Commercial, not string) *Commercial {
 	enabled := map[string]bool{}
 	for _, c := range p.Cores {
 		enabled[c] = true
 	}
-	// A commercial played lately waits while another one can play.
-	// When every one has played, a new round starts (but not with the
-	// one just shown).
-	waiting := false
-	for pass := 0; pass < 3; pass++ {
-		if pass == 1 {
-			p.newRound()
+	by := map[string][]Commercial{}
+	var systems []string
+	for _, c := range tvc {
+		if !enabled[c.Core] || c.Video.Name == not || p.gameFor(c) == "" {
+			continue
 		}
-		for _, i := range p.Rand.Perm(len(tvc)) {
-			c := tvc[i]
-			if !enabled[c.Core] || pass < 2 && p.played(c.Video.Name) {
-				continue
-			}
-			game := FindGame(p.Master(c.Core), c.Title)
-			if game == "" {
-				continue
-			}
-			if p.Cached != nil {
-				file, ok := p.Cached(c.Video)
-				if !ok {
-					p.Prefetch(c.Video)
-					waiting = true
-					continue
-				}
-				p.remember(c.Video.Name)
-				return picker.Pick{Core: c.Core, Path: game, Video: file}, tvcPicked
-			}
-			file, err := p.Fetch(ctx, c.Video)
-			if err != nil {
-				p.Log("commercial %s: %v", c.Video.Name, err)
-				return picker.Pick{}, tvcFailed
-			}
-			p.remember(c.Video.Name)
-			return picker.Pick{Core: c.Core, Path: game, Video: file}, tvcPicked
+		if by[c.Core] == nil {
+			systems = append(systems, c.Core)
+		}
+		by[c.Core] = append(by[c.Core], c)
+	}
+	if len(systems) == 0 {
+		return nil
+	}
+	p.mu.Lock()
+	had := map[string]bool{}
+	for _, c := range p.round {
+		had[c] = true
+	}
+	var fresh []string
+	for _, c := range systems {
+		if !had[c] {
+			fresh = append(fresh, c)
 		}
 	}
-	if waiting {
-		return picker.Pick{}, tvcWaiting
+	if len(fresh) == 0 {
+		// A new round, but not with the system just shown when another can.
+		last := ""
+		if n := len(p.round); n > 0 {
+			last = p.round[n-1]
+		}
+		p.round = nil
+		for _, c := range systems {
+			if c != last || len(systems) == 1 {
+				fresh = append(fresh, c)
+			}
+		}
 	}
-	return picker.Pick{}, tvcNone
+	p.mu.Unlock()
+	sort.Strings(fresh) // Perm over a fixed order: the same seed, the same picks
+	list := by[fresh[p.Rand.IntN(len(fresh))]]
+	// A commercial played lately waits while another one of the system can
+	// play.
+	for _, i := range p.Rand.Perm(len(list)) {
+		if !p.played(list[i].Video.Name) {
+			c := list[i]
+			return &c
+		}
+	}
+	// Every one of the system's played lately: the one shown longest ago.
+	best, at := 0, -1
+	for i, c := range list {
+		if a := p.playedAt(c.Video.Name); at < 0 || a < at {
+			best, at = i, a
+		}
+	}
+	c := list[best]
+	return &c
+}
+
+// commercial picks a commercial whose game the session may play, the
+// systems in turn. With a fetcher, the next one downloads while this one
+// and its game play; a game plays while it is not here yet.
+func (p *Picker) commercial() (picker.Pick, tvcState) {
+	p.mu.Lock()
+	tvc := p.Commercials
+	q := p.queued
+	if q != nil {
+		ok := false
+		for _, c := range tvc { // Unplayable may have dropped it
+			if c.Video.Name == q.Video.Name {
+				ok = true
+				break
+			}
+		}
+		if !ok || p.waits >= maxWaits {
+			q = nil
+		}
+	}
+	p.mu.Unlock()
+	if q == nil {
+		if q = p.choose(tvc, ""); q == nil {
+			return picker.Pick{}, tvcNone
+		}
+		p.mu.Lock()
+		p.queued, p.waits = q, 0
+		p.mu.Unlock()
+	}
+	game := p.gameFor(*q)
+	var file string
+	if p.Cached != nil {
+		f, ok := p.Cached(q.Video)
+		if !ok {
+			p.Prefetch(q.Video)
+			p.mu.Lock()
+			p.waits++
+			p.mu.Unlock()
+			return picker.Pick{}, tvcWaiting
+		}
+		file = f
+	} else {
+		f, err := p.Fetch(context.Background(), q.Video)
+		if err != nil {
+			p.Log("commercial %s: %v", q.Video.Name, err)
+			p.mu.Lock()
+			p.queued = nil
+			p.mu.Unlock()
+			return picker.Pick{}, tvcFailed
+		}
+		file = f
+	}
+	p.remember(q.Video.Name)
+	p.mu.Lock()
+	p.round = append(p.round, q.Core)
+	p.queued = nil
+	p.mu.Unlock()
+	if p.Cached != nil {
+		// The next one downloads while this one plays.
+		if next := p.choose(tvc, q.Video.Name); next != nil {
+			p.mu.Lock()
+			p.queued, p.waits = next, 0
+			p.mu.Unlock()
+			p.Prefetch(next.Video)
+		}
+	}
+	return picker.Pick{Core: q.Core, Path: game, Video: file}, tvcPicked
 }
