@@ -1,5 +1,8 @@
 # SAM user guide (samd engine)
 
+> The illustrated user manual is in [docs/manual](../docs/manual/README.md). This page is
+> the compact reference it was written from.
+
 Super Attract Mode (SAM) turns an idle MiSTer into a showcase of your library:
 after a while without input it loads a random game, lets its attract mode run,
 then moves on to the next one. Touch a controller and SAM gets out of the way.
