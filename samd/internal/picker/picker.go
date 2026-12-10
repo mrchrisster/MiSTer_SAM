@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/cores"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/index"
@@ -57,6 +58,8 @@ type Picker struct {
 
 	playMu   sync.Mutex
 	playable map[string][]string // Playable's lists, built once a session
+
+	shown atomic.Pointer[[]string] // active, for readers on other goroutines
 }
 
 // ErrNoGames means no core in the corelist has a playable game.
@@ -86,11 +89,22 @@ func New(cfg Config) *Picker {
 			cfg.Log("unknown core %q in corelist, skipped", c)
 		}
 	}
+	p.show()
 	return p
 }
 
-// Active is the cores still in play.
-func (p *Picker) Active() []string { return append([]string(nil), p.active...) }
+// Active is the cores still in play. Safe to call while the session picks.
+func (p *Picker) Active() []string {
+	if a := p.shown.Load(); a != nil {
+		return append([]string(nil), (*a)...)
+	}
+	return nil
+}
+
+func (p *Picker) show() {
+	a := append([]string(nil), p.active...)
+	p.shown.Store(&a)
+}
 
 // Next picks the next game. Cores whose games can't be found or all fail
 // their checks are dropped for the session, as main does.
@@ -308,6 +322,7 @@ func (p *Picker) Exclude(core, game string) {
 
 func (p *Picker) drop(core string) {
 	p.active = remove(p.active, core)
+	p.show()
 	p.rotation = remove(p.rotation, core)
 	delete(p.session, core)
 }

@@ -55,16 +55,16 @@ func ModeFromLegacy(v ini.Values) string {
 	return "normal"
 }
 
-// iniMode is the mode and rating filter the next session will use, read
+// iniMode is the mode, rating filter and corelist the next session will use, read
 // from the ini (and the menu's roulette overlay) while none runs. Video
 // modes are named even if the next session finds no video to play.
-func (d *Daemon) iniMode() (mode, rating string) {
+func (d *Daemon) iniMode() (mode, rating string, corelist []string) {
 	if _, err := os.Stat(d.j(TmpDir + "/gameroulette.ini")); err == nil {
 		mode = "roulette"
 	}
 	v, err := ini.Load(d.j(IniPath))
 	if err != nil {
-		return mode, ""
+		return mode, "", nil
 	}
 	applyMode(v)
 	if mode == "" {
@@ -73,5 +73,13 @@ func (d *Daemon) iniMode() (mode, rating string) {
 	if r := picker.Rating(v); r != "no" {
 		rating = r
 	}
-	return mode, rating
+	return mode, rating, sessionCores(mode, picker.SessionCorelist(v, d.j(SessionDir), d.j(Rated)))
+}
+
+// sessionCores is the corelist a mode plays from; M82 has its own list.
+func sessionCores(mode string, corelist []string) []string {
+	if mode == "m82" {
+		return nil
+	}
+	return corelist
 }

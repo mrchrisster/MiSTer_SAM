@@ -374,6 +374,40 @@ func (c *ctrl) corner(col func(code, s string) string) []string {
 	return out
 }
 
+// coreLines show the cores SAM plays from: while it plays, how many of the
+// corelist are still in play and which, and which dropped out (no playable
+// game, after the filters); while it waits, the corelist.
+func (c *ctrl) coreLines(label func(string) string) []string {
+	col := func(code, s string) string {
+		if !c.color || s == "" {
+			return s
+		}
+		return "\x1b[" + code + "m" + s + "\x1b[0m"
+	}
+	list, in := c.status.Corelist, c.status.Cores
+	if len(list) == 0 {
+		return nil
+	}
+	if !c.status.Active {
+		return []string{label("Cores") + col("1;97", strconv.Itoa(len(list))) + "  " + strings.Join(list, " ")}
+	}
+	keep := map[string]bool{}
+	for _, x := range in {
+		keep[x] = true
+	}
+	var dropped []string
+	for _, x := range list {
+		if !keep[x] {
+			dropped = append(dropped, x)
+		}
+	}
+	out := []string{label("Cores") + col("1;97", fmt.Sprintf("%d of %d", len(in), len(list))) + "  " + strings.Join(in, " ")}
+	if len(dropped) > 0 {
+		out = append(out, label("Dropped")+col("1;31", strings.Join(dropped, " ")))
+	}
+	return out
+}
+
 // width is s's width on screen, without its ANSI escapes.
 func width(s string) int {
 	n, esc := 0, false
@@ -512,6 +546,7 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 			} else {
 				mid = append(mid, label("Next game in")+col("1;32", clock(c.status.Remaining)))
 			}
+			mid = append(mid, c.coreLines(label)...)
 			if len(games) > 0 {
 				games = games[:len(games)-1] // the current game
 			}
@@ -524,6 +559,7 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 			} else {
 				mid = append(mid, label("SAM starts in")+col("1;32", clock(*c.status.IdleIn))+" without input")
 			}
+			mid = append(mid, c.coreLines(label)...)
 		}
 		if len(inputs) > 0 {
 			bottom = append(bottom, "", "   "+col("1;95", "Input"))

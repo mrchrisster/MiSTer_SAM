@@ -305,3 +305,27 @@ func TestControllerModeCorner(t *testing.T) {
 		t.Errorf("corner %q / %q", ls[0], ls[1])
 	}
 }
+
+// The cores: while SAM plays, how many are still in play and which dropped
+// out; while it waits, the corelist.
+func TestControllerCores(t *testing.T) {
+	st := map[string]any{"active": true, "core": "n64", "game": "Mario", "remaining": 41,
+		"corelist": []string{"nes", "snes", "n64"}, "cores": []string{"n64"}}
+	c := &ctrl{call: func(r control.Request) (control.Reply, error) { return control.OK(st), nil }}
+	c.refresh()
+	var b strings.Builder
+	c.render(&b, 24, 80, nil)
+	for _, want := range []string{"Cores         1 of 3  n64", "Dropped       nes snes"} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("missing %q in\n%s", want, b.String())
+		}
+	}
+	idle := 30
+	st = map[string]any{"active": false, "idle_in": idle, "corelist": []string{"nes", "snes"}}
+	c.refresh()
+	b.Reset()
+	c.render(&b, 24, 80, nil)
+	if !strings.Contains(b.String(), "Cores         2  nes snes") || strings.Contains(b.String(), "Dropped") {
+		t.Errorf("idle:\n%s", b.String())
+	}
+}

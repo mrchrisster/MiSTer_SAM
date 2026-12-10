@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/ini"
@@ -71,6 +72,10 @@ func TestStatusMode(t *testing.T) {
 	if s := r.status(t); s.Mode != "goat" || s.Rating != "kids" {
 		t.Fatalf("idle: %+v", s)
 	}
+	put(t, r.root, IniPath, baseIni)
+	if s := r.status(t); strings.Join(s.Corelist, ",") != "nes,snes" || s.Cores != nil {
+		t.Fatalf("idle: %+v", s)
+	}
 	put(t, r.root, IniPath, baseIni+"samvideo=\"yes\"\nsamvideo_tvc=\"yes\"\n")
 	if s := r.status(t); s.Mode != "commercials" || s.Rating != "" {
 		t.Fatalf("idle, legacy keys: %+v", s)
@@ -83,7 +88,7 @@ func TestStatusMode(t *testing.T) {
 	os.Remove(r.root + TmpDir + "/gameroulette.ini")
 	r.call(t, "start", "nes")
 	r.waitFor(t, "a game", func() bool { return r.status(t).Core == "nes" })
-	if s := r.status(t); s.Mode != "normal" || s.Rating != "" {
+	if s := r.status(t); s.Mode != "normal" || s.Rating != "" || strings.Join(s.Corelist, ",") != "nes,snes" || len(s.Cores) == 0 {
 		t.Fatalf("playing: %+v", s)
 	}
 	r.call(t, "stop", "")
