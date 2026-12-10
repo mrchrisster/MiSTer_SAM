@@ -459,3 +459,46 @@ func TestPickerCommercialsAlternateWithTheirGames(t *testing.T) {
 		t.Fatalf("downloaded, want the commercial: %+v", pk)
 	}
 }
+
+// Christoph, 2026-12-10: only N64 played. A pick over every commercial
+// favours the system with the most; the systems take turns instead, each
+// once a round, and the next commercial downloads while one plays.
+func TestCommercialsRotateSystems(t *testing.T) {
+	p, _, _ := newPicker("alternate")
+	p.TVC = true
+	p.Cores = []string{"n64", "nes", "snes"}
+	p.Master = func(core string) []string { return []string{"/games/" + core + "/Game (USA).rom"} }
+	for i := 0; i < 30; i++ {
+		p.Commercials = append(p.Commercials, Commercial{Video: Video{Name: fmt.Sprintf("N64-%d.mp4", i)}, Core: "n64", Title: "Game"})
+	}
+	p.Commercials = append(p.Commercials,
+		Commercial{Video: Video{Name: "NES-1.mp4"}, Core: "nes", Title: "Game"},
+		Commercial{Video: Video{Name: "SNES-1.mp4"}, Core: "snes", Title: "Game"},
+		Commercial{Video: Video{Name: "PSX-1.mp4"}, Core: "psx", Title: "Game"}) // core not enabled
+	here := map[string]bool{}
+	var queued []string
+	p.Cached = func(v Video) (string, bool) { return "/tmp/" + v.Name, here[v.Name] }
+	p.Prefetch = func(v Video) { here[v.Name] = true; queued = append(queued, v.Name) }
+	var systems []string
+	games := 0
+	for len(systems) < 9 {
+		pk, _ := p.Next()
+		if pk.Video == "" {
+			games++
+			continue
+		}
+		systems = append(systems, pk.Core)
+	}
+	for r := 0; r < 9; r += 3 {
+		seen := map[string]bool{}
+		for _, s := range systems[r : r+3] {
+			seen[s] = true
+		}
+		if len(seen) != 3 {
+			t.Fatalf("round %d not one of each system: %v", r/3, systems)
+		}
+	}
+	if games != 1 {
+		t.Errorf("%d games while waiting for downloads, want only the first (the next one downloads ahead): %v", games, queued)
+	}
+}
