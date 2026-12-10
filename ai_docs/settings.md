@@ -99,7 +99,7 @@ Gamepad Start / Next buttons are not ini keys: they are in
 | `samvideo_freq` | `alternate` | alternate | samd | `alternate`, `core` or `only` |
 | `samvideo_source` | `archive` | archive | samd | `archive` or `local`. Anything else (`youtube`) falls back to archive.org with a log line |
 | `samvideo_path` | `/media/fat/video` | /media/fat/video | samd | Local videos, and where `keep_local_copy` saves downloads |
-| `keep_local_copy` | `no` | no | samd | Save archive.org downloads to `samvideo_path` instead of `/tmp` (at most 2 GB of them, 1 GB left free; the least recently played make room) |
+| `keep_local_copy` | `no` | no | samd | Save archive.org downloads to `samvideo_path` instead of `/tmp` (no download leaves under 1 GB free; nothing is deleted) |
 | `samvideo_output`, `samvideo_displaywait`, `download_manager`, `sv_aspectfix_vmode`, `sv_inimod`, `sv_inibackup`, `samvideo_crtmode640`, `samvideo_crtmode320`, `sv_archive_hdmilist`, `sv_archive_crtlist`, `sv_youtube_hdmilist`, `sv_youtube_crtlist` | (removed) | | | mplayer-era settings, gone from the shipped ini (Update SAM drops them). The H264 core handles HDMI and CRT itself |
 
 ## Static screen detection (samd only)

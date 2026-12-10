@@ -267,12 +267,9 @@ full-size frame buffer; every other core keeps your settings.
 - `local`: your own `.mp4`, `.m4v`, `.mov`, `.mkv` or `.avi` files in `samvideo_path`
   (default `/media/fat/video`).
 - With `keep_local_copy="Yes"`, archive.org downloads are saved to
-  `samvideo_path` on the SD card, and large videos play too. SAM's downloads
-  hold at most 2 GB, and no download leaves less than 1 GB free on the card:
-  to make room SAM deletes its own least recently played videos (never the
-  two newest, never a file it did not download; it lists its downloads in
-  `.sam_downloads` there). What still does not fit is not downloaded, and
-  the videos already there keep playing.
+  `samvideo_path` on the SD card, and large videos play too. No download
+  leaves less than 1 GB free on the card: once it is that full SAM downloads
+  nothing more, deletes nothing, and plays the videos already there.
 
 `youtube` is no longer supported; it falls back to archive.org.
 

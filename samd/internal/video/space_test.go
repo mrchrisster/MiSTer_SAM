@@ -6,9 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
-	"time"
 )
 
 func fakeFree(t *testing.T, n *int64) {
@@ -17,93 +15,38 @@ func fakeFree(t *testing.T, n *int64) {
 	t.Cleanup(func() { freeBytes = old })
 }
 
-func putAged(t *testing.T, dir, name string, size int, age time.Duration) string {
-	p := filepath.Join(dir, name)
-	if err := os.WriteFile(p, make([]byte, size), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	when := time.Now().Add(-age)
-	os.Chtimes(p, when, when)
-	return p
-}
-
-func exists(p string) bool { _, err := os.Stat(p); return err == nil }
-
-// keep_local_copy on a nearly full card (Christoph's: ~3.2 GB free): SAM
-// deletes only its own least recently played videos, keeps the two newest,
-// never touches the user's files, and refuses what still does not fit.
-func TestKeepSpaceGuard(t *testing.T) {
-	dir := t.TempDir()
-	free := int64(1000)
-	fakeFree(t, &free)
-	user := putAged(t, dir, "Some Game (USA).chd", 500, 10*time.Hour) // not SAM's
-	listedOld := putAged(t, dir, "NES-Old.avi", 100, 9*time.Hour)     // from before the list: named by the listing
-	a := putAged(t, dir, "A.mp4", 100, 8*time.Hour)
-	b := putAged(t, dir, "B.mp4", 100, 7*time.Hour)
-	c := putAged(t, dir, "C.mp4", 100, time.Hour)
-	d := putAged(t, dir, "D.mp4", 100, time.Minute)
-	os.WriteFile(filepath.Join(dir, ownList), []byte("A.mp4\nB.mp4\nC.mp4\nD.mp4\n"), 0o644)
-	f := &Fetcher{Dir: dir, Keep: true, MinFree: 800, MaxTotal: 450, Listed: map[string]bool{"NES-Old.avi": true}}
-	// 500 of SAM's; a 150 download must bring it to <= 300 and free to >= 950.
-	max, err := f.makeRoom(150)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if exists(listedOld) || exists(a) || !exists(b) || !exists(c) || !exists(d) || !exists(user) {
-		t.Fatalf("removed the wrong files: old %v a %v b %v c %v d %v user %v", exists(listedOld), exists(a), exists(b), exists(c), exists(d), exists(user))
-	}
-	if max != 150 {
-		t.Fatalf("free %d max %d", free, max)
-	}
-	// Too big to fit even with everything but the two newest gone.
-	if _, err := f.makeRoom(10_000); !errors.Is(err, ErrNoSpace) {
-		t.Fatal(err)
-	}
-	if !exists(c) || !exists(d) || !exists(user) {
-		t.Fatal("removed a newest file or the user's")
-	}
-}
-
-// Played moves a video to the back of the line.
-func TestPlayedProtects(t *testing.T) {
-	dir := t.TempDir()
-	free := int64(0)
-	fakeFree(t, &free)
-	a := putAged(t, dir, "A.mp4", 100, 3*time.Hour)
-	b := putAged(t, dir, "B.mp4", 100, 2*time.Hour)
-	putAged(t, dir, "C.mp4", 100, time.Hour)
-	putAged(t, dir, "D.mp4", 100, time.Minute)
-	os.WriteFile(filepath.Join(dir, ownList), []byte("A.mp4\nB.mp4\nC.mp4\nD.mp4\n"), 0o644)
-	Played(a)
-	f := &Fetcher{Dir: dir, Keep: true, MinFree: 1, MaxTotal: 350}
-	free = 1 << 30
-	if _, err := f.makeRoom(50); err != nil {
-		t.Fatal(err)
-	}
-	if exists(b) || !exists(a) {
-		t.Fatalf("a %v b %v", exists(a), exists(b))
-	}
-}
-
-// A download through Fetch is recorded as SAM's and stays within the room.
-func TestKeepFetchRecordsAndRefuses(t *testing.T) {
+// keep_local_copy on a nearly full card (Christoph's: ~3.2 GB free): a
+// download that would leave under 1 GB free is not made, and nothing on
+// the card is deleted to make room.
+func TestKeepLeavesFreeSpace(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("video")) }))
 	defer srv.Close()
 	dir := t.TempDir()
-	free := int64(2 << 30)
+	old := filepath.Join(dir, "NES-Old.avi")
+	os.WriteFile(old, []byte("old"), 0o644)
+	free := int64(KeepMinFree + 200)
 	fakeFree(t, &free)
 	f := NewFetcher(dir, true, nil)
-	if _, err := f.Fetch(t.Context(), Video{Name: "N64-X.mp4", URL: srv.URL + "/x", Size: 5}); err != nil {
+	if _, err := f.Fetch(t.Context(), Video{Name: "N64-X.mp4", URL: srv.URL + "/x", Size: 100}); err != nil {
 		t.Fatal(err)
 	}
-	if b, _ := os.ReadFile(filepath.Join(dir, ownList)); strings.TrimSpace(string(b)) != "N64-X.mp4" {
-		t.Fatalf("%q", b)
+	if max, err := f.room(100); err != nil || max != 200 {
+		t.Fatal(max, err)
 	}
-	free = KeepMinFree + 10
-	if _, err := f.Fetch(t.Context(), Video{Name: "N64-Y.mp4", URL: srv.URL + "/y", Size: 100}); !errors.Is(err, ErrNoSpace) {
-		t.Fatal(err)
+	for _, size := range []int64{300, 0} { // 0: unknown, counted as 64 MB
+		if _, err := f.Fetch(t.Context(), Video{Name: "N64-Y.mp4", URL: srv.URL + "/y", Size: size}); !errors.Is(err, ErrNoSpace) {
+			t.Fatal(size, err)
+		}
 	}
-	if exists(filepath.Join(dir, "N64-Y.mp4")) || !exists(filepath.Join(dir, "N64-X.mp4")) {
-		t.Fatal("files")
+	for _, p := range []string{old, filepath.Join(dir, "N64-X.mp4")} {
+		if _, err := os.Stat(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "N64-Y.mp4")); err == nil {
+		t.Fatal("downloaded past the margin")
+	}
+	if e, _ := os.ReadDir(dir); len(e) != 2 {
+		t.Fatalf("%v", e)
 	}
 }

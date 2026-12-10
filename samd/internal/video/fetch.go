@@ -5,6 +5,7 @@ import (
 
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -24,20 +25,18 @@ type Fetcher struct {
 	// /tmp a video takes the MiSTer's RAM.
 	MaxSize int64
 	Log     func(format string, a ...any)
-	// With Keep: the space guard (space.go). MinFree / MaxTotal default
-	// to KeepMinFree / KeepMaxTotal; Listed names the archive.org files
-	// (SAM's downloads from before .sam_downloads).
-	MinFree, MaxTotal int64
-	Listed            map[string]bool
+	// With Keep: the free space a download leaves (space.go); default
+	// KeepMinFree.
+	MinFree int64
 
-	bg   *background
-	room sync.Mutex
+	bg *background
 }
 
 // background is the one download running behind the picks.
 type background struct {
 	mu      sync.Mutex
 	running bool
+	full    bool // ErrNoSpace logged
 }
 
 // TmpMaxSize is the largest video downloaded into /tmp, which is RAM: the
@@ -107,6 +106,16 @@ func (f *Fetcher) Prefetch(v Video) {
 		}()
 		start := time.Now()
 		if _, err := f.Fetch(context.Background(), v); err != nil {
+			if errors.Is(err, ErrNoSpace) {
+				f.bg.mu.Lock()
+				said := f.bg.full
+				f.bg.full = true
+				f.bg.mu.Unlock()
+				if said {
+					return // said once: the card stays full every turn
+				}
+				err = fmt.Errorf("%w; playing the videos already there", err)
+			}
 			if f.Log != nil {
 				f.Log("SAM video: downloading %s: %v", v.Name, err)
 			}
@@ -142,9 +151,7 @@ func (f *Fetcher) Fetch(ctx context.Context, v Video) (string, error) {
 	}
 	max := f.MaxSize
 	if f.Keep {
-		f.room.Lock()
-		room, err := f.makeRoom(v.Size)
-		f.room.Unlock()
+		room, err := f.room(v.Size)
 		if err != nil {
 			return "", err
 		}
@@ -157,9 +164,7 @@ func (f *Fetcher) Fetch(ctx context.Context, v Video) (string, error) {
 	if err := os.Rename(tmp, dst); err != nil {
 		return "", err
 	}
-	if f.Keep {
-		f.markOwn(v.Name)
-	} else {
+	if !f.Keep {
 		f.prune(dst)
 	}
 	return dst, nil

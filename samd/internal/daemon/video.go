@@ -80,12 +80,6 @@ func (d *Daemon) withVideo(v ini.Values, inner session.Picker, cores []string, p
 		dir = path
 	}
 	f := video.NewFetcher(dir, keep, d.o.Log)
-	if keep && source != "local" {
-		f.Listed = map[string]bool{}
-		for _, x := range vids {
-			f.Listed[x.Name] = true
-		}
-	}
 	// Downloads in RAM: leave out the videos too large for it.
 	small := vids[:0:0]
 	for _, x := range vids {
@@ -149,9 +143,6 @@ func (d *Daemon) withVideo(v ini.Values, inner session.Picker, cores []string, p
 		d.o.Log("SAM video: %d videos, %d commercials, %d of them for your cores", len(vids), len(vp.Commercials), mine)
 	}
 	play := func(ctx context.Context, file string) error {
-		if keep && source != "local" {
-			video.Played(file) // the last of SAM's downloads to make room
-		}
 		err := p.Play(ctx, file)
 		if err != nil && (strings.Contains(err.Error(), "cannot play") || strings.Contains(err.Error(), "larger than")) {
 			vp.Unplayable(file)
