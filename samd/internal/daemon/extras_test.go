@@ -114,7 +114,7 @@ func TestBGMPausesForVideos(t *testing.T) {
 bgmstop="No"
 samvideo="Yes"
 samvideo_freq="alternate"
-`, func(root string) { bgm = fakeBGM(t, root+"/tmp/bgm.sock") },
+`, func(root string) { bgm = fakeBGM(t, root+"/tmp/bgm.sock"); cached(t, root) },
 		func(o *Options) { o.Player, o.ArchiveBase = p, srv.URL })
 	defer r.shutdown(t)
 	r.call(t, "start", "")

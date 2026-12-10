@@ -73,17 +73,19 @@ func (d *Daemon) withVideo(v ini.Values, inner session.Picker, cores []string, m
 	if keep {
 		dir = path
 	}
-	f := video.Fetcher{Dir: dir, Keep: keep}
+	f := video.NewFetcher(dir, keep, d.o.Log)
 	vp := &video.Picker{
-		Inner:  inner,
-		Freq:   v.Lower("samvideo_freq", "alternate"),
-		Videos: vids,
-		Cores:  cores,
-		Master: master,
-		Fetch:  f.Fetch,
-		Recent: &d.tvcRecent,
-		Rand:   rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0)),
-		Log:    d.o.Log,
+		Inner:    inner,
+		Freq:     v.Lower("samvideo_freq", "alternate"),
+		Videos:   vids,
+		Cores:    cores,
+		Master:   master,
+		Fetch:    f.Fetch,
+		Cached:   f.Cached,
+		Prefetch: f.Prefetch,
+		Recent:   &d.tvcRecent,
+		Rand:     rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0)),
+		Log:      d.o.Log,
 	}
 	if v.Bool("samvideo_tvc", false) {
 		vp.TVC = true

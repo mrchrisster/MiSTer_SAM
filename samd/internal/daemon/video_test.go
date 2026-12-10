@@ -4,9 +4,11 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 type fakePlayer struct {
@@ -51,6 +53,56 @@ func archive(t *testing.T) *httptest.Server {
 	return srv
 }
 
+// cached puts the test video where a download leaves it, so a test of
+// what plays need not wait for a turn after the background download.
+func cached(t *testing.T, root string) {
+	put(t, root, TmpDir+"/SAMvideos/NES-Mario.mp4", "mp4")
+}
+
+// Christoph's home MiSTer, 2026-12-09: the first pick was a 138 MB video
+// over slow Wi-Fi, and the session showed a black screen for 15 minutes
+// while curl timed out and started over. A video not downloaded yet never
+// holds a pick: a game plays, the video downloads behind it, and a later
+// video turn plays it.
+func TestVideoNeverWaitsForADownload(t *testing.T) {
+	gate := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "-mp4_files.xml"):
+			w.Write([]byte(`<files><file name="NES-Mario.mp4"/></files>`))
+		case strings.HasSuffix(r.URL.Path, ".mp4"):
+			<-gate // a slow link
+			w.Write([]byte("mp4"))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	t.Cleanup(func() { close(gate) })
+	p := &fakePlayer{installed: true, release: make(chan struct{})}
+	r := newRigWith(t, baseIni+`samvideo="Yes"
+samvideo_freq="alternate"
+`, nil, func(o *Options) { o.Player, o.ArchiveBase = p, srv.URL })
+	defer r.shutdown(t)
+	r.call(t, "start", "")
+	r.waitFor(t, "a game while the video downloads", func() bool { return r.status(t).Core != "" })
+	if len(p.files()) != 0 {
+		t.Fatal("a video played before it was downloaded")
+	}
+	gate <- struct{}{}
+	r.waitFor(t, "the downloaded file", func() bool {
+		_, err := os.Stat(r.root + TmpDir + "/SAMvideos/NES-Mario.mp4")
+		return err == nil
+	})
+	// alternate: the next video turn comes within two picks.
+	for i := 0; i < 3 && len(p.files()) == 0; i++ {
+		r.call(t, "next", "")
+		time.Sleep(300 * time.Millisecond)
+	}
+	r.waitFor(t, "the video on a later turn", func() bool { return len(p.files()) == 1 })
+	r.call(t, "stop", "")
+}
+
 const videoIni = baseIni + `samvideo="Yes"
 samvideo_freq="only"
 samvideo_tvc="Yes"
@@ -63,6 +115,7 @@ func TestCommercialThenItsGameMuted(t *testing.T) {
 	p := &fakePlayer{installed: true, release: make(chan struct{})}
 	r := newRigWith(t, videoIni, func(root string) {
 		put(t, root, SamDir+"/tvc/nes_tvc.json", `{"NES-Mario.avi": "Mario"}`)
+		cached(t, root)
 	}, func(o *Options) { o.Player, o.ArchiveBase = p, srv.URL })
 	defer r.shutdown(t)
 	if rep := r.call(t, "start", ""); !rep.OK {
@@ -90,7 +143,7 @@ func TestCommercialThenItsGameMuted(t *testing.T) {
 func TestStopDuringVideo(t *testing.T) {
 	srv := archive(t)
 	p := &fakePlayer{installed: true, release: make(chan struct{})}
-	r := newRigWith(t, videoIni, nil, func(o *Options) { o.Player, o.ArchiveBase = p, srv.URL })
+	r := newRigWith(t, videoIni, func(root string) { cached(t, root) }, func(o *Options) { o.Player, o.ArchiveBase = p, srv.URL })
 	defer r.shutdown(t)
 	r.call(t, "start", "")
 	r.waitFor(t, "a video", func() bool { return len(p.files()) == 1 })

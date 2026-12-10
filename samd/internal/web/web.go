@@ -62,6 +62,52 @@ func Get(ctx context.Context, url string, timeout time.Duration, w io.Writer, ma
 	return nil
 }
 
+// GetFile downloads url into the file at dst, for a large file on a slow
+// link (a video over 2.4 GHz Wi-Fi: Christoph's 138 MB at ~200 KB/s). It
+// gives up only when the transfer stalls (under 4 KB/s for a minute) or
+// after limit in all, and a dropped transfer resumes where it stopped
+// instead of starting over (curl's own --retry restarts from byte 0:
+// three tries of 300 s each had a session wait 15 minutes for nothing).
+func GetFile(ctx context.Context, url, dst string, limit time.Duration) error {
+	start := time.Now()
+	var err error
+	for try := 0; try < 5; try++ {
+		left := limit - time.Since(start)
+		if left < time.Second {
+			break
+		}
+		args := []string{"-fsSL", "--connect-timeout", "15", "--speed-limit", "4096", "--speed-time", "60",
+			"--max-time", strconv.Itoa(int(left.Seconds())), "-o", dst}
+		if st, e := os.Stat(dst); e == nil && st.Size() > 0 {
+			args = append(args, "-C", "-")
+		}
+		args = append(args, caArgs()...)
+		cmd := exec.CommandContext(ctx, Curl, append(args, "--", url)...)
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		if err = cmd.Run(); err == nil {
+			return nil
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		msg := strings.TrimPrefix(strings.TrimSpace(stderr.String()), "curl: ")
+		if msg != "" {
+			err = fmt.Errorf("download %s: %s", url, msg)
+		} else {
+			err = fmt.Errorf("download %s: %w", url, err)
+		}
+		// 22: an HTTP error (404, 403): trying again will not help.
+		if cmd.ProcessState != nil && cmd.ProcessState.ExitCode() == 22 {
+			return err
+		}
+	}
+	if err == nil {
+		err = fmt.Errorf("download %s: took longer than %v", url, limit)
+	}
+	return err
+}
+
 // Bytes is Get into memory.
 func Bytes(ctx context.Context, url string, timeout time.Duration, max int64) ([]byte, error) {
 	var b bytes.Buffer

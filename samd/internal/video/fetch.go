@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -19,10 +20,81 @@ type Fetcher struct {
 	Dir    string
 	Keep   bool // keep_local_copy: never prune
 	MaxTmp int  // files kept in a /tmp Dir; default 3
+	Log    func(format string, a ...any)
+
+	bg *background
+}
+
+// background is the one download running behind the picks.
+type background struct {
+	mu      sync.Mutex
+	running bool
+}
+
+// NewFetcher is a Fetcher that can download in the background.
+func NewFetcher(dir string, keep bool, log func(string, ...any)) *Fetcher {
+	return &Fetcher{Dir: dir, Keep: keep, Log: log, bg: &background{}}
+}
+
+// fetchLimit bounds one download, however slow the link: past it the
+// video is left for another time.
+const fetchLimit = 30 * time.Minute
+
+// Cached returns v's local file when it needs no download.
+func (f *Fetcher) Cached(v Video) (string, bool) {
+	if v.Path != "" {
+		return v.Path, true
+	}
+	if v.URL == "" {
+		return "", false
+	}
+	dst := filepath.Join(f.Dir, safeName(v.Name))
+	if st, err := os.Stat(dst); err == nil && st.Size() > 0 {
+		return dst, true
+	}
+	return "", false
+}
+
+// Prefetch downloads v in the background, one download at a time (a
+// second call while one runs does nothing), so that no pick waits on the
+// network: the session plays a game meanwhile, and the video once it is
+// here (Christoph's home MiSTer: 15 minutes of black screen on a 138 MB
+// video over slow Wi-Fi).
+func (f *Fetcher) Prefetch(v Video) {
+	if f.bg == nil {
+		return
+	}
+	if _, ok := f.Cached(v); ok {
+		return
+	}
+	f.bg.mu.Lock()
+	if f.bg.running {
+		f.bg.mu.Unlock()
+		return
+	}
+	f.bg.running = true
+	f.bg.mu.Unlock()
+	go func() {
+		defer func() {
+			f.bg.mu.Lock()
+			f.bg.running = false
+			f.bg.mu.Unlock()
+		}()
+		start := time.Now()
+		if _, err := f.Fetch(context.Background(), v); err != nil {
+			if f.Log != nil {
+				f.Log("SAM video: downloading %s: %v", v.Name, err)
+			}
+			return
+		}
+		if f.Log != nil {
+			f.Log("SAM video: %s downloaded in %s", v.Name, time.Since(start).Round(time.Second))
+		}
+	}()
 }
 
 // Fetch returns a local path for v, downloading it if needed.
-func (f Fetcher) Fetch(ctx context.Context, v Video) (string, error) {
+func (f *Fetcher) Fetch(ctx context.Context, v Video) (string, error) {
 	if v.Path != "" {
 		return v.Path, nil
 	}
@@ -39,12 +111,8 @@ func (f Fetcher) Fetch(ctx context.Context, v Video) (string, error) {
 		return dst, nil
 	}
 	tmp := dst + ".part"
-	out, err := os.Create(tmp)
-	if err != nil {
-		return "", err
-	}
-	err = errors.Join(web.Get(ctx, v.URL, 5*time.Minute, out, 0), out.Close())
-	if err != nil {
+	os.Remove(tmp)
+	if err := web.GetFile(ctx, v.URL, tmp, fetchLimit); err != nil {
 		os.Remove(tmp)
 		return "", err
 	}
@@ -68,7 +136,7 @@ func safeName(n string) string {
 }
 
 // prune keeps the newest MaxTmp downloads (and keep) in Dir.
-func (f Fetcher) prune(keep string) {
+func (f *Fetcher) prune(keep string) {
 	max := f.MaxTmp
 	if max == 0 {
 		max = 3

@@ -254,8 +254,13 @@ full-size frame buffer; every other core keeps your settings.
   older `640x480_videogame_commercials` (about 650 AVIs, XviD at 640x480,
   decoded on the ARM at about half a CPU core). The commercials lists name the
   older collection's files, so commercials mode has about 600 to pick from.
-  The file list is cached in `/tmp` for a day. Videos are downloaded when they
-  are about to play, into `/tmp/.SAM_tmp/SAMvideos` (RAM; the newest 3 are kept).
+  The file list is cached in `/tmp` for a day. Videos are downloaded in the
+  background, one at a time, into `/tmp/.SAM_tmp/SAMvideos` (RAM; the newest 3
+  are kept). SAM never waits for a download: a video turn plays a video that is
+  already here, or a game while the next one downloads. So right after SAM
+  starts, the first turns are games. A slow link only delays the videos; a
+  dropped download resumes where it stopped, and one that stalls (under 4 KB/s
+  for a minute) or takes over 30 minutes is given up.
 - `local`: your own `.mp4`, `.m4v`, `.mov`, `.mkv` or `.avi` files in `samvideo_path`
   (default `/media/fat/video`).
 - With `keep_local_copy="Yes"`, archive.org downloads are saved to

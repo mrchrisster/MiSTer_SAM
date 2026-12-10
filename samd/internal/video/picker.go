@@ -27,8 +27,13 @@ type Picker struct {
 	Cores       []string                   // the session's corelist
 	Master      func(core string) []string // a core's full game list
 	Fetch       func(context.Context, Video) (string, error)
-	Rand        *rand.Rand
-	Log         func(format string, a ...any)
+	// Cached and Prefetch, when set, keep a pick from waiting on a
+	// download: only a video already here plays, and one that is not is
+	// downloaded in the background for a later turn (a game plays now).
+	Cached   func(Video) (string, bool)
+	Prefetch func(Video)
+	Rand     *rand.Rand
+	Log      func(format string, a ...any)
 
 	// Recent remembers the last commercials across sessions (the daemon
 	// keeps one); nil keeps them for this session only.
@@ -170,6 +175,7 @@ func (p *Picker) video() (picker.Pick, bool) {
 		// A commercial played lately waits while another one can play.
 		// When every one has played, a new round starts (but not with the
 		// one just shown).
+		waiting := false
 		for pass := 0; pass < 3; pass++ {
 			if pass == 1 {
 				p.newRound()
@@ -183,6 +189,16 @@ func (p *Picker) video() (picker.Pick, bool) {
 				if game == "" {
 					continue
 				}
+				if p.Cached != nil {
+					file, ok := p.Cached(c.Video)
+					if !ok {
+						p.Prefetch(c.Video)
+						waiting = true
+						continue
+					}
+					p.remember(c.Video.Name)
+					return picker.Pick{Core: c.Core, Path: game, Video: file}, true
+				}
 				file, err := p.Fetch(ctx, c.Video)
 				if err != nil {
 					p.Log("commercial %s: %v", c.Video.Name, err)
@@ -192,10 +208,28 @@ func (p *Picker) video() (picker.Pick, bool) {
 				return picker.Pick{Core: c.Core, Path: game, Video: file}, true
 			}
 		}
+		if waiting {
+			return picker.Pick{}, false // a game now; the commercial when it is here
+		}
 		p.Log("no commercial matches a game you have; playing a plain video")
 	}
 	if len(vids) == 0 {
 		return picker.Pick{}, false
+	}
+	if p.Cached != nil {
+		var here []Video
+		for _, v := range vids {
+			if _, ok := p.Cached(v); ok {
+				here = append(here, v)
+			}
+		}
+		// One more on its way each turn: a new video joins the few here.
+		p.Prefetch(pickOne(p.Rand, vids))
+		if len(here) == 0 {
+			return picker.Pick{}, false
+		}
+		file, _ := p.Cached(pickOne(p.Rand, here))
+		return picker.Pick{Video: file}, true
 	}
 	v := pickOne(p.Rand, vids)
 	file, err := p.Fetch(ctx, v)
