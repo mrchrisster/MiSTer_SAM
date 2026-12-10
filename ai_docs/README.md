@@ -6,6 +6,9 @@ and the files they share. They were written from the code on the branch
 (December 2026). Where the code and these pages disagree, the code wins; please
 fix the page.
 
+**Users:** start with the illustrated manual in [docs/manual](../docs/manual/README.md).
+The pages here are the engineering reference behind it.
+
 | Page | For | What it covers |
 |---|---|---|
 | [user-guide.md](user-guide.md) | Users | Install, first run, the menu, game modes, SAM video and commercials, filters, controls, the SAM controller, SSH commands |
@@ -49,5 +52,30 @@ samd/                            Go source of the engine (module github.com/mrch
   internal/...                   one package per job (see go-packages.md)
   test/bridge.sh                 MiSTer_SAM_on.sh + samd in a fake /media/fat (CI)
   PROGRESS.md                    the rewrite's running to-do and findings
+.github/workflows/samd.yml       CI: format, vet, tests, bridge test, ARM build
+```
+
+## Where things live in the repository
+
+```
+MiSTer_SAM_on.sh                 entry point: installer, updater, menu loader, bridge to samd
+MiSTer_SAM.ini                   the ini a fresh install downloads (must equal the default ini)
+.MiSTer_SAM/
+  samd                           the engine (ARMv7, static), rebuilt by "samd: rebuild" commits
+  MiSTer_SAM_menu.sh             the dialog menu (sourced by MiSTer_SAM_on.sh)
+  MiSTer_SAM_init                boot hook called from linux/user-startup.sh
+  MiSTer_SAM.default.ini         the ini Reset uses
+  MiSTer_SAM_tty2oled            tty2oled helper, started by samd when ttyenable=yes
+  sam_controllers.json           gamepad maps (Start / Next buttons) by USB id
+  SAM_Gamelists/                 shipped lists: blacklists, GOAT, M82, arcade orientation, commercials
+  SAM_Rated/                     ESRB lists for the kids / mature rating filter
+  tvc/                           commercial lists (JSON)
+  mbc                            key presser used to skip BIOS screens
+samd/                            Go source of the engine (module github.com/mrchrisster/MiSTer_SAM/samd)
+  cmd/samd/                      main, the SAM controller (TUI), device checks
+  internal/...                   one package per job (see go-packages.md)
+  test/bridge.sh                 MiSTer_SAM_on.sh + samd in a fake /media/fat (CI)
+  PROGRESS.md                    the rewrite's running to-do and findings
+docs/manual/                     the user manual (README links it); docs/images its screenshots
 .github/workflows/samd.yml       CI: format, vet, tests, bridge test, ARM build
 ```
