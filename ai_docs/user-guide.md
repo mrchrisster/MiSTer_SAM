@@ -411,11 +411,10 @@ needed. Keys:
 | `b` | back to the previous game |
 | `p` | play this game (SAM ends, game stays) |
 | `i` | ignore this game for good and skip |
-| `x` | stop SAM (menu loads) |
-| `s` | start SAM |
+| `x` | stop SAM (menu loads), or start it when it isn't running |
 | space | pause / resume the game timer |
-| `d` | simple view / full log |
-| `/` | search your games: type words, up / down to choose, Enter to play it next (or start SAM on it), Esc to leave |
+| `d` | debug: simple view / full log |
+| `s` (or `/`) | search your games: type words, up / down to choose, Enter to play it next (or start SAM on it), Esc to leave |
 | `q` | leave the controller; SAM keeps running |
 
 Search matches words in any order, ignoring case and punctuation ("mario bros 3"

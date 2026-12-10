@@ -400,7 +400,22 @@ func (p *Picker) commercial() (picker.Pick, tvcState) {
 			p.mu.Lock()
 			p.waits++
 			p.mu.Unlock()
-			return picker.Pick{}, tvcWaiting
+			// Not here yet (next pressed early, or the session just
+			// started): one already downloaded plays instead of a game
+			// (Christoph, 2026-12-10: next after a commercial's game played
+			// another game). The queued one still comes next.
+			alt := p.cachedOther(tvc, q.Video.Name)
+			if alt == nil {
+				p.Log("SAM video: %s is still downloading; a game first", q.Video.Name)
+				return picker.Pick{}, tvcWaiting
+			}
+			p.Log("SAM video: %s is still downloading; %s (already here) instead", q.Video.Name, alt.Video.Name)
+			af, _ := p.Cached(alt.Video)
+			p.remember(alt.Video.Name)
+			p.mu.Lock()
+			p.round = append(p.round, alt.Core)
+			p.mu.Unlock()
+			return picker.Pick{Core: alt.Core, Path: p.gameFor(*alt), Video: af}, tvcPicked
 		}
 		file = f
 	} else {
@@ -429,4 +444,51 @@ func (p *Picker) commercial() (picker.Pick, tvcState) {
 		}
 	}
 	return picker.Pick{Core: q.Core, Path: game, Video: file, VideoCore: q.Core, VideoGame: q.Title}, tvcPicked
+}
+
+// cachedOther is a commercial already downloaded whose game the session
+// may play, not the one shown last; one of a system this round has not had
+// first, else the one shown longest ago.
+func (p *Picker) cachedOther(tvc []Commercial, queued string) *Commercial {
+	enabled := map[string]bool{}
+	for _, c := range p.Cores {
+		enabled[c] = true
+	}
+	p.mu.Lock()
+	had := map[string]bool{}
+	for _, c := range p.round {
+		had[c] = true
+	}
+	p.mu.Unlock()
+	last := ""
+	r := p.rec()
+	r.mu.Lock()
+	if n := len(r.names); n > 0 {
+		last = r.names[n-1]
+	}
+	r.mu.Unlock()
+	var best *Commercial
+	bestScore := 0
+	for i := range tvc {
+		c := tvc[i]
+		if !enabled[c.Core] || c.Video.Name == last || c.Video.Name == queued {
+			continue
+		}
+		if _, ok := p.Cached(c.Video); !ok || p.gameFor(c) == "" {
+			continue
+		}
+		// Higher is better: a system not had this round, then not played
+		// lately, then played longest ago.
+		score := 100
+		if at := p.playedAt(c.Video.Name); at >= 0 {
+			score = -at // older (lower index) scores higher
+		}
+		if !had[c.Core] {
+			score += 1000
+		}
+		if best == nil || score > bestScore {
+			best, bestScore = &c, score
+		}
+	}
+	return best
 }

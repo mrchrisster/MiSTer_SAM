@@ -31,16 +31,24 @@ func fakeDaemon(sent *[]control.Request) caller {
 func TestControllerKeys(t *testing.T) {
 	var sent []control.Request
 	c := &ctrl{call: fakeDaemon(&sent)}
-	for _, k := range []string{"n", "p", "i", "x", "s"} {
+	c.refresh() // a game plays: x stops
+	for _, k := range []string{"n", "p", "i", "x"} {
 		c.key(k)
 	}
+	c.status.Active = false // SAM waits: x starts
+	c.key("x")
 	var cmds []string
 	for _, r := range sent {
 		cmds = append(cmds, r.Cmd)
 	}
-	if strings.Join(cmds, ",") != "next,play,ignore,stop,start" {
+	if strings.Join(cmds, ",") != "status,next,play,ignore,stop,start" {
 		t.Fatal(cmds)
 	}
+	c.key("s")
+	if !c.searching {
+		t.Fatal("s did not open search")
+	}
+	c.key("\x1b")
 	c.key("q")
 	if !c.quit {
 		t.Fatal("q did not quit")
@@ -87,7 +95,7 @@ func TestControllerRender(t *testing.T) {
 	var b strings.Builder
 	c.render(&b, 12, 60, []string{"08:00:01 playing Zelda", "08:00:00 SAM started"})
 	out := b.String()
-	for _, want := range []string{"playing  NES  Zelda", "next in 41 s", "playing Zelda", "/ search"} {
+	for _, want := range []string{"playing  NES  Zelda", "next in 41 s", "playing Zelda", "s search"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("missing %q in\n%s", want, out)
 		}
@@ -306,26 +314,46 @@ func TestControllerModeCorner(t *testing.T) {
 	}
 }
 
-// The cores: while SAM plays, how many are still in play and which dropped
-// out; while it waits, the corelist.
+// The cores sit in the top right corner under the mode: while SAM plays,
+// how many are still in play and which dropped out; while it waits, the
+// corelist. A long list is cut to fit.
 func TestControllerCores(t *testing.T) {
-	st := map[string]any{"active": true, "core": "n64", "game": "Mario", "remaining": 41,
-		"corelist": []string{"nes", "snes", "n64"}, "cores": []string{"n64"}}
-	c := &ctrl{call: func(r control.Request) (control.Reply, error) { return control.OK(st), nil }}
+	st := map[string]any{"active": true, "core": "n64", "game": "Mario", "remaining": 41, "mode": "commercials", "rating": "kids",
+		"corelist": []string{"nes", "snes", "n64", "genesis", "megacd", "s32x", "tgfx16", "gba", "gb", "gbc", "atari2600", "atari7800"}, "cores": []string{"n64"}}
+	c := &ctrl{call: func(r control.Request) (control.Reply, error) { return control.OK(st), nil }, color: true}
+	c.refresh()
+	for _, size := range [][2]int{{24, 80}, {24, 100}, {12, 80}} {
+		var b strings.Builder
+		c.render(&b, size[0], size[1], nil)
+		if os.Getenv("SAM_PREVIEW") != "" {
+			fmt.Println(b.String())
+		}
+		ls := strings.Split(ansi.ReplaceAllString(strings.TrimPrefix(b.String(), "\x1b[H\x1b[2J"), ""), "\r\n")
+		if size[0] < 20 {
+			if !strings.HasSuffix(ls[0], "Mode Commercials  Rating Kids  Cores 1/12") {
+				t.Errorf("%v: %q", size, ls[0])
+			}
+		} else if !strings.HasSuffix(ls[2], "Cores 1/12  n64") || !strings.Contains(ls[3], "Dropped nes snes") {
+			t.Errorf("%v: corner %q / %q", size, ls[2], ls[3])
+		}
+		if size[1] == 80 && size[0] >= 20 && !strings.HasSuffix(ls[3], "...") {
+			t.Errorf("long Dropped not cut: %q", ls[3])
+		}
+		for _, l := range ls {
+			if n := len([]rune(l)); n > size[1] {
+				t.Errorf("%d columns at width %d: %q", n, size[1], l)
+			}
+		}
+		if strings.Contains(strings.Join(ls[6:], "\n"), "Cores") {
+			t.Errorf("%v: cores below the header", size)
+		}
+	}
+	st = map[string]any{"active": false, "idle_in": 30, "mode": "normal", "corelist": []string{"nes", "snes"}}
 	c.refresh()
 	var b strings.Builder
 	c.render(&b, 24, 80, nil)
-	for _, want := range []string{"Cores         1 of 3  n64", "Dropped       nes snes"} {
-		if !strings.Contains(b.String(), want) {
-			t.Errorf("missing %q in\n%s", want, b.String())
-		}
-	}
-	idle := 30
-	st = map[string]any{"active": false, "idle_in": idle, "corelist": []string{"nes", "snes"}}
-	c.refresh()
-	b.Reset()
-	c.render(&b, 24, 80, nil)
-	if !strings.Contains(b.String(), "Cores         2  nes snes") || strings.Contains(b.String(), "Dropped") {
-		t.Errorf("idle:\n%s", b.String())
+	ls := strings.Split(ansi.ReplaceAllString(b.String(), ""), "\r\n")
+	if !strings.HasSuffix(ls[1], "Cores 2  nes snes") || strings.Contains(b.String(), "Dropped") {
+		t.Errorf("idle: %q", ls[1])
 	}
 }

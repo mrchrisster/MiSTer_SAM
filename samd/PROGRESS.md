@@ -71,6 +71,8 @@ Build the ARM binary:
       H264 core and player without asking; sam_start and the boot start fetch them too if a video mode is
       on and they're missing
 - [x] Hardware: watcher dry run + samindex comparison (Dec 8)
+- [x] commercials while the next downloads (Dec 10, next played a game): one already in the cache (not the
+      one just shown) plays instead; a game only with none; the log says which is still downloading
 - [x] commercials take systems in turn (Dec 10, "only N64"): a system per round, then one of its commercials
       not played lately; the next one downloads while one plays
 - [x] commercials, alternate (Dec 10): a commercial and its game, then the next commercial, as main; another
