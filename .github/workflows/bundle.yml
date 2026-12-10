@@ -7,6 +7,7 @@ name: update bundle
 on:
   push:
     branches:
+      - main
       - test
   workflow_dispatch:
 

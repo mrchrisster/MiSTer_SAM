@@ -465,6 +465,13 @@ func (d *Daemon) build() (*session.Session, error) {
 	if mode != "m82" {
 		if vs, ok := d.withVideo(v, sp, corelist, func(core string) []string { return d.master(store, b, core) }); ok {
 			sp, playVideo = vs.picker, vs.play
+			if mode == "normal" {
+				// SAM_state names the mode a reader set (Mr. Monitor).
+				mode = "video"
+				if v.Bool("samvideo_tvc", false) {
+					mode = "commercials"
+				}
+			}
 		}
 	}
 	hideBoot := v.Bool("disablebootrom", true)
