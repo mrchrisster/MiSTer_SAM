@@ -13,6 +13,7 @@ const (
 	ActDefault Action = "default" // any other input: stop SAM
 	ActStart   Action = "start"   // play the game on screen
 	ActNext    Action = "next"    // skip to the next game
+	ActPrev    Action = "prev"    // back to the game before (no default button)
 )
 
 // ActivityText is what main's bash engine expects in SAM_Joy_Activity.
@@ -22,6 +23,8 @@ func (a Action) ActivityText() string {
 		return "Start"
 	case ActNext:
 		return "Next"
+	case ActPrev:
+		return "Prev"
 	case ActDefault:
 		return "Button pushed"
 	}
@@ -111,7 +114,7 @@ func (m Mappings) For(id string) Mapping {
 
 func (m Mapping) buttonAction(n int) Action {
 	// Fixed order so a button mapped twice always means the same thing.
-	for _, a := range []Action{ActStart, ActNext} {
+	for _, a := range []Action{ActStart, ActNext, ActPrev} {
 		if b, ok := m.Button[a]; ok && b == n {
 			return a
 		}
@@ -120,7 +123,7 @@ func (m Mapping) buttonAction(n int) Action {
 }
 
 func (m Mapping) axisAction(n, value int) Action {
-	for _, a := range []Action{ActStart, ActNext} {
+	for _, a := range []Action{ActStart, ActNext, ActPrev} {
 		if r, ok := m.Axis[a]; ok && r.Axis == n && (r.Value == 0 || r.Value == value) {
 			return a
 		}

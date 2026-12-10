@@ -118,6 +118,10 @@ the shipped file; the custom file wins over both. Keyed by the pad's
 Axis entries may also be a bare number (`"next": 5`: any movement of axis 5).
 Without a `default` entry, start 9 / next 8 is assumed.
 
+An optional `"prev"` (button or axis, like `next`) goes back to the previous
+game. No pad has one by default, since any unmapped button stops SAM; add it to
+`sam_controllers.custom.json`, e.g. `"button": { "start": 9, "next": 8, "prev": 4 }`.
+
 ## Session overrides in `/tmp`
 
 | File | Written by | Content |

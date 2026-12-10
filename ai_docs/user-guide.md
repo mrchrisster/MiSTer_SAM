@@ -92,6 +92,7 @@ in `MiSTer_SAM.ini` and choose *Maintenance > Update SAM*.
 | Open the menu | Run `MiSTer_SAM_on.sh` from Scripts. Where MiSTer can't show the console (a CRT without the scaler), running it starts SAM instead |
 | Stop | Press any button (see below), or choose *Stop SAM* in the menu, or `MiSTer_SAM_on.sh stop` |
 | Skip a game | The *Next* button on your pad (default Select), *Next game* in the menu, or `MiSTer_SAM_on.sh next` |
+| Go back to the game before | *Previous game* in the menu, `b` in the SAM controller, `MiSTer_SAM_on.sh prev`, or a *Prev* button if you map one (below) |
 | Keep playing this game | The *Start* button on your pad, or `MiSTer_SAM_on.sh playcurrent` |
 | Never see this game again | *Ignore current game* in the menu, or `MiSTer_SAM_on.sh ignore` |
 | Hold this game (stop the timer) | `MiSTer_SAM_on.sh pause`, or space in the SAM controller. Again to resume |
@@ -107,6 +108,7 @@ without stopping SAM.
 |---|---|
 | *Start* button (mapped per controller, default button 9) | SAM ends and you keep playing the game on screen, with its sound |
 | *Next* button (default button 8, usually Select) | Skip to the next game. With `ignore_when_skip="Yes"` the skipped game is also ignored for good |
+| *Prev* button (none by default: add `"prev": N` to a pad's `button` in `sam_controllers.custom.json`) | Go back to the game before. Pressed again, one more game back (up to 20). With nothing to go back to, nothing happens |
 | Any other button or stick | SAM stops and the MiSTer menu loads. With `playcurrentgame="Yes"` you keep the game instead |
 | A key on a keyboard, or MiSTer Remote's keyboard | As "any other button" |
 | Mouse movement or click | As "any other button" (if `listenmouse="Yes"`) |
@@ -401,6 +403,7 @@ needed. Keys:
 | Key | Action |
 |---|---|
 | `n` | next game |
+| `b` | back to the previous game |
 | `p` | play this game (SAM ends, game stays) |
 | `i` | ignore this game for good and skip |
 | `x` | stop SAM (menu loads) |
@@ -423,6 +426,7 @@ finds "Super Mario Bros. 3"), across every game list.
 | `m start` | start SAM (a running session restarts with fresh settings) |
 | `m stop` | stop SAM, load the menu, give the sound back |
 | `m next` / `m skip` | next game |
+| `m prev` | back to the game before (again for one more back) |
 | `m playcurrent` | keep the current game, end SAM |
 | `m ignore` | never show this game again, skip it |
 | `m pause` | pause / resume the game timer |
@@ -437,7 +441,8 @@ samd itself (`/media/fat/Scripts/.MiSTer_SAM/samd`) also takes commands:
 
 ```
 samd start [core]          samd stop      samd next [core]   samd play
-samd ignore                samd pause     samd status        samd reload
+samd prev                  samd ignore    samd pause         samd status
+samd reload
 samd find WORDS            list matching games (core, name, path; tab separated)
 samd launch CORE PATH      play this game next, or start SAM on it
 samd controller            the SAM controller

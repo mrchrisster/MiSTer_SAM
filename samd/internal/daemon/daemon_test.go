@@ -604,3 +604,30 @@ func TestAttractWithRealisticMain(t *testing.T) {
 		t.Fatalf("menu loads %d, Main %+v", menu, m.Main())
 	}
 }
+
+func TestPrevGoesBackToTheGameBefore(t *testing.T) {
+	r := newRig(t, baseIni)
+	defer r.shutdown(t)
+	if rep := r.call(t, "prev", ""); rep.OK {
+		t.Fatal("prev with nothing running succeeded")
+	}
+	r.call(t, "start", "nes")
+	r.waitFor(t, "a game", func() bool { return r.status(t).Core == "nes" })
+	if rep := r.call(t, "prev", ""); rep.OK || !strings.Contains(rep.Error, "no previous") {
+		t.Fatalf("prev on the first game: %+v", rep)
+	}
+	first := r.status(t)
+	r.call(t, "next", "snes")
+	r.waitFor(t, "snes", func() bool { return r.status(t).Core == "snes" })
+	if st := r.status(t); st.PrevGame != first.Game || st.PrevCore != "nes" {
+		t.Fatalf("status prev %q %q, want %q nes", st.PrevGame, st.PrevCore, first.Game)
+	}
+	if rep := r.call(t, "back", ""); !rep.OK {
+		t.Fatal(rep.Error)
+	}
+	r.waitFor(t, "the first game again", func() bool { return r.status(t).Path == first.Path })
+	if st := r.status(t); st.PrevGame != "" {
+		t.Fatalf("still a previous game: %q", st.PrevGame)
+	}
+	r.call(t, "stop", "")
+}

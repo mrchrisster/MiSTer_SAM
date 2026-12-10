@@ -71,6 +71,10 @@ Build the ARM binary:
       H264 core and player without asking; sam_start and the boot start fetch them too if a video mode is
       on and they're missing
 - [x] Hardware: watcher dry run + samindex comparison (Dec 8)
+- [x] kids mode holds for SAM video (Dec 10, the Hexen report): a commercial's game comes from the
+      session's filtered list (`Picker.Playable`), not the full list; in kids mode archive.org videos play
+      only if they advertise a game the ratings keep (local videos as they are); a core with no rated list
+      plays nothing in kids mode (was: unfiltered); amiga is rated too (was skipped), demos left out as main
 
 ## In progress / next
 - [ ] Hardware: real attract run with samd daemon (sent to the device Dec 8 07:00 UTC)

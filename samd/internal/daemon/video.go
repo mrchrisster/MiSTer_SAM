@@ -4,9 +4,11 @@ import (
 	"context"
 	"math/rand/v2"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/ini"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/picker"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/session"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/video"
 )
@@ -26,7 +28,11 @@ type videoSetup struct {
 // withVideo wraps a session's picker when samvideo is on. Videos play on
 // the H264 core; with no player installed, or no videos found, SAM plays
 // games only and says why in the log. Nothing here writes MiSTer.ini.
-func (d *Daemon) withVideo(v ini.Values, inner session.Picker, cores []string, master func(string) []string) (videoSetup, bool) {
+//
+// playable is a core's games after the session's filters: a commercial's
+// game is found there, so the ratings, exclusions and blacklist hold for
+// it as for any other pick.
+func (d *Daemon) withVideo(v ini.Values, inner session.Picker, cores []string, playable func(string) []string) (videoSetup, bool) {
 	if !v.Bool("samvideo", false) {
 		return videoSetup{}, false
 	}
@@ -94,13 +100,23 @@ func (d *Daemon) withVideo(v ini.Values, inner session.Picker, cores []string, m
 		Freq:     v.Lower("samvideo_freq", "alternate"),
 		Videos:   vids,
 		Cores:    cores,
-		Master:   master,
+		Master:   playable,
 		Fetch:    f.Fetch,
 		Cached:   f.Cached,
 		Prefetch: f.Prefetch,
 		Recent:   &d.tvcRecent,
 		Rand:     rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0)),
 		Log:      d.o.Log,
+	}
+	if picker.Rating(v) == "kids" && source != "local" {
+		// The archive.org collection is game commercials, some for games
+		// no kid should see advertised: only one whose game the ratings
+		// keep may play, alone or before its game. (A local folder is the
+		// user's own choice and plays as it is.)
+		vp.Allow = kidsVideos(vids, func() map[string]map[string]string {
+			return video.LoadTVC(d.o.Gamelists, d.j(Gamelists), d.j(SamDir+"/tvc"))
+		}, cores, playable)
+		d.o.Log("SAM video: kids mode, only commercials for kids-rated games")
 	}
 	if v.Bool("samvideo_tvc", false) {
 		vp.TVC = true
@@ -129,4 +145,37 @@ func (d *Daemon) withVideo(v ini.Values, inner session.Picker, cores []string, m
 		return err
 	}
 	return videoSetup{picker: vp, play: play}, true
+}
+
+// kidsVideos allows a video only when it is a commercial for a game one of
+// the session's cores may play (the kids-rated list). A video no list
+// names (a console ad without a game, an unknown file) does not play. The
+// answer is worked out at the first video turn, not at session start (a
+// core's list may still be scanning), and again a minute later while the
+// commercial lists are missing (still downloading).
+func kidsVideos(vids []video.Video, load func() map[string]map[string]string, cores []string, playable func(string) []string) func(video.Video) bool {
+	in := map[string]bool{}
+	for _, c := range cores {
+		in[c] = true
+	}
+	var (
+		mu   sync.Mutex
+		ok   map[string]bool
+		when time.Time
+	)
+	return func(x video.Video) bool {
+		mu.Lock()
+		defer mu.Unlock()
+		if ok == nil || len(ok) == 0 && time.Since(when) >= time.Minute {
+			when = time.Now()
+			m := map[string]bool{}
+			for _, c := range video.Commercials(vids, load()) {
+				if in[c.Core] && video.FindGame(playable(c.Core), c.Title) != "" {
+					m[c.Video.Name] = true
+				}
+			}
+			ok = m
+		}
+		return ok[x.Name]
+	}
 }

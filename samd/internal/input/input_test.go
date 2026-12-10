@@ -307,3 +307,15 @@ func TestOnlyTheTestPadPassesAsReal(t *testing.T) {
 		t.Fatal("SAMD_TEST_PAD lets the wrong devices through")
 	}
 }
+
+func TestDetectorPrevButton(t *testing.T) {
+	m, _ := ParseMappings([]byte(`{"default":{"name":"x","button":{"start":9,"next":8,"prev":4}}}`))
+	d := &Detector{Mapping: m.For("x")}
+	b := make([]int16, 12)
+	ax := []int16{0, 0}
+	feed(d, b, ax)
+	b[4] = 1
+	if a := feed(d, b, ax); a != ActPrev || a.ActivityText() != "Prev" {
+		t.Fatalf("prev: %q", a)
+	}
+}

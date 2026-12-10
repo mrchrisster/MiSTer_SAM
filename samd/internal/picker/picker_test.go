@@ -271,8 +271,20 @@ func TestIniConfig(t *testing.T) {
 	if f := FiltersFromIni(v, gl, rated)("nes"); strings.Join(f.Blacklist, ",") != "Bad Game,Static Game" {
 		t.Errorf("shipped + custom blacklist: %q", f.Blacklist)
 	}
-	if g := FiltersFromIni(v, gl, rated)("gb"); g.Rating != "no" {
-		t.Error("a core without a rated list must not lose all its games")
+	// Kids mode with no list for a core plays none of its games (main
+	// drops the core): a core that gets in another way (GOAT, a one-core
+	// pick, a commercial) must not play unrated games.
+	if g := FiltersFromIni(v, gl, rated)("gb"); len(lists.Apply([]string{"/games/GB/Tetris.gb"}, g).Games) != 0 {
+		t.Errorf("kids mode played a game of a core with no rated list: %+v", g)
+	}
+	// Mature mode with no list leaves the core as it is.
+	if g := FiltersFromIni(iniOf("rating=\"mature\"\n"), gl, rated)("gb"); len(lists.Apply([]string{"/games/GB/Tetris.gb"}, g).Games) != 1 {
+		t.Errorf("mature mode without a list dropped the core's games: %+v", g)
+	}
+	// amiga is filtered too (it was skipped), without the demos.
+	w(filepath.Join(rated, "amiga_rated.txt"), "Lemmings\n")
+	if g := lists.Apply([]string{"Demo: Lemmings Party", "Lemmings", "Turrican"}, FiltersFromIni(v, gl, rated)("amiga")).Games; strings.Join(g, "|") != "Lemmings" {
+		t.Errorf("amiga kids: %q", g)
 	}
 	w(filepath.Join(sess, "nes_gamelist.txt"), "/a.nes\n\n")
 	if s := SessionSources(sess, []string{"nes", "gb"}); len(s) != 1 || len(s["nes"]) != 1 {
@@ -282,4 +294,24 @@ func TestIniConfig(t *testing.T) {
 
 func iniOf(s string) ini.Values {
 	return ini.Parse(bufio.NewScanner(strings.NewReader(s)))
+}
+
+// The Hexen report: kids mode, an N64 commercial, then its game. SAM video
+// finds a commercial's game in Playable, which must hold the ratings.
+func TestPlayableHoldsTheRatings(t *testing.T) {
+	store := MemStore{"n64": {"/games/N64/Hexen (USA).z64", "/games/N64/Pokemon Stadium 2 (USA).z64", "/games/N64/Pokemon Stadium (USA).z64"}}
+	p := testPicker(Config{Corelist: []string{"n64"}, Store: store, Norepeat: true,
+		Filters: func(string) lists.Filters {
+			return lists.Filters{Rating: "kids", Rated: []string{"Pokemon Stadium"}}
+		}})
+	got := p.Playable("n64")
+	if len(got) != 2 || strings.Contains(strings.Join(got, "|"), "Hexen") {
+		t.Fatalf("playable %q", got)
+	}
+	// norepeat using up the shuffle list does not shrink it.
+	p.Next()
+	p.Next()
+	if l := p.Playable("n64"); len(l) != 2 {
+		t.Errorf("after picks: %q", l)
+	}
 }

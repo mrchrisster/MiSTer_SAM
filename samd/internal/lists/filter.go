@@ -25,6 +25,7 @@ type Filters struct {
 	DiscCore        bool                     // CD cores never load from zips
 	Orientation     func(game string) string // horizontal, vertical or "" (unknown)
 	Arcade          bool
+	Amiga           bool // amiga: a ratings mode leaves out the demos, as main does
 }
 
 // Result says what the filters did, for the log.
@@ -93,10 +94,18 @@ func Apply(games []string, f Filters) Result {
 	}
 	switch strings.ToLower(f.Rating) {
 	case "kids":
+		// No list (or an empty one) keeps nothing: kids mode never plays a
+		// game nobody rated.
+		if f.Amiga {
+			r.Games = withoutDemos(r.Games)
+		}
 		r.Games = kidsFilter(r.Games, f.Rated)
 		note("kids-safe ratings")
 	case "mature":
 		if f.Rated != nil {
+			if f.Amiga {
+				r.Games = withoutDemos(r.Games)
+			}
 			r.Games = matureFilter(r.Games, f.Rated)
 			note("mature ratings")
 		}
@@ -212,6 +221,10 @@ func dedupeStrict(in []string) []string {
 		seen[key] = true
 		return true
 	})
+}
+
+func withoutDemos(in []string) []string {
+	return keep(in, func(g string) bool { return !strings.Contains(g, "Demo:") })
 }
 
 // kidsFilter keeps games whose path contains a line of the rated list, one
