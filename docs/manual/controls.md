@@ -1,0 +1,65 @@
+[Manual](README.md) › Buttons and controllers · [← Cores, filters and sound](games-and-filters.md) · Next: [Remote control →](remote-control.md)
+
+# Buttons and controllers
+
+## What a press does
+
+| Input | While SAM shows a game |
+|---|---|
+| **Start** | SAM ends and you keep playing the game on screen, with its sound |
+| **Select** (Next) | Next game |
+| **Prev** (if you map one) | Back to the game before. Again for one more, up to 20 |
+| Any other button or stick | SAM stops and the MiSTer menu loads |
+| A key, or MiSTer Remote's keyboard | As any other button |
+| Moving or clicking the mouse | As any other button |
+| Loading a core yourself (OSD, MiSTer Remote, Zaparoo) | SAM steps aside and leaves it running |
+
+During a [commercial](commercials.md#your-controller-during-a-commercial), Select skips
+to the advertised game and Start plays it.
+
+- Prefer any button to keep the game on screen? **Controls → Exit behavior**
+  (`playcurrentgame="Yes"`).
+- Want Next to also ignore the game for good? `ignore_when_skip="Yes"`.
+- A press while a game is still loading counts: you never have to press twice.
+- Plug in a pad or keyboard while SAM runs and it is picked up within a second or two.
+
+## Which devices stop SAM
+
+**Controls → Which devices stop SAM** turns gamepads, keyboards and the mouse on or off
+(`listenjoy`, `listenkeyboard`, `listenmouse`).
+
+Controllers on **SNAC**, and some Bluetooth or LLAPI pads, are invisible to Linux and
+can't stop SAM.
+
+## Mapping Start, Next and Prev
+
+Start and Next are your pad's **Start** and **Select**, as defined in MiSTer's own
+controller setup. Pads never set up there use SAM's built-in list of controllers
+(`sam_controllers.json`).
+
+To choose other buttons, or add a **Prev** button, create
+`/media/fat/Scripts/.MiSTer_SAM/sam_controllers.custom.json`. It wins over everything
+else and Update SAM never overwrites it. Each pad is listed by its USB id
+(`vendor_product`), with button numbers as Linux counts them:
+
+```json
+{
+  "2dc8_6006": {
+    "name": "8BitDo Pro 2",
+    "button": { "start": 11, "next": 10, "prev": 4 }
+  }
+}
+```
+
+Over SSH, SAM tells you both numbers (`js0` is your first pad):
+
+```
+/media/fat/Scripts/.MiSTer_SAM/samd joy id /dev/input/js0       # prints e.g. 2dc8_6006
+/media/fat/Scripts/.MiSTer_SAM/samd joy button /dev/input/js0   # press a button, see its number
+```
+
+Copy `sam_controllers.json` as a starting point; its `default` entry is used for any pad
+not listed.
+
+---
+[Manual](README.md) · [← Cores, filters and sound](games-and-filters.md) · Next: [Remote control →](remote-control.md)

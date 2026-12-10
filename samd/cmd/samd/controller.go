@@ -679,7 +679,9 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 		return strings.Join(h, "  ")
 	}
 	if c.searching {
-		line(keys("type", "a title", "Enter", "search, then play", "up/down", "choose", "Esc", "back"))
+		// No newline after the last line: on the bottom row it would
+		// scroll the banner's top line off the screen.
+		b.WriteString(clip(keys("type", "a title", "Enter", "search, then play", "up/down", "choose", "Esc", "back"), cols))
 	} else {
 		startStop := "stop"
 		if !c.running || !c.status.Active {
