@@ -227,29 +227,47 @@ func withoutDemos(in []string) []string {
 	return keep(in, func(g string) bool { return !strings.Contains(g, "Demo:") })
 }
 
-// kidsFilter keeps games whose path contains a line of the rated list, one
-// per title (the file name before " (").
+// kidsFilter keeps games whose title is a line of the rated list, one per
+// title. The title is the file name before " (" or " [" (as No-Intro,
+// Redump and MRA files name games); case, "_" for " " and ": " for " - "
+// do not matter, and a line starting with "#" is a comment. The lists are
+// exact titles (tools/kids_lists builds them): main matched a line anywhere
+// in the path, so "Legend" approved Final Fantasy Legend III and a word in
+// a folder name approved the whole folder.
 func kidsFilter(in, rated []string) []string {
-	rated = nonBlank(rated)
+	ok := map[string]bool{}
+	for _, r := range nonBlank(rated) {
+		if !strings.HasPrefix(strings.TrimSpace(r), "#") {
+			ok[normTitle(r)] = true
+		}
+	}
 	seen := map[string]bool{}
 	return keep(in, func(g string) bool {
-		match := false
-		for _, r := range rated {
-			if strings.Contains(g, r) {
-				match = true
-				break
-			}
-		}
-		if !match {
+		t := normTitle(Title(g))
+		if !ok[t] || seen[t] {
 			return false
 		}
-		title, _, _ := strings.Cut(path.Base(g), " (")
-		if seen[title] {
-			return false
-		}
-		seen[title] = true
+		seen[t] = true
 		return true
 	})
+}
+
+// Title is a game's title: its file name (Stem) before " (" or " [".
+func Title(p string) string {
+	t := Stem(p)
+	if i := strings.Index(t, " ("); i > 0 {
+		t = t[:i]
+	}
+	if i := strings.Index(t, " ["); i > 0 {
+		t = t[:i]
+	}
+	return strings.TrimSpace(t)
+}
+
+func normTitle(s string) string {
+	s = strings.ReplaceAll(s, "_", " ")
+	s = strings.ReplaceAll(s, ": ", " - ")
+	return strings.ToLower(strings.Join(strings.Fields(s), " "))
 }
 
 // matureFilter keeps games whose name contains a mature-list entry, ignoring
