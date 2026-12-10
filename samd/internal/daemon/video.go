@@ -108,6 +108,11 @@ func (d *Daemon) withVideo(v ini.Values, inner session.Picker, cores []string, p
 		Rand:     rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0)),
 		Log:      d.o.Log,
 	}
+	// Every video is named by the commercial lists when it is in them
+	// (the state file's core / system), with samvideo_tvc off too.
+	vp.Describe = func(name string) (string, string, bool) {
+		return video.Lookup(video.LoadTVC(d.o.Gamelists, d.j(Gamelists), d.j(SamDir+"/tvc")), name)
+	}
 	if picker.Rating(v) == "kids" && source != "local" {
 		// The archive.org collection is game commercials, some for games
 		// no kid should see advertised: only one whose game the ratings

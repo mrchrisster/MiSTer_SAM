@@ -549,3 +549,46 @@ func TestVideoTitle(t *testing.T) {
 		}
 	}
 }
+
+// During a commercial the status says so: its title, file, system, length
+// (the Monitor reads it through `status` and SAM_state).
+func TestCommercialStatus(t *testing.T) {
+	r, started, release := videoRig(picker.Pick{Core: "n64", Path: "/g/MP3.z64",
+		Video: "/tmp/N64-Mario Party 3 Rest in Pieces.mp4", VideoCore: "n64", VideoGame: "Mario Party 3"})
+	var got Status
+	seen := make(chan struct{}, 1)
+	r.s.cfg.VideoLength = func(string) (time.Duration, bool) { return 16 * time.Second, true }
+	r.s.cfg.OnVideo = func(st Status) { got = st; seen <- struct{}{} }
+	done := r.start(context.Background(), "")
+	<-started
+	<-seen
+	st := r.s.Status()
+	if st.Playing != "commercial" || st.Game.Name != "Mario Party 3 Rest in Pieces" || st.Game.Core != "n64" ||
+		st.Game.Pretty != "Nintendo N64" || st.Timer != 16*time.Second || st.AdGame != "Mario Party 3" ||
+		st.Game.Path != "/tmp/N64-Mario Party 3 Rest in Pieces.mp4" || st.StartedAt.IsZero() || got != st {
+		t.Fatalf("%+v / %+v", st, got)
+	}
+	release <- struct{}{}
+	if g := r.waitLaunch(t); g.Path != "/g/MP3.z64" || r.s.Status().Playing != "game" {
+		t.Fatal(g, r.s.Status())
+	}
+	r.events <- Event{Kind: CmdStop}
+	r.finish(t, done)
+}
+
+func TestVideoStatus(t *testing.T) {
+	for _, c := range []struct {
+		pick                     picker.Pick
+		length                   time.Duration
+		playing, name, sys, core string
+	}{
+		{picker.Pick{Video: "/v/N64-Mario Party 3 Rest in Pieces.avi"}, 0, "commercial", "Mario Party 3 Rest in Pieces", "N64", ""},
+		{picker.Pick{Video: "/v/x.mp4", VideoCore: "snes", VideoGame: "X"}, time.Minute, "commercial", "x", "Super Nintendo", "snes"},
+		{picker.Pick{Video: "/v/My holiday.mp4"}, 0, "video", "My holiday", "", ""},
+	} {
+		st := VideoStatus(c.pick, func(string) (time.Duration, bool) { return c.length, c.length > 0 })
+		if st.Playing != c.playing || st.Game.Name != c.name || st.Game.Pretty != c.sys || st.Game.Core != c.core || st.Timer != c.length {
+			t.Errorf("%v: %+v", c.pick, st)
+		}
+	}
+}

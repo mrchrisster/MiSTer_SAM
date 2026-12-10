@@ -174,3 +174,45 @@ func TestVideoArchiveUnreachablePlaysGames(t *testing.T) {
 	r.waitFor(t, "a game", func() bool { return r.status(t).Core != "" })
 	r.call(t, "stop", "")
 }
+
+// MiSTer Monitor, 2026-12-10: during a commercial SAM_state still named
+// the previous game with its timer run out. Now `status` and SAM_state say
+// a commercial plays, which, for what system, and for how long.
+func TestCommercialInStatusAndState(t *testing.T) {
+	srv := archive(t)
+	p := &fakePlayer{installed: true, release: make(chan struct{})}
+	mp4, err := os.ReadFile("../video/testdata/tiny.mp4") // 3 s
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := newRigWith(t, videoIni, func(root string) {
+		put(t, root, SamDir+"/tvc/nes_tvc.json", `{"NES-Mario.avi": "Mario"}`)
+		put(t, root, TmpDir+"/SAMvideos/NES-Mario.mp4", string(mp4))
+	}, func(o *Options) { o.Player, o.ArchiveBase = p, srv.URL })
+	defer r.shutdown(t)
+	r.call(t, "start", "")
+	r.waitFor(t, "the commercial", func() bool { return len(p.files()) == 1 })
+	r.waitFor(t, "its status", func() bool { return r.status(t).Playing == "commercial" })
+	s := r.status(t)
+	if !s.Active || s.Game != "Mario" || s.Core != "nes" || s.System != "Nintendo Entertainment System" || s.AdGame != "Mario" ||
+		s.Length != 3 || s.Remaining < 0 || s.Remaining > 3 || s.Started == 0 || !strings.HasSuffix(s.Path, "/SAMvideos/NES-Mario.mp4") {
+		t.Fatalf("%+v", s)
+	}
+	state, _ := os.ReadFile(r.root + "/tmp/SAM_state")
+	for _, want := range []string{"active=yes\n", "playing=commercial\n", "game=Mario\n", "core=nes\n", "system=Nintendo Entertainment System\n",
+		"length=3\n", "timer=3\n", "ad_game=Mario\n", "end_time=", "/SAMvideos/NES-Mario.mp4\n"} {
+		if !strings.Contains(string(state), want) {
+			t.Fatalf("no %q in\n%s", want, state)
+		}
+	}
+	p.release <- struct{}{}
+	r.waitFor(t, "its game", func() bool { return r.status(t).Playing == "game" })
+	state, _ = os.ReadFile(r.root + "/tmp/SAM_state")
+	if s := string(state); !strings.Contains(s, "playing=game\n") || !strings.Contains(s, "rom_path=") || strings.Contains(s, "length=") {
+		t.Fatal(s)
+	}
+	if s := r.status(t); s.Length != 0 || s.AdGame != "" || s.Core != "nes" {
+		t.Fatalf("%+v", s)
+	}
+	r.call(t, "stop", "")
+}

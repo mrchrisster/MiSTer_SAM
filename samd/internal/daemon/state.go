@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/launch"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/session"
 )
 
 // StateFile writes /tmp/SAM_state in the format the test branch's control
@@ -40,6 +41,37 @@ func (s StateFile) Playing(mode string, timer time.Duration, started time.Time, 
 		"core=" + clean(g.Core),
 		"setname=" + clean(setname),
 		"game_kept=no",
+		"playing=game",
+		"system=" + clean(g.Pretty),
+	}
+	return s.write(lines)
+}
+
+// Video records a video (a TV commercial or another video) now shown.
+// timer and length are its length in seconds, 0 when unknown (then no
+// end_time); game is its title, rom_path the file, core / system what it
+// advertises (empty when unknown), ad_game the game it is for.
+func (s StateFile) Video(mode string, st session.Status) error {
+	secs := int((st.Timer + time.Second/2) / time.Second)
+	lines := []string{
+		"active=yes",
+		"mode=" + mode,
+		fmt.Sprintf("timer=%d", secs),
+		fmt.Sprintf("start_time=%d", st.StartedAt.Unix()),
+		fmt.Sprintf("owner_pid=%d", os.Getpid()),
+		fmt.Sprintf("owner_start=%d", procStart()),
+		"game=" + clean(st.Game.Name),
+		"rom_path=" + clean(st.Game.Path),
+		"core=" + clean(st.Game.Core),
+		"setname=",
+		"game_kept=no",
+		"playing=" + st.Playing,
+		"system=" + clean(st.Game.Pretty),
+		fmt.Sprintf("length=%d", secs),
+		"ad_game=" + clean(st.AdGame),
+	}
+	if st.Timer > 0 {
+		lines = append(lines, fmt.Sprintf("end_time=%d", st.StartedAt.Add(st.Timer).Unix()))
 	}
 	return s.write(lines)
 }

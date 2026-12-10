@@ -49,6 +49,10 @@ type Picker struct {
 	// minute, so the session does not play plain videos until a restart.
 	ReloadTVC func() []Commercial
 
+	// Describe names the core and game a video advertises, from the
+	// commercial lists (ok false: not a listed commercial). Optional.
+	Describe func(name string) (core, game string, ok bool)
+
 	mu       sync.Mutex
 	n        int
 	reloaded time.Time
@@ -201,7 +205,7 @@ func (p *Picker) video() (picker.Pick, bool) {
 						continue
 					}
 					p.remember(c.Video.Name)
-					return picker.Pick{Core: c.Core, Path: game, Video: file}, true
+					return picker.Pick{Core: c.Core, Path: game, Video: file, VideoCore: c.Core, VideoGame: c.Title}, true
 				}
 				file, err := p.Fetch(ctx, c.Video)
 				if err != nil {
@@ -209,7 +213,7 @@ func (p *Picker) video() (picker.Pick, bool) {
 					return picker.Pick{}, false
 				}
 				p.remember(c.Video.Name)
-				return picker.Pick{Core: c.Core, Path: game, Video: file}, true
+				return picker.Pick{Core: c.Core, Path: game, Video: file, VideoCore: c.Core, VideoGame: c.Title}, true
 			}
 		}
 		if waiting {
@@ -241,8 +245,9 @@ func (p *Picker) video() (picker.Pick, bool) {
 		if len(here) == 0 {
 			return picker.Pick{}, false
 		}
-		file, _ := p.Cached(pickOne(p.Rand, here))
-		return picker.Pick{Video: file}, true
+		v := pickOne(p.Rand, here)
+		file, _ := p.Cached(v)
+		return p.plain(v, file), true
 	}
 	v := pickOne(p.Rand, vids)
 	file, err := p.Fetch(ctx, v)
@@ -250,5 +255,17 @@ func (p *Picker) video() (picker.Pick, bool) {
 		p.Log("video %s: %v", v.Name, err)
 		return picker.Pick{}, false
 	}
-	return picker.Pick{Video: file}, true
+	return p.plain(v, file), true
+}
+
+// plain is a pick of a video on its own, named by the commercial lists
+// when it is in them.
+func (p *Picker) plain(v Video, file string) picker.Pick {
+	pk := picker.Pick{Video: file}
+	if p.Describe != nil {
+		if core, game, ok := p.Describe(v.Name); ok {
+			pk.VideoCore, pk.VideoGame = core, game
+		}
+	}
+	return pk
 }

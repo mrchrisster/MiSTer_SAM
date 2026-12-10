@@ -455,7 +455,7 @@ samd version
 
 - `/tmp/SAM_Game.txt`: the game showing now, as "Name (core)" (handy for OBS).
 - `/tmp/SAM_Games.log`: every game SAM launched this boot, with the time.
-- `/tmp/SAM_state`: key=value state (active, mode, game, path, core, timer, start time).
+- `/tmp/SAM_state`: key=value state (active, mode, playing (game, commercial or video), game, path, core, system, timer, start time; for a video its length and end time).
 - `/tmp/samd.log`: the engine's log.
 
 ## New games, USB drives and network shares

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"sort"
 	"strings"
 )
 
@@ -144,6 +145,24 @@ func Commercials(videos []Video, tvc map[string]map[string]string) []Commercial 
 		}
 	}
 	return out
+}
+
+// Lookup finds a video in the commercial lists: the core and game title
+// it advertises. Cores are tried in name order, so a video two lists
+// name (GB in sgb_tvc and gb_tvc) always gets the same answer.
+func Lookup(tvc map[string]map[string]string, name string) (core, title string, ok bool) {
+	key := strings.ToLower(stem(name))
+	cs := make([]string, 0, len(tvc))
+	for c := range tvc {
+		cs = append(cs, c)
+	}
+	sort.Strings(cs)
+	for _, c := range cs {
+		if t, found := tvc[c][key]; found {
+			return c, t, true
+		}
+	}
+	return "", "", false
 }
 
 // FindGame returns the first game in a core's list whose file name

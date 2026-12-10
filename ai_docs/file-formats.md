@@ -151,7 +151,34 @@ rom_path=/media/fat/games/NES/Super Mario Bros. (World).nes
 core=nes
 setname=NES            tty2oled picture / MRA setname
 game_kept=no
+playing=game           game, commercial or video
+system=Nintendo Entertainment System   the core's pretty name
 ```
+
+While a SAM video plays (a TV commercial, or another video):
+
+```
+active=yes
+mode=normal
+timer=16               the video's length in s; 0 when it can't be read (then no end_time)
+start_time=1733650000
+owner_pid=1234
+owner_start=5678
+game=Mario Party 3 Rest in Pieces     the title, from the file name
+rom_path=/tmp/.SAM_tmp/SAMvideos/N64-Mario Party 3 Rest in Pieces.mp4
+core=n64               the system it advertises (commercial lists); empty when unknown
+setname=
+game_kept=no
+playing=commercial     commercial (in the commercial lists, or the name says so) or video
+system=Nintendo N64    the core's pretty name, else the file name's prefix ("N64"); may be empty
+length=16              as timer
+ad_game=Mario Party 3  the game it advertises, from the commercial lists; may be empty
+end_time=1733650016    start_time + length
+```
+
+The length is read from the file's header (MP4 `mvhd`, AVI `avih`); `.mkv` has none.
+The `status` socket command gives the same: `playing`, `length`, `ad_game`, and
+`remaining` counted from the length.
 
 After a session: `active=no`, `mode=normal`, the last game, and `game_kept=yes`
 if the user kept playing it.

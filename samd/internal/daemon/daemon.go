@@ -545,7 +545,13 @@ func (d *Daemon) build() (*session.Session, error) {
 		},
 		// Videos play with sound: lift SAM's mute first; the next game
 		// mutes again as it launches.
-		Video: playVideo,
+		Video:       playVideo,
+		VideoLength: video.Duration,
+		OnVideo: func(st session.Status) {
+			if err := state.Video(mode, st); err != nil {
+				d.o.Log("SAM_state: %v", err)
+			}
+		},
 		BeforeVideo: func() {
 			static.stop()
 			afterVideo = true
@@ -657,7 +663,15 @@ type StatusData struct {
 	Started   int64  `json:"started,omitempty"`
 	Remaining int    `json:"remaining,omitempty"`
 	Paused    bool   `json:"paused,omitempty"`
-	Version   string `json:"version"`
+	// Playing: "game", "commercial" or "video" (while active). For a
+	// video, Game is its title, Path the file, Core / System what it
+	// advertises (absent when unknown), Length its length in seconds
+	// (absent when unknown; then no Remaining either) and AdGame the
+	// game the commercial is for.
+	Playing string `json:"playing,omitempty"`
+	Length  int    `json:"length,omitempty"`
+	AdGame  string `json:"ad_game,omitempty"`
+	Version string `json:"version"`
 	// While no session runs: seconds until SAM starts on its own, or why
 	// it won't (IdleNote); IdleIn is absent when there is no watcher.
 	IdleIn *int `json:"idle_in,omitempty"`
@@ -689,7 +703,13 @@ func (d *Daemon) status() StatusData {
 	if st.Active {
 		out.Core, out.Game, out.Path, out.System = st.Game.Core, st.Game.Name, st.Game.Path, st.Game.Pretty
 		out.Started = st.StartedAt.Unix()
-		out.Remaining = int(time.Until(st.StartedAt.Add(st.Timer)).Seconds())
+		out.Playing, out.AdGame = st.Playing, st.AdGame
+		if st.Timer > 0 {
+			out.Remaining = max(0, int(time.Until(st.StartedAt.Add(st.Timer)).Seconds()))
+		}
+		if st.Playing != "game" && st.Timer > 0 {
+			out.Length = int((st.Timer + time.Second/2) / time.Second)
+		}
 		if st.Paused {
 			out.Paused, out.Remaining = true, int(st.Left.Seconds())
 		}

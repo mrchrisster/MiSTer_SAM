@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/cores"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/launch"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/mister"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/picker"
@@ -121,6 +122,11 @@ type Config struct {
 	// when it ends or ctx is cancelled. BeforeVideo runs first (sound on).
 	Video       func(ctx context.Context, file string) error
 	BeforeVideo func()
+	// VideoLength reads a video file's length (ok false: unknown). It
+	// sets Status.Timer while the video plays.
+	VideoLength func(file string) (time.Duration, bool)
+	// OnVideo runs as a video starts, with its Status (the state file).
+	OnVideo func(Status)
 
 	MenuPath string // default /media/fat/menu.rbf
 	// BeforeMenu waits, briefly, for a game that is still loading.
@@ -156,6 +162,14 @@ type Status struct {
 	Timer     time.Duration
 	Paused    bool          // the timer is stopped; Left is what remains
 	Left      time.Duration // with Paused
+	// Playing is "game", or for a video "commercial" (a TV commercial:
+	// in the commercial lists, or its file name says so) or "video".
+	// While a video plays, Game.Name is its title from the file name,
+	// Game.Path the file, Game.Core / Game.Pretty the system it is for
+	// (empty when unknown), Timer its length (0 when unknown), and
+	// AdGame the game it advertises, from the commercial lists.
+	Playing string
+	AdGame  string
 }
 
 // Session runs one attract session.
@@ -375,7 +389,7 @@ func (s *Session) launchNext(ctx context.Context, core, path string, events <-ch
 		core = ""
 		var pending *Event
 		if pick.Video != "" && s.cfg.Video != nil {
-			ev, ok := s.playVideo(ctx, pick.Video, events)
+			ev, ok := s.playVideo(ctx, pick, events)
 			if ctx.Err() != nil {
 				return launch.Game{}, nil, nil, nil, ctx.Err()
 			}
@@ -404,7 +418,7 @@ func (s *Session) launchNext(ctx context.Context, core, path string, events <-ch
 		}()
 		game, err := s.cfg.Launcher.Launch(gctx, pick.Core, pick.Path)
 		if err == nil {
-			st := Status{Active: true, Game: game, StartedAt: s.cfg.Now(), Timer: s.cfg.GameTimer}
+			st := Status{Active: true, Game: game, StartedAt: s.cfg.Now(), Timer: s.cfg.GameTimer, Playing: "game"}
 			s.setStatus(st)
 			s.cfg.History.Push(game)
 			if s.cfg.ClearActivity != nil {
@@ -441,17 +455,23 @@ func (s *Session) launchNext(ctx context.Context, core, path string, events <-ch
 }
 
 // playVideo plays one video, ending early on an event that matters.
-func (s *Session) playVideo(ctx context.Context, file string, events <-chan Event) (Event, bool) {
+func (s *Session) playVideo(ctx context.Context, pick picker.Pick, events <-chan Event) (Event, bool) {
+	file := pick.Video
 	if s.cfg.BeforeVideo != nil {
 		s.cfg.BeforeVideo()
 	}
+	st := VideoStatus(pick, s.cfg.VideoLength)
 	vctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	done := make(chan error, 1)
+	st.StartedAt = s.cfg.Now()
 	go func() { done <- s.cfg.Video(vctx, file) }()
-	title, label := VideoTitle(file)
-	s.setStatus(Status{Active: true, Game: launch.Game{Name: title, Pretty: label, Path: file}, StartedAt: s.cfg.Now()})
-	s.cfg.Log("playing video %s: %s", label, title)
+	s.setStatus(st)
+	if s.cfg.OnVideo != nil {
+		s.cfg.OnVideo(st)
+	}
+	_, label := VideoTitle(file)
+	s.cfg.Log("playing video %s: %s", label, st.Game.Name)
 	var ev Event
 	ok := false
 wait:
@@ -786,6 +806,28 @@ func (s *Session) dropInput(events <-chan Event) (Event, bool) {
 			return Event{}, false
 		}
 	}
+}
+
+// VideoStatus describes a video pick for the status and state file
+// (StartedAt left for the caller). length may be nil.
+func VideoStatus(pick picker.Pick, length func(string) (time.Duration, bool)) Status {
+	title, label := VideoTitle(pick.Video)
+	st := Status{Active: true, Playing: "video", AdGame: pick.VideoGame,
+		Game: launch.Game{Name: title, Path: pick.Video, Core: pick.VideoCore}}
+	if pick.VideoCore != "" || label != "Video" {
+		st.Playing = "commercial"
+	}
+	if c, ok := cores.Get(pick.VideoCore); ok {
+		st.Game.Pretty = c.Pretty
+	} else if sys, ok := strings.CutSuffix(label, " commercial"); ok {
+		st.Game.Pretty = sys // the file name's prefix: "N64", "Arcade"
+	}
+	if length != nil {
+		if d, ok := length(pick.Video); ok {
+			st.Timer = d
+		}
+	}
+	return st
 }
 
 // VideoTitle turns a video file's name into words for the controller and

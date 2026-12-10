@@ -45,6 +45,10 @@ type Pick struct {
 	Core  string
 	Path  string // ROM, MRA or MGL path; for amiga, the MegaAGS title
 	Video string // SAM video: a video to play first; with no Core, the video alone
+	// With Video: the core and game title a commercial advertises, from
+	// the commercial lists, when it is one (also for a commercial whose
+	// game is not played after it). For the state file and `status`.
+	VideoCore, VideoGame string
 }
 
 // Picker holds one session's state.
