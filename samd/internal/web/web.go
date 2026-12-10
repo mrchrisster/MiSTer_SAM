@@ -68,7 +68,8 @@ func Get(ctx context.Context, url string, timeout time.Duration, w io.Writer, ma
 // after limit in all, and a dropped transfer resumes where it stopped
 // instead of starting over (curl's own --retry restarts from byte 0:
 // three tries of 300 s each had a session wait 15 minutes for nothing).
-func GetFile(ctx context.Context, url, dst string, limit time.Duration) error {
+// A file over max bytes (0: no limit) is refused.
+func GetFile(ctx context.Context, url, dst string, limit time.Duration, max int64) error {
 	start := time.Now()
 	var err error
 	for try := 0; try < 5; try++ {
@@ -78,6 +79,9 @@ func GetFile(ctx context.Context, url, dst string, limit time.Duration) error {
 		}
 		args := []string{"-fsSL", "--connect-timeout", "15", "--speed-limit", "4096", "--speed-time", "60",
 			"--max-time", strconv.Itoa(int(left.Seconds())), "-o", dst}
+		if max > 0 {
+			args = append(args, "--max-filesize", strconv.FormatInt(max, 10))
+		}
 		if st, e := os.Stat(dst); e == nil && st.Size() > 0 {
 			args = append(args, "-C", "-")
 		}
@@ -97,8 +101,8 @@ func GetFile(ctx context.Context, url, dst string, limit time.Duration) error {
 		} else {
 			err = fmt.Errorf("download %s: %w", url, err)
 		}
-		// 22: an HTTP error (404, 403): trying again will not help.
-		if cmd.ProcessState != nil && cmd.ProcessState.ExitCode() == 22 {
+		// 22: an HTTP error (404, 403); 63: over max. Trying again will not help.
+		if c := cmd.ProcessState; c != nil && (c.ExitCode() == 22 || c.ExitCode() == 63) {
 			return err
 		}
 	}

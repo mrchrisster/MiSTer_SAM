@@ -24,6 +24,7 @@ type Video struct {
 	Name string // file name
 	URL  string // archive.org download URL, or empty for a local file
 	Path string // local path, if already on the card or in /tmp
+	Size int64  // bytes, from archive.org's listing; 0 unknown
 }
 
 // playable are the containers the H264 core's player opens. H.264 plays on
@@ -40,6 +41,7 @@ func ParseArchiveFiles(r io.Reader, item string) ([]Video, error) {
 			Source string `xml:"source,attr"`
 			Width  int    `xml:"width"`
 			Height int    `xml:"height"`
+			Size   int64  `xml:"size"`
 		} `xml:"file"`
 	}
 	if err := xml.NewDecoder(r).Decode(&doc); err != nil {
@@ -51,7 +53,7 @@ func ParseArchiveFiles(r io.Reader, item string) ([]Video, error) {
 			continue
 		}
 		u := "https://archive.org/download/" + item + "/" + escapePath(f.Name)
-		out = append(out, Video{Name: path.Base(f.Name), URL: u})
+		out = append(out, Video{Name: path.Base(f.Name), URL: u, Size: f.Size})
 	}
 	return out, nil
 }

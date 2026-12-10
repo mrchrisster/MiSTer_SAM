@@ -19,7 +19,10 @@ import (
 type Fetcher struct {
 	Dir    string
 	Keep   bool // keep_local_copy: never prune
-	MaxTmp int  // files kept in a /tmp Dir; default 3
+	MaxTmp int  // files kept in a /tmp Dir; default 2
+	// MaxSize refuses a download over this many bytes (0: no limit): in
+	// /tmp a video takes the MiSTer's RAM.
+	MaxSize int64
 	Log    func(format string, a ...any)
 
 	bg *background
@@ -31,9 +34,25 @@ type background struct {
 	running bool
 }
 
-// NewFetcher is a Fetcher that can download in the background.
+// TmpMaxSize is the largest video downloaded into /tmp, which is RAM: the
+// MiSTer has 491 MB and no swap, and three cached 138 MB videos (Christoph's
+// home MiSTer, 2026-12-09) leave too little for anything to start. With two
+// kept and one downloading, videos hold at most 120 MB.
+const TmpMaxSize = 40 << 20
+
+// NewFetcher is a Fetcher that can download in the background. Without
+// keep (downloads in /tmp, RAM), files over TmpMaxSize are refused.
 func NewFetcher(dir string, keep bool, log func(string, ...any)) *Fetcher {
-	return &Fetcher{Dir: dir, Keep: keep, Log: log, bg: &background{}}
+	f := &Fetcher{Dir: dir, Keep: keep, Log: log, bg: &background{}}
+	if !keep {
+		f.MaxSize = TmpMaxSize
+	}
+	return f
+}
+
+// TooBig reports a video this Fetcher will not download.
+func (f *Fetcher) TooBig(v Video) bool {
+	return f.MaxSize > 0 && v.Path == "" && v.Size > f.MaxSize
 }
 
 // fetchLimit bounds one download, however slow the link: past it the
@@ -112,7 +131,10 @@ func (f *Fetcher) Fetch(ctx context.Context, v Video) (string, error) {
 	}
 	tmp := dst + ".part"
 	os.Remove(tmp)
-	if err := web.GetFile(ctx, v.URL, tmp, fetchLimit); err != nil {
+	if f.TooBig(v) {
+		return "", errors.New("too large to keep in RAM")
+	}
+	if err := web.GetFile(ctx, v.URL, tmp, fetchLimit, f.MaxSize); err != nil {
 		os.Remove(tmp)
 		return "", err
 	}
@@ -139,7 +161,7 @@ func safeName(n string) string {
 func (f *Fetcher) prune(keep string) {
 	max := f.MaxTmp
 	if max == 0 {
-		max = 3
+		max = 2
 	}
 	entries, _ := os.ReadDir(f.Dir)
 	type fi struct {

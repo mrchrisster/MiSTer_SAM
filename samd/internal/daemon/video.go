@@ -74,6 +74,21 @@ func (d *Daemon) withVideo(v ini.Values, inner session.Picker, cores []string, m
 		dir = path
 	}
 	f := video.NewFetcher(dir, keep, d.o.Log)
+	// Downloads in RAM: leave out the videos too large for it.
+	small := vids[:0:0]
+	for _, x := range vids {
+		if !f.TooBig(x) {
+			small = append(small, x)
+		}
+	}
+	if n := len(vids) - len(small); n > 0 {
+		d.o.Log("SAM video: leaving out %d videos over %d MB (downloads go to RAM; keep_local_copy=\"Yes\" saves them to the SD card instead)", n, video.TmpMaxSize>>20)
+		vids = small
+	}
+	if len(vids) == 0 {
+		d.o.Log("SAM video: no videos small enough; playing games only")
+		return videoSetup{}, false
+	}
 	vp := &video.Picker{
 		Inner:    inner,
 		Freq:     v.Lower("samvideo_freq", "alternate"),

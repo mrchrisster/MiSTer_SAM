@@ -61,7 +61,7 @@ func TestGetFileResumes(t *testing.T) {
 	}))
 	defer srv.Close()
 	dst := t.TempDir() + "/v.mp4"
-	if err := GetFile(context.Background(), srv.URL+"/v.mp4", dst, time.Minute); err != nil {
+	if err := GetFile(context.Background(), srv.URL+"/v.mp4", dst, time.Minute, 0); err != nil {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(dst)
@@ -71,7 +71,7 @@ func TestGetFileResumes(t *testing.T) {
 	if len(ranges) != 2 || ranges[1] != "bytes=100000-" {
 		t.Fatalf("requests %q: the second should resume at 100000", ranges)
 	}
-	if err := GetFile(context.Background(), srv.URL+"/gone", dst+"2", time.Minute); err == nil {
+	if err := GetFile(context.Background(), srv.URL+"/gone", dst+"2", time.Minute, 0); err == nil {
 		t.Fatal("no error for a failed download")
 	}
 }

@@ -255,8 +255,9 @@ full-size frame buffer; every other core keeps your settings.
   decoded on the ARM at about half a CPU core). The commercials lists name the
   older collection's files, so commercials mode has about 600 to pick from.
   The file list is cached in `/tmp` for a day. Videos are downloaded in the
-  background, one at a time, into `/tmp/.SAM_tmp/SAMvideos` (RAM; the newest 3
-  are kept). SAM never waits for a download: a video turn plays a video that is
+  background, one at a time, into `/tmp/.SAM_tmp/SAMvideos` (RAM; the newest 2
+  are kept, and videos over 40 MB are left out, since the MiSTer has only
+  491 MB). SAM never waits for a download: a video turn plays a video that is
   already here, or a game while the next one downloads. So right after SAM
   starts, the first turns are games. A slow link only delays the videos; a
   dropped download resumes where it stopped, and one that stalls (under 4 KB/s
@@ -264,7 +265,7 @@ full-size frame buffer; every other core keeps your settings.
 - `local`: your own `.mp4`, `.m4v`, `.mov`, `.mkv` or `.avi` files in `samvideo_path`
   (default `/media/fat/video`).
 - With `keep_local_copy="Yes"`, archive.org downloads are saved to
-  `samvideo_path` on the SD card and never pruned.
+  `samvideo_path` on the SD card and never pruned, and large videos play too.
 
 `youtube` is no longer supported; it falls back to archive.org.
 
