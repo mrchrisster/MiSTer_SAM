@@ -412,3 +412,22 @@ func TestListingAllMergesCollections(t *testing.T) {
 		t.Fatal("no error when nothing is reachable")
 	}
 }
+
+// Kids mode: a plain video plays only when Allow says so, also as the
+// fallback when no commercial matches; with none allowed, a game plays.
+func TestPickerAllowLimitsPlainVideos(t *testing.T) {
+	p, g, _ := newPicker("only")
+	p.Videos = []Video{{Name: "N64-Hexen.mp4"}, {Name: "NES-Tetris.mp4"}}
+	p.Allow = func(v Video) bool { return v.Name == "NES-Tetris.mp4" }
+	for i := 0; i < 10; i++ {
+		if pk, _ := p.Next(); pk.Video != "/tmp/NES-Tetris.mp4" {
+			t.Fatalf("pick %+v", pk)
+		}
+	}
+	p.TVC = true
+	p.Commercials = []Commercial{{Video: Video{Name: "N64-Hexen.mp4"}, Core: "nes", Title: "Hexen"}}
+	p.Allow = func(Video) bool { return false }
+	if pk, _ := p.Next(); pk.Video != "" || pk.Core != "snes" || g.n != 1 {
+		t.Fatalf("no video allowed, yet %+v", pk)
+	}
+}

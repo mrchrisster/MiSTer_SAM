@@ -465,7 +465,7 @@ func (d *Daemon) build() (*session.Session, error) {
 	}
 	var playVideo func(context.Context, string) error
 	if mode != "m82" {
-		if vs, ok := d.withVideo(v, sp, corelist, func(core string) []string { return d.master(store, b, core) }); ok {
+		if vs, ok := d.withVideo(v, sp, corelist, pk.Playable); ok {
 			sp, playVideo = vs.picker, vs.play
 		}
 	}

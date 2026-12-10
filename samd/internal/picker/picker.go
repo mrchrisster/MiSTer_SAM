@@ -8,6 +8,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"strings"
+	"sync"
 
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/cores"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/index"
@@ -53,6 +54,9 @@ type Picker struct {
 	rotation []string            // cores not yet played this round
 	session  map[string][]string // filtered shuffle lists
 	last     string
+
+	playMu   sync.Mutex
+	playable map[string][]string // Playable's lists, built once a session
 }
 
 // ErrNoGames means no core in the corelist has a playable game.
@@ -193,6 +197,32 @@ func (p *Picker) rebuild(core string) []string {
 		}
 	}
 	return games
+}
+
+// Playable is every game of a core this session may play: its session
+// source (or full list) through the session's filters (ratings, path
+// filter, exclusions, blacklist), whatever norepeat has used up. SAM video
+// finds a commercial's game here, so a commercial never launches a game
+// the filters leave out (kids mode played Hexen after an N64 commercial).
+func (p *Picker) Playable(core string) []string {
+	p.playMu.Lock()
+	defer p.playMu.Unlock()
+	if l, ok := p.playable[core]; ok {
+		return l
+	}
+	src, ok := p.cfg.Sources[core]
+	if !ok {
+		src = p.master(core)
+	}
+	l := lists.Apply(src, p.cfg.Filters(core)).Games
+	if len(l) > 0 {
+		// An empty list may be a scan that has not finished: try again.
+		if p.playable == nil {
+			p.playable = map[string][]string{}
+		}
+		p.playable[core] = l
+	}
+	return l
 }
 
 // sessionList returns the filtered shuffle list, filling it when empty.

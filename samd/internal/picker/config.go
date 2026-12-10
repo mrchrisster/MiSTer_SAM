@@ -46,6 +46,7 @@ func FiltersFromIni(v ini.Values, gamelistDir, ratedDir string) func(core string
 			Exclude:      exclude,
 			DiscCore:     c.Disc(),
 			Arcade:       core == "arcade",
+			Amiga:        core == "amiga",
 			Rating:       rating,
 		}
 		if f.Arcade && f.ArcadeOrient != "" {
@@ -53,11 +54,12 @@ func FiltersFromIni(v ini.Values, gamelistDir, ratedDir string) func(core string
 		}
 		f.CategoryExclude = lists.ReadLines(filepath.Join(gamelistDir, core+"_gamelist_exclude.txt"))
 		f.UserExclude = lists.ReadLines(filepath.Join(gamelistDir, core+"_excludelist.txt"))
-		if rating != "no" && core != "amiga" {
+		if rating != "no" {
+			// Kids with no list for the core keeps nothing (Apply), so a
+			// core that reaches the session another way (GOAT, a one-core
+			// pick, a commercial) never plays unrated games. Mature with no
+			// list leaves the core as it is, as main does.
 			f.Rated = lists.ReadLines(ratedFile(ratedDir, core, rating))
-			if f.Rated == nil {
-				f.Rating = "no"
-			}
 		}
 		if useBlacklist {
 			// SAM's shipped list (Update SAM replaces it) plus the user's own

@@ -25,8 +25,12 @@ type Picker struct {
 	Videos      []Video
 	Commercials []Commercial
 	Cores       []string                   // the session's corelist
-	Master      func(core string) []string // a core's full game list
-	Fetch       func(context.Context, Video) (string, error)
+	Master      func(core string) []string // the games a core may play this session (filtered)
+	// Allow, when set, says which plain videos may play (a ratings mode:
+	// only commercials for games the ratings keep). Commercials with a
+	// game are checked through Master instead.
+	Allow func(Video) bool
+	Fetch func(context.Context, Video) (string, error)
 	// Cached and Prefetch, when set, keep a pick from waiting on a
 	// download: only a video already here plays, and one that is not is
 	// downloaded in the background for a later turn (a game plays now).
@@ -212,6 +216,15 @@ func (p *Picker) video() (picker.Pick, bool) {
 			return picker.Pick{}, false // a game now; the commercial when it is here
 		}
 		p.Log("no commercial matches a game you have; playing a plain video")
+	}
+	if p.Allow != nil {
+		ok := vids[:0:0]
+		for _, v := range vids {
+			if p.Allow(v) {
+				ok = append(ok, v)
+			}
+		}
+		vids = ok
 	}
 	if len(vids) == 0 {
 		return picker.Pick{}, false
