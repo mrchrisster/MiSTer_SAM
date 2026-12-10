@@ -66,7 +66,6 @@ Bubble Bobble - Old & New
 Car Battler Joe 
 Cars 
 Cars Mater-National Championship 
-Castlevania - Aria of Sorrow 
 Castlevania - Minuet Of Dawn 
 Charlie and the Chocolate Factory 
 Charlotte's Web 
@@ -241,7 +240,6 @@ Mega Man Battle Network 4 Red Sun
 Mega Man Battle Network 5 Team Colonel 
 Mega Man Battle Network 5 Team ProtoMan 
 Mega Man Battle Network 6 Cybeast Falzar 
-Metal Slug Advance 
 Micro Machines 
 Midnight Club - Street Racing 
 Millipede, Super Breakout, Lunar Lander 
@@ -270,7 +268,6 @@ Nicktoons - Battle for Volcano Island
 Nicktoons - Freeze Frame Frenzy 
 Ninja Cop 
 Oddworld - Munch's Oddysee 
-Onimusha Tactics 
 Oriental Blue - Ao no Tengai 
 Ougon no Taiyo 
 Over the Hedge 
@@ -423,7 +420,6 @@ Tiger Woods PGA Tour 2004
 Tiger Woods PGA Tour Golf 
 Tiny Toon Adventures - Busters Bad Dream 
 Tokyo Xtreme Racer Advance 
-Tom Clancy's Splinter Cell 
 Tom and Jerry - Infurnal Escape 
 Tom and Jerry - The Magic Ring 
 Tom and Jerry Tales 
