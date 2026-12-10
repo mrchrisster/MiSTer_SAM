@@ -129,7 +129,23 @@ func (p *Picker) Next() (picker.Pick, error) {
 		}
 	}
 	n := len(p.Videos) + len(p.Commercials)
+	tvcAlt := p.TVC && p.Freq == "alternate" && len(p.Commercials) > 0
 	p.mu.Unlock()
+	if tvcAlt {
+		// Commercials alternate with games as main does: a commercial and
+		// then its game, then the next commercial. Its game is the game
+		// turn, so a turn that plays another game after it (two games
+		// back to back) is only taken while no commercial is ready (still
+		// downloading: a game now) or none matches (plain videos then
+		// alternate with games below).
+		pk, state := p.commercial()
+		switch state {
+		case tvcPicked:
+			return pk, nil
+		case tvcWaiting:
+			return p.Inner.Next()
+		}
+	}
 	if n > 0 && p.videoTurn() {
 		if pk, ok := p.video(); ok {
 			return pk, nil
@@ -168,51 +184,15 @@ func (p *Picker) Unplayable(file string) {
 
 func (p *Picker) video() (picker.Pick, bool) {
 	p.mu.Lock()
-	vids, tvc := p.Videos, p.Commercials
+	vids := p.Videos
 	p.mu.Unlock()
 	ctx := context.Background()
 	if p.TVC {
-		enabled := map[string]bool{}
-		for _, c := range p.Cores {
-			enabled[c] = true
-		}
-		// A commercial played lately waits while another one can play.
-		// When every one has played, a new round starts (but not with the
-		// one just shown).
-		waiting := false
-		for pass := 0; pass < 3; pass++ {
-			if pass == 1 {
-				p.newRound()
-			}
-			for _, i := range p.Rand.Perm(len(tvc)) {
-				c := tvc[i]
-				if !enabled[c.Core] || pass < 2 && p.played(c.Video.Name) {
-					continue
-				}
-				game := FindGame(p.Master(c.Core), c.Title)
-				if game == "" {
-					continue
-				}
-				if p.Cached != nil {
-					file, ok := p.Cached(c.Video)
-					if !ok {
-						p.Prefetch(c.Video)
-						waiting = true
-						continue
-					}
-					p.remember(c.Video.Name)
-					return picker.Pick{Core: c.Core, Path: game, Video: file}, true
-				}
-				file, err := p.Fetch(ctx, c.Video)
-				if err != nil {
-					p.Log("commercial %s: %v", c.Video.Name, err)
-					return picker.Pick{}, false
-				}
-				p.remember(c.Video.Name)
-				return picker.Pick{Core: c.Core, Path: game, Video: file}, true
-			}
-		}
-		if waiting {
+		pk, state := p.commercial()
+		switch state {
+		case tvcPicked, tvcFailed:
+			return pk, state == tvcPicked
+		case tvcWaiting:
 			return picker.Pick{}, false // a game now; the commercial when it is here
 		}
 		p.Log("no commercial matches a game you have; playing a plain video")
@@ -251,4 +231,65 @@ func (p *Picker) video() (picker.Pick, bool) {
 		return picker.Pick{}, false
 	}
 	return picker.Pick{Video: file}, true
+}
+
+type tvcState int
+
+const (
+	tvcNone    tvcState = iota // no commercial matches a game the session may play
+	tvcPicked                  // a commercial and its game
+	tvcWaiting                 // matching ones are still downloading
+	tvcFailed                  // the download failed (no fallback this turn)
+)
+
+// commercial picks a commercial whose game the session may play.
+func (p *Picker) commercial() (picker.Pick, tvcState) {
+	p.mu.Lock()
+	tvc := p.Commercials
+	p.mu.Unlock()
+	ctx := context.Background()
+	enabled := map[string]bool{}
+	for _, c := range p.Cores {
+		enabled[c] = true
+	}
+	// A commercial played lately waits while another one can play.
+	// When every one has played, a new round starts (but not with the
+	// one just shown).
+	waiting := false
+	for pass := 0; pass < 3; pass++ {
+		if pass == 1 {
+			p.newRound()
+		}
+		for _, i := range p.Rand.Perm(len(tvc)) {
+			c := tvc[i]
+			if !enabled[c.Core] || pass < 2 && p.played(c.Video.Name) {
+				continue
+			}
+			game := FindGame(p.Master(c.Core), c.Title)
+			if game == "" {
+				continue
+			}
+			if p.Cached != nil {
+				file, ok := p.Cached(c.Video)
+				if !ok {
+					p.Prefetch(c.Video)
+					waiting = true
+					continue
+				}
+				p.remember(c.Video.Name)
+				return picker.Pick{Core: c.Core, Path: game, Video: file}, tvcPicked
+			}
+			file, err := p.Fetch(ctx, c.Video)
+			if err != nil {
+				p.Log("commercial %s: %v", c.Video.Name, err)
+				return picker.Pick{}, tvcFailed
+			}
+			p.remember(c.Video.Name)
+			return picker.Pick{Core: c.Core, Path: game, Video: file}, tvcPicked
+		}
+	}
+	if waiting {
+		return picker.Pick{}, tvcWaiting
+	}
+	return picker.Pick{}, tvcNone
 }

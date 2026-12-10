@@ -431,3 +431,31 @@ func TestPickerAllowLimitsPlainVideos(t *testing.T) {
 		t.Fatalf("no video allowed, yet %+v", pk)
 	}
 }
+
+// Commercials mode, alternate: a commercial and its game, then the next
+// commercial, never a second game after a commercial's (Christoph,
+// 2026-12-10: Ken Griffey's commercial, its game, then Galaga '90). While
+// none is downloaded yet, a game plays and the commercial comes after it.
+func TestPickerCommercialsAlternateWithTheirGames(t *testing.T) {
+	p, g, _ := newPicker("alternate")
+	p.TVC = true
+	p.Commercials = []Commercial{{Video: Video{Name: "NES-Tetris.mp4"}, Core: "nes", Title: "Tetris"}}
+	for i := 0; i < 6; i++ {
+		pk, _ := p.Next()
+		if pk.Core != "nes" || pk.Video != "/tmp/NES-Tetris.mp4" {
+			t.Fatalf("pick %d: %+v (games in between: %d)", i, pk, g.n)
+		}
+	}
+	if g.n != 0 {
+		t.Fatalf("%d other games between commercials", g.n)
+	}
+	here := false
+	p.Cached = func(v Video) (string, bool) { return "/tmp/" + v.Name, here }
+	p.Prefetch = func(Video) { here = true }
+	if pk, _ := p.Next(); pk.Video != "" || g.n != 1 {
+		t.Fatalf("not downloaded yet, want a game: %+v", pk)
+	}
+	if pk, _ := p.Next(); pk.Video != "/tmp/NES-Tetris.mp4" || g.n != 1 {
+		t.Fatalf("downloaded, want the commercial: %+v", pk)
+	}
+}

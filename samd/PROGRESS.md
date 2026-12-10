@@ -71,6 +71,8 @@ Build the ARM binary:
       H264 core and player without asking; sam_start and the boot start fetch them too if a video mode is
       on and they're missing
 - [x] Hardware: watcher dry run + samindex comparison (Dec 8)
+- [x] commercials, alternate (Dec 10): a commercial and its game, then the next commercial, as main; another
+      game only while no commercial is downloaded yet (was: commercial + game, then a second game)
 - [x] kids mode holds for SAM video (Dec 10, the Hexen report): a commercial's game comes from the
       session's filtered list (`Picker.Playable`), not the full list; in kids mode archive.org videos play
       only if they advertise a game the ratings keep (local videos as they are); a core with no rated list
