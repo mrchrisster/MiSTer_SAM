@@ -27,7 +27,7 @@ Build the ARM binary:
 - [x] CI: .github/workflows/samd.yml (vet, tests incl. root bind tests, ARM build artifact)
 - [x] M82 kiosk and GOAT modes
 - [x] internal/video + daemon: SAM video on the H264 core (`h264player play FILE`, no mplayer, no MiSTer.ini
-      edits); archive.org 640x480_videogame_commercials-mp4 with the old item's MP4s as fallback, listing cached
+      edits); archive.org 640x480-retro-game-commercials (all 640x480 MP4), the two old items as fallback, listing cached
       in /tmp; downloads in /tmp (newest 3) or samvideo_path with keep_local_copy; samvideo_source=local;
       samvideo_tvc plays the commercial then its game; sound on during videos; no player or no videos = games only
 - [x] internal/extras + daemon: BGM over /tmp/bgm.sock (start bgm.sh if needed, play in cores, pause for

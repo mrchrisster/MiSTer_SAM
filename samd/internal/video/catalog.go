@@ -13,10 +13,15 @@ import (
 	"strings"
 )
 
-// Archive is the default commercials collection on archive.org (640x480
-// H.264 MP4s), with the older collection's MP4s as a fallback.
+// ArchiveItem is the commercials collection on archive.org: every
+// commercial re-encoded by Christoph to 640x480 H.264 MP4 (2026-12-10),
+// which the H264 core decodes itself. Only when it can't be listed are the
+// two older items used together: ArchiveOldMP4Item (H.264, mostly
+// 1280x960, above the core's 720p) and ArchiveFallbackItem (the XviD AVIs
+// the MP4s were made from, decoded on the ARM).
 const (
-	ArchiveItem         = "640x480_videogame_commercials-mp4"
+	ArchiveItem         = "640x480-retro-game-commercials"
+	ArchiveOldMP4Item   = "640x480_videogame_commercials-mp4"
 	ArchiveFallbackItem = "640x480_videogame_commercials"
 )
 

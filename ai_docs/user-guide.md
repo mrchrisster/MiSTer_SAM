@@ -250,12 +250,12 @@ full-size frame buffer; every other core keeps your settings.
 
 **Where videos come from** (`samvideo_source`):
 
-- `archive` (default): two archive.org collections together, one file per
-  name. `640x480_videogame_commercials-mp4` (H.264; most of its files are
-  1280x960, above the 720p the H264 core plays, which leaves about 50) and the
-  older `640x480_videogame_commercials` (about 650 AVIs, XviD at 640x480,
-  decoded on the ARM at about half a CPU core). The commercials lists name the
-  older collection's files, so commercials mode has about 600 to pick from.
+- `archive` (default): the archive.org collection
+  `640x480-retro-game-commercials`, every commercial as a 640x480 H.264 MP4
+  that the H264 core decodes itself. Only if it can't be listed does SAM fall
+  back to the two older items together (`640x480_videogame_commercials-mp4`,
+  mostly 1280x960 and too large for the core, and the XviD AVIs of
+  `640x480_videogame_commercials`, decoded on the ARM).
   The file list is cached in `/tmp` for a day. Videos are downloaded in the
   background, one at a time, into `/tmp/.SAM_tmp/SAMvideos` (RAM; the newest 2
   are kept, and videos over 40 MB are left out, since the MiSTer has only

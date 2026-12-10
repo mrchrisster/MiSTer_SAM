@@ -61,13 +61,18 @@ func (d *Daemon) withVideo(v ini.Values, inner session.Picker, cores []string, p
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		l := video.Listing{CacheDir: d.j(TmpDir), Base: d.o.ArchiveBase}
-		var from map[string]int
 		var err error
-		vids, from, err = l.All(ctx, video.ArchiveItem, video.ArchiveFallbackItem)
-		if err != nil {
-			d.o.Log("SAM video: archive.org listing: %v", err)
+		if vids, _, err = l.Videos(ctx, video.ArchiveItem); err == nil {
+			d.o.Log("SAM video: %d from %s", len(vids), video.ArchiveItem)
 		} else {
-			d.o.Log("SAM video: %d from %s, %d from %s", from[video.ArchiveItem], video.ArchiveItem, from[video.ArchiveFallbackItem], video.ArchiveFallbackItem)
+			d.o.Log("SAM video: archive.org listing: %v; trying the older collections", err)
+			var from map[string]int
+			vids, from, err = l.All(ctx, video.ArchiveOldMP4Item, video.ArchiveFallbackItem)
+			if err != nil {
+				d.o.Log("SAM video: archive.org listing: %v", err)
+			} else {
+				d.o.Log("SAM video: %d from %s, %d from %s", from[video.ArchiveOldMP4Item], video.ArchiveOldMP4Item, from[video.ArchiveFallbackItem], video.ArchiveFallbackItem)
+			}
 		}
 	}
 	if len(vids) == 0 {

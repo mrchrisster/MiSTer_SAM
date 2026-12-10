@@ -220,3 +220,42 @@ func TestCommercialInStatusAndState(t *testing.T) {
 	}
 	r.call(t, "stop", "")
 }
+
+// Christoph re-encoded every commercial to 640x480 MP4 (2026-12-10): that
+// item alone is listed, and the older ones (1280x960 MP4s, XviD AVIs) are
+// not even asked for while it answers.
+func TestArchiveNewItemOnly(t *testing.T) {
+	var mu sync.Mutex
+	var asked []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		asked = append(asked, r.URL.Path)
+		mu.Unlock()
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/640x480-retro-game-commercials_files.xml"):
+			w.Write([]byte(`<files><file name="NES-Mario.mp4" source="original"><width>640</width><height>480</height></file></files>`))
+		case strings.HasSuffix(r.URL.Path, "_files.xml"):
+			w.Write([]byte(`<files><file name="NES-Zelda.avi" source="original"/></files>`))
+		case strings.HasSuffix(r.URL.Path, ".mp4"):
+			w.Write([]byte("mp4"))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	p := &fakePlayer{installed: true, release: make(chan struct{})}
+	r := newRigWith(t, baseIni+`samvideo="Yes"
+samvideo_freq="only"
+`, func(root string) { cached(t, root) }, func(o *Options) { o.Player, o.ArchiveBase = p, srv.URL })
+	defer r.shutdown(t)
+	r.call(t, "start", "")
+	r.waitFor(t, "a video", func() bool { return len(p.files()) == 1 })
+	r.call(t, "stop", "")
+	mu.Lock()
+	defer mu.Unlock()
+	for _, a := range asked {
+		if strings.Contains(a, "videogame_commercials") || strings.HasSuffix(a, ".avi") {
+			t.Fatalf("asked the older items: %v", asked)
+		}
+	}
+}
