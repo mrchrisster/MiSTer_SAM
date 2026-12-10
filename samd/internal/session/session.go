@@ -93,6 +93,12 @@ type Config struct {
 	Cmd       mister.Commander
 	GameTimer time.Duration
 	Mode      string // normal, roulette, m82, samvideo (for SAM_state)
+	Rating    string // kids, mature or no: shown by the controller
+	// Corelist is the cores the session was built with (after the rating
+	// filter); Cores, when set, says which are still in play. Shown by
+	// the controller.
+	Corelist []string
+	Cores    func() []string
 
 	ListenJoy, ListenKeyboard, ListenMouse bool
 	PlayCurrent                            bool // ini playcurrentgame: any input keeps the game
@@ -237,6 +243,18 @@ func (s *Session) Status() Status {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.status
+}
+
+// Mode and Rating are the session's mode and rating filter, as built.
+func (s *Session) Mode() string   { return s.cfg.Mode }
+func (s *Session) Rating() string { return s.cfg.Rating }
+
+// Cores is the session's corelist and the cores of it still in play.
+func (s *Session) Cores() (corelist, active []string) {
+	if s.cfg.Cores != nil {
+		active = s.cfg.Cores()
+	}
+	return s.cfg.Corelist, active
 }
 
 func (s *Session) setStatus(st Status) {

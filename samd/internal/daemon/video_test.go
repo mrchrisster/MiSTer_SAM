@@ -130,6 +130,10 @@ func TestCommercialThenItsGameMuted(t *testing.T) {
 	}
 	p.release <- struct{}{}
 	r.waitFor(t, "its game", func() bool { s := r.status(t); return s.Core == "nes" && strings.HasSuffix(s.Path, "Mario.nes") })
+	r.waitFor(t, "SAM_state", func() bool {
+		b, _ := os.ReadFile(r.root + "/tmp/SAM_state")
+		return strings.Contains(string(b), "mode=commercials")
+	})
 	if !r.m.Mounted(r.root + ConfigDir + "/Volume.dat") {
 		t.Fatal("game not muted")
 	}

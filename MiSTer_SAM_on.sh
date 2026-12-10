@@ -3490,6 +3490,10 @@ function sam_update() { # sam_update (next command)
 			tmux kill-session -t MCP &>/dev/null
 			killall -q MiSTer_SAM_MCP MiSTer_SAM_joy.py MiSTer_SAM_keyboard.py MiSTer_SAM_mouse.py 2>/dev/null
 			ps -o pid,args | grep -E "MiSTer_SAM_on.sh (loop_core|initial_start)" | grep -v grep | awk '{print $1}' | xargs -r kill 2>/dev/null
+			# Its tty2oled helper (and the writers it piles up) and a list
+			# build in progress: samd starts its own.
+			ps -o pid,args | grep -E "MiSTer_SAM_tty2oled|/samindex( |$)" | grep -v grep | awk '{print $1}' | xargs -r kill 2>/dev/null
+			rm -f /tmp/.SAM_tmp/TTY_cmd_pipe
 			killall -q mplayer 2>/dev/null
 			old_engine_cleanup
 		fi

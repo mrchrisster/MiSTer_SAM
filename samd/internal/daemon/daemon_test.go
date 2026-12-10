@@ -155,10 +155,11 @@ func TestStartNextStop(t *testing.T) {
 	if r.status(t).Path == first {
 		t.Fatal("same game")
 	}
-	state, _ := os.ReadFile(r.root + "/tmp/SAM_state")
-	if !strings.Contains(string(state), "active=yes") || !strings.Contains(string(state), "core=snes") || !strings.Contains(string(state), "mode=normal") {
-		t.Fatalf("state %s", state)
-	}
+	// SAM_state is written just after the status shows the game.
+	r.waitFor(t, "the snes game in SAM_state", func() bool {
+		state, _ := os.ReadFile(r.root + "/tmp/SAM_state")
+		return strings.Contains(string(state), "active=yes") && strings.Contains(string(state), "core=snes") && strings.Contains(string(state), "mode=normal")
+	})
 	r.call(t, "stop", "")
 	r.waitFor(t, "stop", func() bool { return !r.status(t).Active })
 	if len(r.m.Binds) != 0 {
@@ -266,10 +267,11 @@ func TestRouletteOverlay(t *testing.T) {
 	if r.m.Mounted(r.root + ConfigDir + "/Volume.dat") {
 		t.Fatal("roulette muted")
 	}
-	state, _ := os.ReadFile(r.root + "/tmp/SAM_state")
-	if !strings.Contains(string(state), "mode=roulette") {
-		t.Fatalf("%s", state)
-	}
+	// SAM_state is written just after the status shows the game.
+	r.waitFor(t, "mode=roulette in SAM_state", func() bool {
+		state, _ := os.ReadFile(r.root + "/tmp/SAM_state")
+		return strings.Contains(string(state), "mode=roulette")
+	})
 	time.Sleep(50 * time.Millisecond)
 	put(t, r.root, TmpDir+"/SAM_Joy_Activity", "Button pushed") // listenjoy=No: ignored
 	time.Sleep(200 * time.Millisecond)
