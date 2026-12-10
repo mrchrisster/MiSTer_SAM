@@ -70,11 +70,12 @@ func TestFiltersMatchMain(t *testing.T) {
 		{name: "exclude words", f: Filters{Exclude: []string{"readme", "unsupported", "bios"}}},
 		{name: "category exclude", catex: []string{sample[3], sample[11]}},
 		{name: "user exclude", userex: []string{"Zelda (USA).nes", "/somewhere/else/Duck Hunt (USA).zip"}},
-		{name: "kids", f: Filters{Rating: "kids"}, rated: []string{"Super Mario Bros.", "Zelda", "Excitebike"}},
 		{name: "mature", f: Filters{Rating: "mature"}, rated: []string{"contra", "TETRIS"}},
 		{name: "blacklist", blacklist: []string{"Duck Hunt (USA)", "Galaga (USA)"}},
 		{name: "blacklist everything", f: Filters{PathFilter: "Duck"}, blacklist: []string{"Duck Hunt (USA)"}},
-		{name: "all together", f: Filters{PathFilter: "/NES/", DupeMode: "strict", Exclude: []string{"bios"}, Rating: "kids"},
+		// kids mode matches exact titles, not main's path substrings:
+		// TestKidsFilterExactTitles.
+		{name: "all together", f: Filters{PathFilter: "/NES/", DupeMode: "strict", Exclude: []string{"bios"}, Rating: "mature"},
 			rated: []string{"Mario", "Tetris", "Zelda"}, blacklist: []string{"Tetris (Japan)"}, userex: []string{"Zelda (USA).nes"}},
 	}
 	for _, c := range cases {
@@ -140,5 +141,26 @@ func TestStemKeepsTitleDots(t *testing.T) {
 		if got := Stem(in); got != want {
 			t.Errorf("Stem(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestKidsFilterExactTitles(t *testing.T) {
+	games := []string{
+		"/media/fat/games/GAMEBOY/Final Fantasy Legend III (USA).gb",
+		"/media/fat/games/GAMEBOY/Legend of Zelda, The - Link's Awakening (USA, Europe) (Rev 2).gb",
+		"/media/fat/games/GAMEBOY/Legend of Zelda, The - Link's Awakening (Japan).gb",
+		"/media/fat/games/NES/Legend/Contra (USA).nes",
+		"/media/fat/games/NES/Mega Man 2 (USA).nes",
+		"/media/fat/games/NES/Mega Man (USA).nes",
+		"/media/fat/games/NES/Super Mario Bros. (W) [!].nes",
+		"/media/fat/_Arcade/Street Fighter II - The World Warrior (World 910522).mra",
+		"Altered Beast",
+	}
+	rated := []string{"# a comment", "Legend ", "Legend of Zelda, The - Link's Awakening", "Mega Man",
+		"super mario bros.", "Street Fighter II: The World Warrior", "Altered_Beast"}
+	got := Apply(games, Filters{Rating: "kids", Rated: rated}).Games
+	want := []string{games[1], games[5], games[6], games[7], games[8]}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("got\n  %s\nwant\n  %s", strings.Join(got, "\n  "), strings.Join(want, "\n  "))
 	}
 }
