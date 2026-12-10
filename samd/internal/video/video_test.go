@@ -174,12 +174,15 @@ func TestFetchKeepNeverPrunes(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("v")) }))
 	defer srv.Close()
 	dir := t.TempDir()
-	f := Fetcher{Dir: dir, Keep: true, MaxTmp: 1}
+	// MinFree 1: the space guard (space_test.go) is not what this checks.
+	f := Fetcher{Dir: dir, Keep: true, MaxTmp: 1, MinFree: 1}
 	for _, n := range []string{"a.mp4", "b.mp4", "c.mp4"} {
 		f.Fetch(context.Background(), Video{Name: n, URL: srv.URL + "/" + n})
 	}
-	if entries, _ := os.ReadDir(dir); len(entries) != 3 {
-		t.Fatalf("kept %d files", len(entries))
+	for _, n := range []string{"a.mp4", "b.mp4", "c.mp4"} {
+		if _, err := os.Stat(filepath.Join(dir, n)); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 

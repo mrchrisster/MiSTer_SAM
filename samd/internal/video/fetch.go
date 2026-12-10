@@ -24,8 +24,14 @@ type Fetcher struct {
 	// /tmp a video takes the MiSTer's RAM.
 	MaxSize int64
 	Log     func(format string, a ...any)
+	// With Keep: the space guard (space.go). MinFree / MaxTotal default
+	// to KeepMinFree / KeepMaxTotal; Listed names the archive.org files
+	// (SAM's downloads from before .sam_downloads).
+	MinFree, MaxTotal int64
+	Listed            map[string]bool
 
-	bg *background
+	bg   *background
+	room sync.Mutex
 }
 
 // background is the one download running behind the picks.
@@ -134,14 +140,26 @@ func (f *Fetcher) Fetch(ctx context.Context, v Video) (string, error) {
 	if f.TooBig(v) {
 		return "", errors.New("too large to keep in RAM")
 	}
-	if err := web.GetFile(ctx, v.URL, tmp, fetchLimit, f.MaxSize); err != nil {
+	max := f.MaxSize
+	if f.Keep {
+		f.room.Lock()
+		room, err := f.makeRoom(v.Size)
+		f.room.Unlock()
+		if err != nil {
+			return "", err
+		}
+		max = room
+	}
+	if err := web.GetFile(ctx, v.URL, tmp, fetchLimit, max); err != nil {
 		os.Remove(tmp)
 		return "", err
 	}
 	if err := os.Rename(tmp, dst); err != nil {
 		return "", err
 	}
-	if !f.Keep {
+	if f.Keep {
+		f.markOwn(v.Name)
+	} else {
 		f.prune(dst)
 	}
 	return dst, nil
