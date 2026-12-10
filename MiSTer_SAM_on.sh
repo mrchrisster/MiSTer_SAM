@@ -2710,7 +2710,7 @@ function global_unmute() {
 	hex=$(printf '%02x' "$u")
 	write_byte "$f" "$hex"
 	# sent unmute for interactive unmute
-	echo "volume unmute" > /dev/MiSTer_cmd
+	mister_cmd "volume unmute"
 	samdebug "WRITE TO SD: Restored Volume.dat"
 }
 
@@ -3401,13 +3401,35 @@ function get_ratedlist() {
 
 
 
+# mister_cmd sends one command to Main. Writing to its FIFO blocks until
+# Main reads it, forever if Main is not reading (main's SAM video was
+# playing: an update from it hung for 15 minutes at "Unmuting"). Give it
+# two seconds.
+function mister_cmd() { # mister_cmd "command"
+	[ -p /dev/MiSTer_cmd ] || return 1
+	( echo "${1}" > /dev/MiSTer_cmd ) 2>/dev/null &
+	local p=$! i
+	for i in 1 2 3 4 5 6 7 8 9 10; do
+		kill -0 "${p}" 2>/dev/null || { wait "${p}"; return; }
+		sleep 0.2
+	done
+	kill "${p}" 2>/dev/null
+	wait "${p}" 2>/dev/null
+	return 1
+}
+
 # old_engine_cleanup undoes what main's bash engine leaves behind when it is
 # stopped without its own exit path (an update from main): its MiSTer.ini
 # override (a tmpfs bind over MiSTer.ini, SAM video), its mount binds, and
 # the mute it writes into the real Volume.dat on the SD card.
 function old_engine_cleanup() {
-	local f="/media/fat/config/Volume.dat" cur m
-	mountpoint -q /media/fat/MiSTer.ini && umount -l /media/fat/MiSTer.ini
+	local f="/media/fat/config/Volume.dat" cur m i
+	# Main's SAM video binds a changed copy over MiSTer.ini (more than once
+	# if it started videos twice): take every layer off.
+	for i in 1 2 3 4 5; do
+		mountpoint -q /media/fat/MiSTer.ini || break
+		umount -l /media/fat/MiSTer.ini 2>/dev/null || break
+	done
 	for m in $(mount | awk '{print $3}' | grep -iE '_volume\.cfg$|/Volume\.dat$|/[Aa]miga/shared$|/Bootrom$|/Games/NES/boot[123]\.rom$'); do
 		umount -l "${m}" 2>/dev/null
 	done
@@ -3419,7 +3441,7 @@ function old_engine_cleanup() {
 		if [ -n "${cur}" ] && (( (0x${cur} & 0x10) != 0 )); then
 			echo " Unmuting (the old engine's mute)..."
 			write_byte "${f}" "$(printf '%02x' $((0x${cur} & 0x0F)))"
-			echo "volume unmute" > /dev/MiSTer_cmd 2>/dev/null
+			mister_cmd "volume unmute"
 		fi
 	fi
 	return 0
