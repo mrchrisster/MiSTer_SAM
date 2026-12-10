@@ -5,6 +5,7 @@ name: samd
 on:
   push:
     branches:
+      - main
       - test
     paths:
       - 'samd/**'
