@@ -466,7 +466,6 @@ function menu_filters() {
            --ok-label "Select" --cancel-label "Back" \
            --menu "Select a filter option:" 0 0 0 \
              menu_cat_include   "Include single category/genre" \
-             menu_cat_exclude   "Exclude categories/genres" \
              arcadehoriz    	"Horizontal arcade only" \
              arcadevert         "Vertical arcade only" \
              arcadedisable      "Show all arcade games" \
@@ -480,9 +479,6 @@ function menu_filters() {
     case "${choice,,}" in
       menu_cat_include)
         menu_cat_include    
-        ;;
-      menu_cat_exclude)
-        menu_cat_exclude   
         ;;
       arcadehoriz)
         # The orientation table decides; a _Horizontal path filter only
@@ -581,96 +577,83 @@ function menu_cat_include() {
 }
 
 
-function menu_cat_exclude() {
-  local rc choice
-  local excludetags="$gamelistpath/.excludetags"
-  local failures  # will accumulate failed cores
+#-------------------------------------------------------------------------------
+# GAME CATEGORIES
+#-------------------------------------------------------------------------------
+# The categories a user can switch off. samd matches them itself
+# (samd/internal/lists/category.go, keep the names in step): in a game's
+# "( )" / "[ ]" tags, GoodTools codes ([h1], [T+Eng]) or a folder's name,
+# so games added later are left out too. The names switched off go to
+# SAM_Gamelists/.excludetags, one per line; the first nine are the names
+# the old Filters > Exclude categories wrote, so an existing choice stays.
+sam_categories=(
+  Hack         "Hacks"
+  Beta         "Betas"
+  Prototype    "Prototypes"
+  Demo         "Demos, samples and kiosk versions"
+  Unlicensed   "Unlicensed games"
+  Bootleg      "Bootlegs and pirates"
+  Homebrew     "Homebrew"
+  Translations "Fan translations"
+  -            "-------- Regions --------"
+  USA          "USA games"
+  Japan        "Japanese games"
+  Europe       "European games"
+)
 
-  # 1) Ensure the directory & tags file exist
-  mkdir -p "$gamelistpath" \
-    || { echo "ERROR: cannot create '$gamelistpath'" >&2; return 1; }
-  touch "$excludetags" \
-    || { echo "ERROR: cannot touch '$excludetags'" >&2; return 1; }
+# menu_categories switches categories on and off, one press each: made for
+# a gamepad (d-pad and A, B when done), no confirmation boxes.
+function menu_categories() {
+  local excludetags="${gamelistpath}/.excludetags"
+  local rc choice last="Hack" i name label off
+  local -a items
+  mkdir -p "${gamelistpath}"
+  while true; do
+    items=()
+    for (( i = 0; i < ${#sam_categories[@]}; i += 2 )); do
+      name=${sam_categories[i]} label=${sam_categories[i+1]}
+      if [[ "${name}" == - ]]; then
+        items+=(sep_regions "${label}")
+      elif grep -qixF -- "${name}" "${excludetags}" 2>/dev/null; then
+        items+=("${name}" "[ OFF ]  ${label}")
+      else
+        items+=("${name}" "[ on  ]  ${label}")
+      fi
+    done
+    items+=(sep_all "-------------------------" all_on "Switch every category on")
 
-  # 2) Show current exclusions
-  if [[ -s $excludetags ]]; then
-    dialog --clear --no-cancel --ascii-lines \
-           --backtitle "Super Attract Mode" --title "[ EXCLUDE CATEGORIES ]" \
-           --msgbox "Currently excluded tags:\n\n$(<"$excludetags")" 0 0
-  else
-    dialog --clear --no-cancel --ascii-lines \
-           --backtitle "Super Attract Mode" --title "[ EXCLUDE CATEGORIES ]" \
-           --msgbox "Exclude certain categories (e.g. hacks, homebrew) so SAM never shows those games." \
-           0 0
-  fi
-
-  # 3) Main toggle loop
-  while dialog --clear --ascii-lines --no-tags \
-               --backtitle "Super Attract Mode" --title "[ EXCLUDE CATEGORIES ]" \
-               --ok-label "Select" --cancel-label "Done" \
-               --menu "Which tag would you like to toggle?" 0 0 0 \
-                 Beta         "Beta Games" \
-                 Hack         "Hacks" \
-                 Homebrew     "Homebrew" \
-                 Prototype    "Prototypes" \
-                 Unlicensed   "Unlicensed Games" \
-                 Translations "Translated Games" \
-                 USA          "USA Games" \
-                 Japan        "Japanese Games" \
-                 Europe       "European Games" \
-                 Reset        "Clear all exclusions" \
-        2> "${sam_menu_file}"; do
-
+    dialog --clear --ascii-lines --no-tags \
+           --backtitle "Super Attract Mode" --title "[ Game Categories ]" \
+           --ok-label "Switch" --cancel-label "Done" --default-item "${last}" \
+           --menu "Press A to switch a category on or off.\nSAM never shows games from a category that is OFF.\nChanges apply from the next game." 0 0 0 \
+           "${items[@]}" \
+      2> "${sam_menu_file}"
     rc=$? choice=$(<"${sam_menu_file}")
     clear
     (( rc != 0 )) && return
+    last="${choice}"
 
-    # Reset
-    if [[ "$choice" == Reset ]]; then
-      rm -f "$excludetags" "${gamelistpath}"/*_gamelist_exclude.txt
-      sync
-      dialog --msgbox "All exclusion filters removed." 0 0
-      touch "$excludetags"
-      continue
-    fi
-
-    # Toggle tag in .excludetags
-    if grep -qiFx "$choice" "$excludetags"; then
-      grep -ivFx "$choice" "$excludetags" > "${excludetags}.tmp"
-      mv "${excludetags}.tmp" "$excludetags"
-      dialog --msgbox "'$choice' un-excluded." 0 0
-    else
-      echo "$choice" >> "$excludetags"
-      dialog --msgbox "'$choice' will now be excluded." 0 0
-    fi
+    case "${choice}" in
+      sep_*) continue ;;
+      all_on) : > "${excludetags}" ;;
+      *)
+        if grep -qixF -- "${choice}" "${excludetags}" 2>/dev/null; then
+          grep -vixF -- "${choice}" "${excludetags}" > "${excludetags}.tmp"
+        else
+          { cat "${excludetags}" 2>/dev/null; echo "${choice}"; } | grep -v '^[[:space:]]*$' > "${excludetags}.tmp"
+        fi
+        mv -f "${excludetags}.tmp" "${excludetags}"
+        ;;
+    esac
+    # Old menus wrote a snapshot per core; samd ignores them now that it
+    # reads .excludetags, so they only take up room.
+    rm -f "${gamelistpath}"/*_gamelist_exclude.txt
     sync
-
-    # 4) Rebuild each core’s exclude-list, collecting failures
-    failures=""
-    for core in "${corelist[@]}"; do
-      local src="$gamelistpath/${core}_gamelist.txt"
-      local dst="$gamelistpath/${core}_gamelist_exclude.txt"
-
-      if [[ ! -f "$src" ]]; then
-        # skip missing source
-        continue
-      fi
-
-      if ! grep -iF -f "$excludetags" "$src" > "$dst"; then
-        failures+="$core\n"
-      fi
-    done
-
-    # 5) If any failures, show them
-    if [[ -n "$failures" ]]; then
-      dialog --clear --ascii-lines --no-cancel \
-             --backtitle "Super Attract Mode" --title "[ EXCLUDE LIST ERRORS ]" \
-             --msgbox "Failed to build exclude lists for these cores:\n\n${failures}" \
-             0 0
-    fi
-
   done
 }
+
+# The old name, from the Filters menu.
+function menu_cat_exclude() { menu_categories; }
 
 
 
