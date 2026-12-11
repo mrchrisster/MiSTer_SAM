@@ -73,6 +73,29 @@ func (b Builder) Build(core string) ([]string, error) {
 	return out, errors.Join(errs...)
 }
 
+// Quick lists the MRAs at the top of _Arcade, without the subfolders
+// (_alternatives, _Organized, ...), whose walk takes over a minute: the
+// first game of a first launch (Picker's Config.Quick). Other cores: nil.
+func (b Builder) Quick(core string) []string {
+	if core != "arcade" {
+		return nil
+	}
+	dir := mraDir(core)
+	entries, err := b.Scanner.List(dir)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, e := range entries {
+		name := e.Name()
+		if strings.HasPrefix(name, ".") || !e.Type().IsRegular() || !strings.HasSuffix(strings.ToLower(name), ".mra") {
+			continue
+		}
+		out = append(out, path.Join(dir, name))
+	}
+	return out
+}
+
 func mraDir(core string) string {
 	if core == "stv" {
 		return "/media/fat/_Arcade/_ST-V"

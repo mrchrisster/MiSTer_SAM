@@ -464,3 +464,86 @@ func TestCustomExample(t *testing.T) {
 		t.Error("example is a core: the instructions would be played")
 	}
 }
+
+// countingBuild records which cores were scanned.
+func countingBuild(lists map[string][]string, built *[]string) func(string) ([]string, error) {
+	return func(core string) ([]string, error) {
+		*built = append(*built, core)
+		return lists[core], nil
+	}
+}
+
+func TestFirstLaunchPlaysArcadeFromTheTop(t *testing.T) {
+	var built []string
+	full := map[string][]string{"arcade": games("arcade", 5, ".mra"), "nes": games("nes", 5, ".nes"), "snes": games("snes", 5, ".sfc")}
+	for seed := uint64(0); seed < 20; seed++ {
+		built = nil
+		p := testPicker(Config{Corelist: []string{"nes", "arcade", "snes"}, Build: countingBuild(full, &built),
+			Quick: func(core string) []string { return []string{"/_Arcade/Top.mra"} }})
+		p.cfg.Rand = rand.New(rand.NewPCG(seed, 2))
+		pk, err := p.Next()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if pk.Core != "arcade" || pk.Path != "/_Arcade/Top.mra" {
+			t.Fatalf("seed %d: first pick %v", seed, pk)
+		}
+		if len(built) != 0 {
+			t.Fatalf("seed %d: the first pick scanned %v", seed, built)
+		}
+	}
+}
+
+func TestFirstPickPrefersAReadyList(t *testing.T) {
+	var built []string
+	for seed := uint64(0); seed < 20; seed++ {
+		built = nil
+		p := testPicker(Config{Corelist: []string{"arcade", "nes", "snes"},
+			Store: MemStore{"snes": games("snes", 5, ".sfc")},
+			Build: countingBuild(map[string][]string{"arcade": games("arcade", 5, ".mra"), "nes": games("nes", 5, ".nes")}, &built),
+			Quick: func(string) []string { return []string{"/_Arcade/Top.mra"} }})
+		p.cfg.Rand = rand.New(rand.NewPCG(seed, 2))
+		pk, err := p.Next()
+		if err != nil || pk.Core != "snes" || len(built) != 0 {
+			t.Fatalf("seed %d: %v %v, scanned %v", seed, pk, err, built)
+		}
+	}
+}
+
+func TestFirstPickFallsBackWhenArcadeIsEmpty(t *testing.T) {
+	var built []string
+	p := testPicker(Config{Corelist: []string{"arcade", "nes"},
+		Build: countingBuild(map[string][]string{"nes": games("nes", 5, ".nes")}, &built),
+		Quick: func(string) []string { return nil }})
+	for i := 0; i < 5; i++ {
+		pk, err := p.Next()
+		if err != nil || pk.Core != "nes" {
+			t.Fatalf("pick %d: %v %v", i, pk, err)
+		}
+	}
+	if got := p.Active(); len(got) != 1 || got[0] != "nes" {
+		t.Fatalf("active %v, want arcade dropped", got)
+	}
+}
+
+func TestFirstPickQuickHonoursFilters(t *testing.T) {
+	p := testPicker(Config{Corelist: []string{"arcade"},
+		Build: func(string) ([]string, error) { return nil, nil },
+		Quick: func(string) []string { return []string{"/_Arcade/Bad.mra", "/_Arcade/Good.mra"} },
+		Filters: func(string) lists.Filters {
+			return lists.Filters{Blacklist: []string{"Bad"}, Arcade: true}
+		}})
+	pk, err := p.Next()
+	if err != nil || pk.Path != "/_Arcade/Good.mra" {
+		t.Fatalf("%v %v", pk, err)
+	}
+}
+
+func TestFirstPickNoGamesAnywhere(t *testing.T) {
+	p := testPicker(Config{Corelist: []string{"arcade", "nes"},
+		Build: func(string) ([]string, error) { return nil, nil },
+		Quick: func(string) []string { return nil }})
+	if _, err := p.Next(); err != ErrNoGames {
+		t.Fatalf("got %v", err)
+	}
+}

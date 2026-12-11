@@ -40,10 +40,18 @@ type Config struct {
 	Custom  map[string]bool
 	Filters func(core string) lists.Filters
 	Build   func(core string) ([]string, error)
-	Store   Store
-	Exists  func(path string) bool
-	Rand    *rand.Rand
-	Log     func(format string, args ...any)
+	// Quick, when set, lists a few of a core's games without a full scan
+	// (arcade: the MRAs at the top of _Arcade, about a second; the full
+	// walk takes over a minute). The session's first game uses it when no
+	// core has a list yet, so a first launch plays right away.
+	Quick func(core string) []string
+	// Background builds the lists still missing after the first game, so
+	// later picks and later starts never wait for a scan.
+	Background bool
+	Store      Store
+	Exists     func(path string) bool
+	Rand       *rand.Rand
+	Log        func(format string, args ...any)
 }
 
 // Pick is one game to launch.
@@ -64,6 +72,7 @@ type Picker struct {
 	rotation []string            // cores not yet played this round
 	session  map[string][]string // filtered shuffle lists
 	last     string
+	started  bool
 
 	playMu   sync.Mutex
 	playable map[string][]string // Playable's lists, built once a session
@@ -127,6 +136,17 @@ func (p *Picker) NextOn(core string) (Pick, error) {
 }
 
 func (p *Picker) next(want string) (Pick, error) {
+	if want == "" && !p.started {
+		p.started = true
+		pick, ok := p.first()
+		if p.cfg.Background {
+			go p.buildMissing()
+		}
+		if ok {
+			p.last = pick.Core
+			return pick, nil
+		}
+	}
 	for attempts := 0; attempts < 1000; attempts++ {
 		core := want
 		if core == "" {
@@ -196,7 +216,83 @@ func (p *Picker) master(core string) []string {
 	if games, ok := p.cfg.Store.Load(core); ok && len(games) > 0 {
 		return games
 	}
+	m := p.coreLock(core)
+	m.Lock()
+	defer m.Unlock()
+	// The background build may have stored it while this waited.
+	if games, ok := p.cfg.Store.Load(core); ok && len(games) > 0 {
+		return games
+	}
 	return p.rebuild(core)
+}
+
+// building holds one lock per core, shared by every session's picker, so
+// a core is scanned once at a time: a reload's new session waits for the
+// background scan the last one started instead of running a second.
+var building sync.Map // core -> *sync.Mutex
+
+func (p *Picker) coreLock(core string) *sync.Mutex {
+	m, _ := building.LoadOrStore(core, &sync.Mutex{})
+	return m.(*sync.Mutex)
+}
+
+// ready reports a core whose games need no scan: a session source or a
+// stored list.
+func (p *Picker) ready(core string) bool {
+	if _, ok := p.cfg.Sources[core]; ok {
+		return true
+	}
+	games, ok := p.cfg.Store.Load(core)
+	return ok && len(games) > 0
+}
+
+// first is the session's first game, picked so the start does not wait
+// for a scan (Christoph, 2026-12-11: "we really want it to start right
+// away"; a first launch picking arcade waited 75 s for its 22,670 MRAs).
+// A core with its list ready plays first; with none ready (a first
+// launch), an arcade game from the top of _Arcade; failing that, the
+// usual pick, which scans, drops cores with no games, and ends in
+// ErrNoGames when no core has any.
+func (p *Picker) first() (Pick, bool) {
+	var ready []string
+	for _, c := range p.active {
+		if p.ready(c) {
+			ready = append(ready, c)
+		}
+	}
+	for len(ready) > 0 {
+		i := p.cfg.Rand.IntN(len(ready))
+		if pick, err := p.pickGame(ready[i]); err == nil {
+			return pick, true
+		}
+		ready = append(ready[:i:i], ready[i+1:]...)
+	}
+	if p.cfg.Quick == nil || !contains(p.active, "arcade") {
+		return Pick{}, false
+	}
+	games := lists.Apply(p.cfg.Quick("arcade"), p.cfg.Filters("arcade")).Games
+	c, _ := cores.Get("arcade")
+	for len(games) > 0 {
+		i := p.cfg.Rand.IntN(len(games))
+		if p.check(c, games[i]) == nil {
+			p.cfg.Log("arcade: first game from the top of _Arcade while the full list builds")
+			return Pick{Core: "arcade", Path: games[i]}, true
+		}
+		games = append(games[:i:i], games[i+1:]...)
+	}
+	p.cfg.Log("arcade: no games at the top of _Arcade; trying the other cores")
+	return Pick{}, false
+}
+
+// buildMissing scans, one core at a time, the lists the session's cores
+// do not have yet.
+func (p *Picker) buildMissing() {
+	for _, c := range p.Active() {
+		if _, ok := p.cfg.Sources[c]; ok {
+			continue
+		}
+		p.master(c)
+	}
 }
 
 func (p *Picker) rebuild(core string) []string {
