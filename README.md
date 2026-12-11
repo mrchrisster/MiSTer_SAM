@@ -24,6 +24,7 @@ https://github.com/user-attachments/assets/b6f267fc-cf3d-45da-8d48-3d6ad1f1732e
 
 **Make it yours**
 - [Kids Safe ratings](docs/manual/kids-safe.md)
+- 🎵 [Music](docs/manual/music.md)
 - [Video settings](docs/manual/commercials.md#video-settings)
 - [Cores, filters, sound](docs/manual/games-and-filters.md)
 - [Buttons and controllers](docs/manual/controls.md)
@@ -78,6 +79,8 @@ bash, Python and tmux helpers. You get the same SAM, with a lot more polish:
 - **The SAM controller**: a full-screen view of what is playing, with keys to skip,
   go back, pause, ignore and search your whole library ([more](docs/manual/controller.md)).
 - **Previous game**: went past something good? Go back to it, up to 20 games.
+- **Music, built in**: your own files, soundtrack folders or internet radio over the
+  games, with volume and mute keys in the controller ([more](docs/manual/music.md)).
 - **TV Commercials on the H264 core**: no mplayer, no video modes to set up, works on
   CRTs ([more](docs/manual/commercials.md)).
 - **Kids Safe**, rebuilt from ESRB ratings, matched by exact title, commercials
@@ -150,7 +153,8 @@ To change settings, run `MiSTer_SAM_on.sh` from the Scripts menu: it opens the
 - **Curated blacklists** of games that sit on a static screen, plus your own,
   filled in automatically by static screen detection.
 - **Sound your way**: muted (default), muted per core, or with sound;
-  music from `/media/fat/music` or an internet radio station.
+  [music](docs/manual/music.md) from `/media/fat/music` or an internet radio station
+  (an 80s station built in), with the games silenced underneath.
 - **tty2oled**: the core and game name on a [tty2oled](https://github.com/venice1200/MiSTer_tty2oled/) display.
 - **Game search**: find any game in your library from the SAM controller and play it next.
 

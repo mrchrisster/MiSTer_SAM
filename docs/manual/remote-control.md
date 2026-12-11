@@ -70,6 +70,8 @@ Send one line of JSON, get one line of JSON back:
 | `play` | | Keep this game, end SAM |
 | `ignore` | | Ignore this game for good, and skip it |
 | `pause` | | Pause or resume the timer |
+| `sound` | | Mute or unmute the games until SAM stops (`mute` / `unmute` set it) |
+| `volume` | `core`: `up`, `down` or `0` to `7` | The MiSTer's volume; answers `{"volume":N}` |
 | `start` | `core` (optional) | Start SAM |
 | `stop` | | Stop SAM (answers once everything is put back) |
 | `launch` | `core`, `path` | Play this game next, or start SAM on it |
@@ -78,7 +80,8 @@ Send one line of JSON, get one line of JSON back:
 | `ping` / `version` | | Is samd there? |
 
 `status` reports `active`, `core`, `system`, `game`, `path`, `started`, `remaining`,
-`paused`, the `mode` and `rating`, the cores in play, what `prev` would go back to
+`paused`, the `mode` and `rating`, the cores in play, the `music` playing, the
+`volume` (`volume_off` when MiSTer is muted) and `core_muted`, what `prev` would go back to
 (`prev_game`), and while SAM waits, how long until it starts by itself (`idle_in`).
 Empty fields are left out. `{"ok":true}` means the command was queued: poll `status`
 to see the new game. No socket means samd isn't running.

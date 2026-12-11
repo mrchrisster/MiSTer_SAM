@@ -19,6 +19,7 @@ from your phone.
 | 🐐 | [GOAT mode](goat.md) | The Greatest Of All Time attract modes, and your own list |
 | 🎲 | [All game modes](game-modes.md) | Normal, 80s, Kids, Mature, M82 kiosk, Game Roulette, video only |
 | 👪 | [Kids Safe](kids-safe.md) | All-ages games only, from ESRB ratings, commercials included |
+| 🎵 | [Music](music.md) | Your music, game soundtracks or 80s radio over the games; volume and mute keys |
 | 🗂️ | [Cores, filters and sound](games-and-filters.md) | Which systems and games play, static screens, mute, new games, USB and network |
 | 🕹️ | [Buttons and controllers](controls.md) | What each button does, mapping Start / Next / Prev, which devices stop SAM |
 | 📡 | [Remote control](remote-control.md) | SSH commands, the samd socket for apps, files to read, the Echo Show screen |

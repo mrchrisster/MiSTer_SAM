@@ -25,8 +25,8 @@ without asking.
   no video modes to configure.
 - SAM installs the H264 core and its player into `_Other/` and `h264player/` if they
   aren't there yet, and fetches the lists that match each commercial to its game.
-- The commercials come from archive.org's collection of video game commercials, about
-  600 of which SAM can match to a game.
+- The commercials come from archive.org, as 640x480 videos the H264 core decodes
+  itself, matched to their games by SAM's commercial lists.
 
 ## What you'll see
 
@@ -86,14 +86,10 @@ commercials are downloaded again.
 are saved to `samvideo_path` (`/media/fat/video` by default) and played from there the
 next time, with no download. Large videos play too.
 
-SAM guards your card's free space while it does this:
-
-- A download never leaves **less than 1 GB free** on the card.
-- SAM's own downloads together stay under **2 GB**.
-- To make room, SAM deletes **its own** videos that played the longest time ago,
-  never the two newest. **It never deletes a file it didn't download**: your own
-  videos in the same folder are safe.
-- A video that still doesn't fit is skipped; the ones already there keep playing.
+SAM guards your card's free space while it does this: **no download leaves less than
+1 GB free** on the card. Once the card is that full, SAM downloads nothing more and
+plays the videos already there. **It never deletes anything**: to make room, delete
+videos from that folder yourself.
 
 ### Downloads on a slow connection
 

@@ -65,6 +65,8 @@ A list you can work with a gamepad: move with the d-pad, press **A** to switch t
 category under the cursor on or off, **B** (or **Done**) when finished. A category
 marked `[ OFF ]` is never shown.
 
+![Game categories](../images/menu_categories.png)
+
 | Category | What it leaves out when off |
 |---|---|
 | Hacks | `(Hack)`, `(Zelda Hack)`, GoodTools `[h1]`, a `Hacks` folder |
@@ -102,7 +104,9 @@ SAM video (commercials), music and tty2oled, each one switch away.
 
 ![Add-ons: SAM video, music and tty2oled](../images/menu_addons.png)
 
-The video entries are explained under [Video settings](commercials.md#video-settings).
+The video entries are explained under [Video settings](commercials.md#video-settings),
+the music entries on the [Music](music.md) page: **Music on**, **Music off**, and
+**Music: what to play, and loop** to pick the folder, a subfolder or a radio station.
 
 ## Settings
 

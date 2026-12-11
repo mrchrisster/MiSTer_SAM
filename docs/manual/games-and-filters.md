@@ -1,4 +1,4 @@
-[Manual](README.md) › Cores, filters and sound · [← Kids Safe](kids-safe.md) · Next: [Buttons and controllers →](controls.md)
+[Manual](README.md) › Cores, filters and sound · [← Music](music.md) · Next: [Buttons and controllers →](controls.md)
 
 # Cores, filters and sound
 
@@ -20,8 +20,8 @@ mgls, n64, neogeo, neogeocd, nes, psx, s32x, saturn, sgb, sms, snes, stv, tgfx16
 tgfx16cd, vectrex, wonderswan, wonderswancolor, x68k.
 
 A system that can't play (no games, a missing core, every launch failing) drops out for
-the session and the others carry on. The [SAM controller](controller.md) lists it under
-**Dropped**.
+the session and the others carry on. The [SAM controller](controller.md) marks it dropped
+(red, with a `-`) in its **Cores** list.
 
 ### Neo Geo romsets and your own MGL files
 
@@ -127,7 +127,8 @@ plays with sound.
 
 ## Music and tty2oled
 
-- **Music**: **Add-ons → Music on**. SAM plays the files in `/media/fat/music` itself
+- **Music**: **Add-ons → Music on**; everything about it is on the [Music](music.md) page.
+  SAM plays the files in `/media/fat/music` itself
   (`.mp3`, `.ogg`, `.wav`, `.mid`, `.vgm`, or a `.pls` internet radio station, whose
   further stations are backups for when the first doesn't answer; an 80s station is
   added if the folder is empty), shuffled, while games show. It pauses during
@@ -152,4 +153,4 @@ to one is lost at the next rebuild, so put your picks in a
 **Maintenance → Game lists → Delete all Game Lists**.
 
 ---
-[Manual](README.md) · [← Kids Safe](kids-safe.md) · Next: [Buttons and controllers →](controls.md)
+[Manual](README.md) · [← Music](music.md) · Next: [Buttons and controllers →](controls.md)

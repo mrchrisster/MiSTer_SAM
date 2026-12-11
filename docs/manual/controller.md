@@ -21,16 +21,18 @@ It starts samd if it isn't running. Leaving the controller (`q`) leaves SAM runn
 - **Top right**: the **Mode** SAM plays in, the **Rating** filter when one is on, the
   **Music** playing (the song, for a radio station), the MiSTer's **Volume** (`0/7` to
   `7/7`, or **Off** when muted) and, while SAM plays, the games' **Core volume**
-  (**Muted** when SAM holds each game silent, **Normal** when not). Further down,
-  the **Cores** SAM plays from (how many are still in play, and their names). A core
-  with nothing to play, for example after a rating filter, is listed under
-  **Dropped**.
+  (**Muted** when SAM holds each game silent, **Normal** when not).
+- **Under "\* running"**: the result of the last key you pressed, such as
+  `[volume: ok]`.
 - **Middle**: the game **Now playing**, its **System**, and when the **Next game**
   comes.
 - **Input**: the last controllers connected or disconnected, and the last presses.
 - The last start or stop of SAM, and why.
 - **Earlier**: the last three games, newest first. A game skipped by
   [static screen detection](games-and-filters.md#static-screen-detection) is tagged.
+- **Cores**, at the bottom: the systems SAM plays from, and how many are still in play.
+  A system with nothing to play (for example after a rating filter) has dropped out and
+  shows in red with a `-` before it.
 
 ## Keys
 
@@ -75,6 +77,13 @@ start SAM now.
 
 ![The controller while SAM waits](../images/ctl_waiting.png)
 
+## Music and volume
+
+With [music](music.md) on, the corner names what plays and shows the volume. `+` and `-`
+turn the MiSTer's volume up and down; `m` mutes or unmutes the games until SAM stops.
+
+![Music playing, the volume just turned up](../images/ctl_music.png)
+
 ## Commercials and Kids Safe in the controller
 
 During a commercial the controller names the commercial and the system it is for. When
@@ -82,8 +91,8 @@ it ends, SAM plays the game it advertised.
 
 ![A commercial playing](../images/ctl_commercials.png)
 
-With a rating filter on, **Rating** shows in the corner, and cores without rated games
-appear under **Dropped**.
+With a rating filter on, **Rating** shows in the corner, and a system without rated
+games is marked dropped (red, `-psx`) in the **Cores** list at the bottom.
 
 ![Kids Safe in the controller](../images/ctl_kids.png)
 
