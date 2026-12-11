@@ -469,18 +469,19 @@ func (d *Daemon) build() (*session.Session, error) {
 		return nil, errors.New("the corelist is empty")
 	}
 	pk := picker.New(picker.Config{
-		Corelist:   corelist,
-		Norepeat:   v.Bool("norepeat", true),
-		CoreWeight: v.Bool("coreweight", false),
-		Sources:    sources,
-		Custom:     custom,
-		Filters:    picker.FiltersFromIni(v, d.o.Gamelists, d.j(Rated)),
-		Build:      b.Build,
-		Quick:      b.Quick,
-		Background: true,
-		Store:      store,
-		Exists:     func(p string) bool { _, err := os.Stat(root + p); return err == nil },
-		Log:        d.o.Log,
+		Corelist:        corelist,
+		Norepeat:        v.Bool("norepeat", true),
+		CoreWeight:      v.Bool("coreweight", false),
+		Sources:         sources,
+		Custom:          custom,
+		Filters:         picker.FiltersFromIni(v, d.o.Gamelists, d.j(Rated)),
+		Build:           b.Build,
+		Quick:           b.Quick,
+		Background:      true,
+		BackgroundDelay: 20 * time.Second,
+		Store:           store,
+		Exists:          func(p string) bool { _, err := os.Stat(root + p); return err == nil },
+		Log:             d.o.Log,
 	})
 
 	muteMode := audio.ParseMode(v["mute"])

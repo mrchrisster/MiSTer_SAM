@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/cores"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/index"
@@ -46,12 +47,16 @@ type Config struct {
 	// core has a list yet, so a first launch plays right away.
 	Quick func(core string) []string
 	// Background builds the lists still missing after the first game, so
-	// later picks and later starts never wait for a scan.
-	Background bool
-	Store      Store
-	Exists     func(path string) bool
-	Rand       *rand.Rand
-	Log        func(format string, args ...any)
+	// later picks and later starts never wait for a scan. They start
+	// BackgroundDelay after the first pick, so the scans don't slow the
+	// first game's load from the same card (an arcade load took 8-15 s
+	// beside them, about 5 s alone).
+	Background      bool
+	BackgroundDelay time.Duration
+	Store           Store
+	Exists          func(path string) bool
+	Rand            *rand.Rand
+	Log             func(format string, args ...any)
 }
 
 // Pick is one game to launch.
@@ -141,7 +146,10 @@ func (p *Picker) next(want string) (Pick, error) {
 		p.started = true
 		pick, ok := p.first()
 		if p.cfg.Background {
-			go p.buildMissing()
+			go func() {
+				time.Sleep(p.cfg.BackgroundDelay)
+				p.buildMissing()
+			}()
 		}
 		if ok {
 			p.last = pick.Core
