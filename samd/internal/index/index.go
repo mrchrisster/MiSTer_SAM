@@ -440,7 +440,7 @@ func CleanTemps(dir string, age time.Duration) {
 	}
 	for _, e := range entries {
 		n := e.Name()
-		if !strings.HasPrefix(n, ".") || !strings.Contains(n, "_gamelist.txt.") {
+		if !strings.HasPrefix(n, ".") || !strings.Contains(n, "_gamelist.txt.") && !strings.HasSuffix(n, "_gamelist.src.tmp") {
 			continue
 		}
 		if info, err := e.Info(); err == nil && time.Since(info.ModTime()) > age {
@@ -456,7 +456,8 @@ func SourcesFile(listName string) string { return "." + strings.TrimSuffix(listN
 // SourcesText is the content of a sources file for these folders.
 func SourcesText(folders []string) string { return strings.Join(folders, "\n") + "\n" }
 
-// WriteFileAtomic replaces p through a synced temp file and a rename.
+// WriteFileAtomic replaces p through a synced temp file and a rename,
+// and syncs the folder so the rename survives a power cut.
 func WriteFileAtomic(p string, data []byte) error {
 	tmp := p + ".tmp"
 	f, err := os.Create(tmp)
@@ -468,5 +469,13 @@ func WriteFileAtomic(p string, data []byte) error {
 		os.Remove(tmp)
 		return err
 	}
-	return os.Rename(tmp, p)
+	if err := os.Rename(tmp, p); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	if d, err := os.Open(filepath.Dir(p)); err == nil {
+		_ = d.Sync()
+		d.Close()
+	}
+	return nil
 }
