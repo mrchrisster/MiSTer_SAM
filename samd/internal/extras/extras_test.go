@@ -231,7 +231,7 @@ func TestMusicCommands(t *testing.T) {
 	pls := filepath.Join(dir, "80s.pls")
 	os.WriteFile(pls, []byte("[playlist]\nFile1=http://radio.example/stream\nTitle1=80s\n"), 0o644)
 	for track, want := range map[string]string{
-		pls:           "mpg123 --no-control http://radio.example/stream",
+		pls:           "mpg123 --no-control --timeout 10 http://radio.example/stream",
 		"/m/a.MP3":    "mpg123 --no-control /m/a.MP3",
 		"/m/b.ogg":    "ogg123 /m/b.ogg",
 		"/m/c.wav":    "aplay /m/c.wav",

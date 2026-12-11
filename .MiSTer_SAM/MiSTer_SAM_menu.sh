@@ -792,6 +792,8 @@ function music_migrate() {
 # music folder has nothing to play yet, and starts SAM.
 function enablemusic() {
 	mkdir -p /media/fat/music
+	# SAM's first 80s station went off the air (2026-12): replace it.
+	grep -qs 'radio-streams.net' /media/fat/music/80s.pls && rm -f /media/fat/music/80s.pls
 	if [[ -z "$(find /media/fat/music -type f \( -iname '*.mp3' -o -iname '*.ogg' -o -iname '*.wav' -o -iname '*.mid' -o -iname '*.vgm' -o -iname '*.vgz' -o -iname '*.vgm.gz' -o -iname '*.pls' \) ! -name '_*' 2>/dev/null | head -1)" ]]; then
 		get_samstuff Media/80s.pls /media/fat/music
 	fi

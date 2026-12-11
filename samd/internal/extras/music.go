@@ -113,7 +113,9 @@ func command(track string) []string {
 		if url == "" {
 			return nil
 		}
-		return []string{"mpg123", "--no-control", url}
+		// --timeout: a station that is gone or never answers ends the
+		// player (a hung connect kept it waiting with no music, no log).
+		return []string{"mpg123", "--no-control", "--timeout", "10", url}
 	case strings.HasSuffix(n, ".mp3"):
 		return []string{"mpg123", "--no-control", track}
 	case strings.HasSuffix(n, ".ogg"):
@@ -289,12 +291,13 @@ func (m *Music) loop(done chan struct{}) {
 			continue
 		}
 		m.cmd, m.now, m.title = cmd, track, ""
+		m.logf("music: %s", filepath.Base(track))
 		if m.PidFile != "" {
 			os.WriteFile(m.PidFile, []byte(strconv.Itoa(cmd.Process.Pid)), 0o644)
 		}
 		m.mu.Unlock()
 
-		m.watch(cmd, out)
+		last := m.watch(cmd, out)
 		err := cmd.Wait()
 
 		m.mu.Lock()
@@ -310,7 +313,7 @@ func (m *Music) loop(done chan struct{}) {
 		// A track that ends at once failed (a missing player, an offline
 		// station): try others, but never spin.
 		if time.Since(began) < 2*time.Second {
-			m.logf("music: %s ended at once (%v)", filepath.Base(track), err)
+			m.logf("music: %s ended at once (%v): %s", filepath.Base(track), err, last)
 			if fails++; fails >= 5 {
 				m.logf("music: no track would play; music off for this session")
 				return
@@ -335,14 +338,17 @@ func (m *Music) argv(track string) []string {
 // watch reads the player's output: a radio's title, and mpg123's
 // "finished." (some mp3s leave MiSTer's mpg123 hanging at the end, so
 // bgm.sh kills it there; so does SAM).
-func (m *Music) watch(cmd *exec.Cmd, out io.Reader) {
+func (m *Music) watch(cmd *exec.Cmd, out io.Reader) (last string) {
 	if out == nil {
-		return
+		return ""
 	}
 	sc := bufio.NewScanner(out)
 	sc.Split(scanLines)
 	for sc.Scan() {
 		line := sc.Text()
+		if strings.TrimSpace(line) != "" {
+			last = strings.TrimSpace(line) // the player's last word, for the log
+		}
 		if t := icyTitle.FindStringSubmatch(line); t != nil {
 			m.mu.Lock()
 			m.title = strings.TrimSpace(t[1])
@@ -352,6 +358,7 @@ func (m *Music) watch(cmd *exec.Cmd, out io.Reader) {
 			syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 		}
 	}
+	return last
 }
 
 // scanLines splits on \n and \r: mpg123 redraws its progress with \r.
