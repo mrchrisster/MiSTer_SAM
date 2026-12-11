@@ -196,8 +196,11 @@ download to a temp name then rename; prune `/tmp` to the newest 3 unless
 
 ## internal/extras
 
-`BGM` (socket commands to `/tmp/bgm.sock`: start the script if needed, play in
-cores, pause, resume, stop; `Title()` for tty2oled), `TTY` (start
+`Music` (SAM's own music player: a random track from `/media/fat/music` at a
+time through mpg123 / ogg123 / aplay / aplaymidi / vgmplay in its own process
+group, pause / resume for videos, stop; `Playing()` for the controller and
+tty2oled, a radio's ICY title from mpg123's output; a pid file so the crash
+repair stops a leftover player; wizzo's bgm.sh paused and resumed, nothing else), `TTY` (start
 `MiSTer_SAM_tty2oled` with `setpgid`, write `tty_currentinfo` bash-safe, commands
 over `TTY_cmd_pipe` without blocking, sleep file), `Procs` (find / signal by
 command line).

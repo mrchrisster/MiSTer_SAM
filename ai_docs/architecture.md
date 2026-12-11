@@ -41,7 +41,7 @@ graph LR
     S --> L[launch]
     L --> A[audio / mounts]
     S --> V[video: H264 player]
-    S --> X[extras: BGM, tty2oled]
+    S --> X[extras: music, tty2oled]
     S --> SC[screen: static detection]
   end
   MENU[MiSTer_SAM_on.sh / menu] -->|samd start, stop, next, reload ...| SOCK
@@ -189,11 +189,11 @@ starts, so a restarted watcher waits the full timeout.
    the ini and the mode is `roulette`.
 3. Picker: corelist (ini, or `/tmp/.SAM_List/corelist.single` / `corelist`),
    rating narrowing, session sources (category include), GOAT lists, minus
-   n64/psx with BGM. Filters per core from the ini and list files.
-4. Mute mode (`mute`, forced to `core` by BGM, M82's own rule), boot ROM hiding,
+   n64/psx with music. Filters per core from the ini and list files.
+4. Mute mode (`mute`, forced to `core` by music, M82's own rule), boot ROM hiding,
    launcher options.
 5. M82 replaces the picker and the timer; SAM video wraps the picker.
-6. Extras (BGM, tty2oled), static screen watch, hooks for `SAM_state`.
+6. Extras (music, tty2oled), static screen watch, hooks for `SAM_state`.
 
 `Session.RunGame` then loops:
 
@@ -259,7 +259,7 @@ Details worth knowing:
   Oct 2026 Main saves by writing a temp file and renaming it over the target,
   which fails on a bind mount. If the user had muted already, nothing is touched.
   If `Volume.dat` doesn't exist it is created once (00), the only SD write.
-- **Core** (`mute=core`, BGM): a RAM `<core>_volume.cfg` (0x06) bound over the
+- **Core** (`mute=core`, music): a RAM `<core>_volume.cfg` (0x06) bound over the
   core's own file, one core at a time (the name is the core's launch name,
   `MuteTarget`). Keeping the game reloads it so the core reads its real volume.
 - **Boot ROMs** (`disablebootrom`): an empty folder bound over
@@ -342,7 +342,7 @@ updater refreshes the shipped list.
 `/media/fat/h264player/h264player` exists. The H264 core's player
 (`h264player play FILE`) loads the H264 core itself, plays the file through the
 FPGA decoder with sound, and exits when it ends; SAM stops it with SIGTERM (kill
-after 3 s). Before a video SAM lifts its mute and pauses BGM; static detection is
+after 3 s). Before a video SAM lifts its mute and pauses the music; static detection is
 off. A refused file ("cannot play", "larger than") is dropped for the session.
 The archive.org listing (`_files.xml`) is cached in `/tmp/.SAM_tmp` for 24 h;
 files wider than 1280 or taller than 720 are left out.

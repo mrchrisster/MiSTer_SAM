@@ -3,6 +3,7 @@ package daemon
 import (
 	"errors"
 	"fmt"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/ini"
 	"net"
 	"os"
 	"strings"
@@ -18,16 +19,10 @@ type sockLog struct {
 func (s *sockLog) all() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	// The controller's "status" questions are left out: they change nothing.
-	var out []string
-	for _, c := range s.cmds {
-		if c != "status" {
-			out = append(out, c)
-		}
-	}
-	return strings.Join(out, ",")
+	return strings.Join(s.cmds, ",")
 }
 
+// fakeBGM stands in for wizzo's bgm.sh socket, not playing.
 func fakeBGM(t *testing.T, path string) *sockLog {
 	os.MkdirAll(path[:strings.LastIndex(path, "/")], 0o755)
 	ln, err := net.Listen("unix", path)
@@ -47,31 +42,51 @@ func fakeBGM(t *testing.T, path string) *sockLog {
 			s.mu.Lock()
 			s.cmds = append(s.cmds, string(b[:n]))
 			s.mu.Unlock()
+			if string(b[:n]) == "status" {
+				c.Write([]byte("no\trandom\tnone\t"))
+			}
 			c.Close()
 		}
 	}()
 	return s
 }
 
+// musicLog makes samd's music player a stand-in that logs each track and
+// plays it for a minute.
+func musicLog(root string) func(*Options) {
+	return func(o *Options) {
+		o.MusicCommand = func(track string) []string {
+			return []string{"sh", "-c", `echo "$1" >> "$2"; exec sleep 60`, "sh", track, root + "/musiclog"}
+		}
+	}
+}
+
+func played(root string) int {
+	b, _ := os.ReadFile(root + "/musiclog")
+	return strings.Count(string(b), "\n")
+}
+
 func TestBGMAndTTYFollowTheSession(t *testing.T) {
 	var bgm *sockLog
+	var root string
 	r := newRigWith(t, `corelist="nes,psx,n64"
 gametimer="120"
 mute="No"
 bgm="Yes"
-bgmstop="No"
 ttyenable="Yes"
 skipmessage="No"
-`, func(root string) {
+`, func(dir string) {
+		root = dir
 		bgm = fakeBGM(t, root+"/tmp/bgm.sock")
 		put(t, root, Mister+"/music/bgm.ini", "[bgm]\nplayback = random\nplayincore = no\n")
+		put(t, root, Mister+"/music/Take On Me.mp3", "x")
 		put(t, root, "/media/fat/games/PSX/Game.chd", "x")
 		// A tty2oled helper stand-in that makes its pipe and logs commands.
 		put(t, root, SamDir+"/MiSTer_SAM_tty2oled", `pipe="`+root+TmpDir+`/TTY_cmd_pipe"
 rm -f "$pipe"; mkfifo "$pipe"
 while read line < "$pipe"; do echo "$line" >> "`+root+`/ttylog"; [ "$line" = stop ] && exit 0; done
 `)
-	}, nil)
+	}, func(o *Options) { musicLog(root)(o) })
 	defer r.shutdown(t)
 	if rep := r.call(t, "start", ""); !rep.OK {
 		t.Fatal(rep.Error)
@@ -80,23 +95,14 @@ while read line < "$pipe"; do echo "$line" >> "`+root+`/ttylog"; [ "$line" = sto
 	if c := r.status(t).Core; c != "nes" {
 		t.Fatalf("BGM session played %s (n64 and psx are left out)", c)
 	}
-	if got := bgm.all(); got != "set playincore yes,set playback random,play" {
-		t.Fatalf("bgm got %q", got)
+	// SAM plays the music itself; wizzo's bgm.sh, not playing, is only
+	// asked, and its ini is never touched.
+	r.waitFor(t, "the music", func() bool { return played(root) == 1 && r.status(t).Music == "Take On Me" })
+	if got := bgm.all(); got != "status" {
+		t.Fatalf("sent to bgm.sh: %q", got)
 	}
-	// bgm.sh takes playincore from its ini at every core change: SAM's
-	// RAM copy says yes while it runs, and the user's file is untouched.
-	iniReal, iniCopy := r.root+Mister+"/music/bgm.ini", r.root+TmpDir+"/bgm.ini"
-	if !r.m.Owned(iniReal, iniCopy) {
-		t.Fatal("bgm.ini not bound", r.m.Binds)
-	}
-	if b, _ := os.ReadFile(iniCopy); !strings.Contains(string(b), "playincore = yes") {
-		t.Fatalf("bgm.ini copy %q", b)
-	}
-	if b, _ := os.ReadFile(iniReal); strings.Contains(string(b), "playincore = yes") && !r.m.Mounted(iniReal) {
-		t.Fatal("bgm.ini written")
-	}
-	if m := r.status(t).Music; m == "" {
-		t.Fatal("no music in the status")
+	if len(r.m.Binds) > 0 && r.m.Mounted(root+Mister+"/music/bgm.ini") {
+		t.Fatal("bgm.ini bound")
 	}
 	if _, err := os.Stat(r.root + "/tmp/tty2oled_sleep"); err != nil {
 		t.Fatal("tty2oled sleep file not made")
@@ -109,19 +115,22 @@ while read line < "$pipe"; do echo "$line" >> "`+root+`/ttylog"; [ "$line" = sto
 		b, _ := os.ReadFile(r.root + "/ttylog")
 		return string(b) == "display_info\n"
 	})
-	// The core-only mute, even with mute=No (what the menu's BGM switch
+	// The core-only mute, even with mute=No (what the menu's music switch
 	// sets): the music plays, the game doesn't.
 	if r.m.Mounted(r.root + ConfigDir + "/Volume.dat") {
-		t.Fatal("global mute with BGM on")
+		t.Fatal("global mute with music on")
 	}
 	if !r.m.Mounted(r.root + ConfigDir + "/NES_volume.cfg") {
-		t.Fatal("game not muted under BGM", r.m.Binds)
+		t.Fatal("game not muted under music", r.m.Binds)
 	}
 	r.call(t, "stop", "")
 	r.waitFor(t, "the end", func() bool { return !r.status(t).Active })
-	r.waitFor(t, "bgm stop", func() bool { return strings.HasSuffix(bgm.all(), "set playincore no,stop") })
-	if r.m.Mounted(iniReal) {
-		t.Fatal("bgm.ini still bound after SAM stopped")
+	r.waitFor(t, "the music stopped", func() bool { _, err := os.Stat(root + TmpDir + "/bgm.pid"); return os.IsNotExist(err) })
+	if got := bgm.all(); got != "status" {
+		t.Fatalf("sent to bgm.sh: %q", got)
+	}
+	if b, _ := os.ReadFile(root + Mister + "/music/bgm.ini"); string(b) != "[bgm]\nplayback = random\nplayincore = no\n" {
+		t.Fatalf("bgm.ini changed: %q", b)
 	}
 	r.waitFor(t, "tty2oled stop", func() bool {
 		b, _ := os.ReadFile(r.root + "/ttylog")
@@ -135,22 +144,21 @@ while read line < "$pipe"; do echo "$line" >> "`+root+`/ttylog"; [ "$line" = sto
 func TestBGMPausesForVideos(t *testing.T) {
 	srv := archive(t)
 	p := &fakePlayer{installed: true, release: make(chan struct{})}
-	var bgm *sockLog
+	var root string
 	r := newRigWith(t, baseIni+`bgm="Yes"
-bgmstop="No"
 samvideo="Yes"
 samvideo_freq="alternate"
-`, func(root string) { bgm = fakeBGM(t, root+"/tmp/bgm.sock"); cached(t, root) },
-		func(o *Options) { o.Player, o.ArchiveBase = p, srv.URL })
+`, func(dir string) { root = dir; put(t, root, Mister+"/music/a.mp3", "x"); cached(t, root) },
+		func(o *Options) { o.Player, o.ArchiveBase = p, srv.URL; musicLog(root)(o) })
 	defer r.shutdown(t)
 	r.call(t, "start", "")
 	r.waitFor(t, "a video", func() bool { return len(p.files()) == 1 })
-	if got := bgm.all(); got != "set playincore yes,set playback random,play,stop" {
-		t.Fatalf("before the video: %q", got)
-	}
+	// The music started with the session and paused for the video.
+	r.waitFor(t, "paused for the video", func() bool { return played(root) <= 1 && r.status(t).Music == "on" })
+	n := played(root)
 	p.release <- struct{}{}
 	r.waitFor(t, "a game", func() bool { return r.status(t).Core != "" && r.status(t).Core != "Video" })
-	r.waitFor(t, "music back", func() bool { return strings.HasSuffix(bgm.all(), ",stop,play") })
+	r.waitFor(t, "music back", func() bool { return played(root) == n+1 && r.status(t).Music == "a" })
 	r.call(t, "stop", "")
 	r.waitFor(t, "the end", func() bool { return !r.status(t).Active })
 }
@@ -168,5 +176,22 @@ func TestTTYErrorLoggedOnce(t *testing.T) {
 	e.ttyResult(nx)
 	if len(got) != 3 || !strings.Contains(got[1], "working again") {
 		t.Fatalf("%q", got)
+	}
+}
+
+func TestMusicKey(t *testing.T) {
+	for in, want := range map[string]bool{
+		`bgm="Yes"`: true, `music="Yes"`: true, `music="No"` + "\n" + `bgm="Yes"`: false,
+		`bgm="No"`: false, ``: false,
+	} {
+		v := ini.Values{}
+		for _, l := range strings.Split(in, "\n") {
+			if k, val, ok := strings.Cut(l, "="); ok {
+				v[k] = strings.Trim(val, `"`)
+			}
+		}
+		if got := musicOn(v); got != want {
+			t.Errorf("%q: %v", in, got)
+		}
 	}
 }

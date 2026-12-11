@@ -20,6 +20,7 @@ import (
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/audio"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/control"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/cores"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/extras"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/index"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/ini"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/launch"
@@ -52,15 +53,17 @@ const StopWait = 25 * time.Second
 
 // Options configures a daemon. Zero values are the real device.
 type Options struct {
-	Root      string
-	Version   string
-	Log       func(format string, a ...any)
-	Cmd       mister.Commander // default /dev/MiSTer_cmd
-	Mount     mounts.Mounter   // default real bind mounts
-	Keys      launch.Keys      // default mbc
-	NoWatcher bool             // tests: no input devices
-	MenuWait  time.Duration
-	Gamelists string // game list folder; default SAM_Gamelists (tests on a live MiSTer use /tmp)
+	Root    string
+	Version string
+	Log     func(format string, a ...any)
+	Cmd     mister.Commander // default /dev/MiSTer_cmd
+	Mount   mounts.Mounter   // default real bind mounts
+	// MusicCommand, when set, replaces the music players (tests).
+	MusicCommand func(track string) []string
+	Keys         launch.Keys // default mbc
+	NoWatcher    bool        // tests: no input devices
+	MenuWait     time.Duration
+	Gamelists    string // game list folder; default SAM_Gamelists (tests on a live MiSTer use /tmp)
 	// LaunchVerify is how long a launch waits for Main to restart into the
 	// core; default 15s with the real command FIFO, off with a test Cmd.
 	LaunchVerify time.Duration
@@ -98,6 +101,9 @@ type Daemon struct {
 	wmu       sync.Mutex // the idle watcher, restarted when its settings change
 	watcher   *watch.Watcher
 	tvcRecent video.Recent // commercials played lately, across sessions
+
+	mmu       sync.Mutex // the music player, which outlives a settings reload
+	player    *extras.Music
 	watchKey  string
 	watchStop context.CancelFunc
 	watchDone chan struct{}
@@ -193,9 +199,7 @@ func (d *Daemon) repair() {
 	if err := d.bootROMs().Show(); err != nil {
 		d.o.Log("repairing boot ROMs: %v", err)
 	}
-	if err := d.releaseBGMIni(); err != nil {
-		d.o.Log("repairing bgm.ini: %v", err)
-	}
+	extras.StopLeftover(d.j(TmpDir + "/bgm.pid"))
 }
 
 // samMounts lists mount points SAM could have made: config files and boot
@@ -370,6 +374,14 @@ func (d *Daemon) startGame(core, path string, idle bool) error {
 	return nil
 }
 
+// musicOn is the ini's music setting: music=, or the older bgm=.
+func musicOn(v ini.Values) bool {
+	if _, ok := v["music"]; ok {
+		return v.Bool("music", false)
+	}
+	return v.Bool("bgm", false)
+}
+
 // build reads the ini fresh, as main's sam_start does, and wires a session.
 func (d *Daemon) build() (*session.Session, error) {
 	d.reload.Store(false)
@@ -403,7 +415,7 @@ func (d *Daemon) build() (*session.Session, error) {
 		corelist, sources = modes.GOAT(text, func(core string) []string { return d.master(store, b, core) })
 		mode = "goat"
 	}
-	bgmOn := v.Bool("bgm", false)
+	bgmOn := musicOn(v)
 	if bgmOn {
 		// As main: N64 and PSX games don't mix with background music.
 		corelist = without(corelist, "n64", "psx")
@@ -424,9 +436,14 @@ func (d *Daemon) build() (*session.Session, error) {
 	})
 
 	muteMode := audio.ParseMode(v["mute"])
-	if v.Bool("bgm", false) {
-		// As main: with BGM the games are always muted, the music never.
-		// (The menu's BGM switch sets mute=No, so mute can't decide this.)
+	if bgmOn {
+		// As main: with music the games are always muted per core, the
+		// music never. A core with the audio filter (most) gets its volume
+		// apart from the global one (UIO_SET_AFILTER) and attenuates only
+		// its own sound before Linux's is mixed in (sys_top's acx_att);
+		// Main allows 6 steps, about -36 dB. The global mute would silence
+		// the music too. (The menu's music switch sets mute=No, so mute
+		// can't decide this.)
 		muteMode = audio.Core
 	}
 	a := d.audio()
@@ -710,7 +727,7 @@ type StatusData struct {
 	// Both are absent in M82 mode.
 	Corelist []string `json:"corelist,omitempty"`
 	Cores    []string `json:"cores,omitempty"`
-	// Music is the background music (bgm=yes): what plays, or "on" when
+	// Music is the background music (music=yes): what plays, or "on" when
 	// the player names nothing; absent without BGM. While no session
 	// runs, "on" when the ini turns BGM on.
 	Music string `json:"music,omitempty"`
@@ -723,7 +740,7 @@ func (d *Daemon) status() StatusData {
 	out := StatusData{Version: d.o.Version}
 	if s == nil {
 		out.Mode, out.Rating, out.Corelist = d.iniMode()
-		if v, err := ini.Load(d.j(IniPath)); err == nil && v.Bool("bgm", false) {
+		if v, err := ini.Load(d.j(IniPath)); err == nil && musicOn(v) {
 			out.Music = "on"
 		}
 		d.wmu.Lock()

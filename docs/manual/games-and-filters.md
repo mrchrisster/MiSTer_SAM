@@ -72,14 +72,19 @@ it, and you can remove a line to give a game another chance. Turn the feature of
 | **No** | Games play with sound |
 
 The mute never writes to your SD card, and if the power goes out mid-session your sound
-is restored the next time SAM starts. Background music always uses **Core** (games
-silent, music audible); Game Roulette plays with sound.
+is restored the next time SAM starts. With music on, games are always muted per core
+(their own volume turned all the way down), so the music plays over them. Game Roulette
+plays with sound.
 
-## Background music and tty2oled
+## Music and tty2oled
 
-- **Background music** (wizzomafizzo's [MiSTer BGM](https://github.com/wizzomafizzo/MiSTer_BGM)):
-  **Add-ons → Enable BGM**. Music plays while games show, pauses during commercials and
-  stops with SAM. Drop `.mp3` or `.pls` files in `/media/fat/music`.
+- **Music**: **Add-ons → Music on**. SAM plays the files in `/media/fat/music` itself
+  (`.mp3`, `.ogg`, `.wav`, `.mid`, `.vgm`, or a `.pls` internet radio station; an 80s
+  station is added if the folder is empty), shuffled, while games show. It pauses during
+  commercials and stops with SAM. Subfolders: `music_playlist="all"` plays them all,
+  `music_playlist="name"` one of them. N64 and PSX are left out while music is on. If you
+  use wizzomafizzo's [MiSTer BGM](https://github.com/wizzomafizzo/MiSTer_BGM) for menu
+  music, SAM leaves it alone: it only pauses its music while SAM plays and resumes it after.
 - **tty2oled** ([MiSTer_tty2oled](https://github.com/venice1200/MiSTer_tty2oled/)):
   **Add-ons → Enable TTY2OLED** shows the system logo and scrolls each game's name.
 

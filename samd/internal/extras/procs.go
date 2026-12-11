@@ -1,5 +1,5 @@
 // Package extras drives SAM's add-ons around a session: the background
-// music player (bgm.sh) and the tty2oled display helper. Each is optional
+// music player and the tty2oled display helper. Each is optional
 // and best effort: an add-on that is missing or broken never stops SAM.
 package extras
 

@@ -27,8 +27,7 @@ Only the Greatest Of All Time attract modes. **[Its own page](goat.md).**
 ## 80s
 
 The 1980s look and sound: systems of the era, horizontal arcade games only, and
-background music playing (with [MiSTer BGM](https://github.com/wizzomafizzo/MiSTer_BGM),
-installed for you; drop `.mp3` or `.pls` files in `/media/fat/music`).
+music playing (an 80s radio station, or your own files in `/media/fat/music`).
 
 ## Kids Safe
 

@@ -48,7 +48,7 @@ jobs:
           cp MiSTer_SAM_on.sh MiSTer_SAM_off.sh MiSTer_SAM_start.sh MiSTer_SAM.ini "$D/"
           mkdir -p "$D/.MiSTer_SAM"
           for f in MiSTer_SAM_init MiSTer_SAM_menu.sh MiSTer_SAM_tty2oled MiSTer_SAM.default.ini \
-                   samd mbc sam_controllers.json bgm.sh SAM_splash.gsc; do
+                   samd mbc sam_controllers.json SAM_splash.gsc; do
             [ -e ".MiSTer_SAM/$f" ] && cp -a ".MiSTer_SAM/$f" "$D/.MiSTer_SAM/"
           done
           for d in SAM_Gamelists SAM_Rated inputs; do

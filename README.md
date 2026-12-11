@@ -150,7 +150,7 @@ To change settings, run `MiSTer_SAM_on.sh` from the Scripts menu: it opens the
 - **Curated blacklists** of games that sit on a static screen, plus your own,
   filled in automatically by static screen detection.
 - **Sound your way**: muted (default), muted per core, or with sound;
-  background music with [MiSTer BGM](https://github.com/wizzomafizzo/MiSTer_BGM).
+  music from `/media/fat/music` or an internet radio station.
 - **tty2oled**: the core and game name on a [tty2oled](https://github.com/venice1200/MiSTer_tty2oled/) display.
 - **Game search**: find any game in your library from the SAM controller and play it next.
 

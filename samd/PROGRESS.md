@@ -30,8 +30,9 @@ Build the ARM binary:
       edits); archive.org 640x480-retro-game-commercials (all 640x480 MP4), the two old items as fallback, listing cached
       in /tmp; downloads in /tmp (newest 3) or samvideo_path with keep_local_copy; samvideo_source=local;
       samvideo_tvc plays the commercial then its game; sound on during videos; no player or no videos = games only
-- [x] internal/extras + daemon: BGM over /tmp/bgm.sock (start bgm.sh if needed, play in cores, pause for
-      videos, stop at the end, bgmstop stops the player; n64/psx left out; core-only mute) and tty2oled
+- [x] internal/extras + daemon: music (music=, bgm= still read) is samd's own player since 2026-12-11
+      (wizzo's bgm.sh broke SAM's music: it re-reads playincore at each core change, its socket hangs,
+      and SAM's commands broke users' menu BGM); core-only mute with music; n64/psx left out; tty2oled
       (helper started without tmux, tty_currentinfo written bash-safe, display_info/stop over the pipe
       without blocking, sleep file)
 - [x] bash bridge: with samd="Yes" (default) MiSTer_SAM_on.sh hands start/stop/next/playcurrent/ignore/

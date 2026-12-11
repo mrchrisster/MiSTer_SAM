@@ -386,11 +386,13 @@ It is off in M82 and during videos. If the scaler can't be read the log says
 
 ## Background music and tty2oled
 
-**BGM** (wizzomafizzo's MiSTer_BGM): enable under Add-ons. SAM starts `bgm.sh` if
-needed, plays music while games show (games muted per core), pauses it during
-videos and stops it at the end (`bgmstop="Yes"`, default: also stop the player).
-Drop `.mp3` or `.pls` files in `/media/fat/music`. N64 and PSX are left out of
-the corelist while BGM is on.
+**Music** (`music="Yes"`, the older `bgm=` still read): enable under Add-ons.
+samd plays the files in `/media/fat/music` itself (mpg123, ogg123, aplay,
+aplaymidi, vgmplay), shuffled, pauses for videos and stops with SAM.
+`music_playlist`: empty, `all` or a subfolder. Games are muted per core
+(`mute` ignored). N64 and PSX are left out of
+the corelist while music is on. wizzomafizzo's bgm.sh is only asked `status`,
+told `stop` if it was playing, and `play` at the end.
 
 **tty2oled** (an OLED display add-on): `ttyenable="Yes"`. SAM starts its
 helper, shows the core logo and scrolls the game name for each game. Device and

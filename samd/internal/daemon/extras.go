@@ -1,7 +1,7 @@
 package daemon
 
 import (
-	"sync"
+	"strings"
 	"time"
 
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/extras"
@@ -10,33 +10,18 @@ import (
 )
 
 // sessionExtras runs the add-ons that follow a session: background music
-// (bgm=yes) and the tty2oled display (ttyenable=yes). Failures are logged
+// (music=yes, or the older bgm=yes) and the tty2oled display (ttyenable=yes). Failures are logged
 // and never stop SAM.
 type sessionExtras struct {
-	bgm *extras.BGM
+	bgm *extras.Music
 	tty *extras.TTY
 	log func(format string, a ...any)
 
 	ttyErr string // last tty2oled error logged; repeats stay quiet
 
-	// release takes SAM's bgm.ini copy away when this session has no
-	// music (a reload that turned BGM off).
-	release func() error
-
-	mu      sync.Mutex // the controller's music line, asked at most every 2 s
-	music   string
-	musicAt time.Time
-}
-
-// bgmIni is the player's settings file and SAM's RAM copy of it.
-func (d *Daemon) bgmIni() (real, copy string) {
-	return d.j(Mister + "/music/bgm.ini"), d.j(TmpDir + "/bgm.ini")
-}
-
-// releaseBGMIni takes away a bgm.ini copy a session left bound.
-func (d *Daemon) releaseBGMIni() error {
-	real, copy := d.bgmIni()
-	return extras.BGM{Ini: real, IniCopy: copy, Mount: d.o.Mount}.Release()
+	// stopMusic ends the music when this session has none (a reload that
+	// turned BGM off: the player outlives a reload).
+	stopMusic func()
 }
 
 // ttyResult logs a tty2oled failure once, not on every game, and says
@@ -52,20 +37,42 @@ func (e *sessionExtras) ttyResult(err error) {
 	}
 }
 
+// music is SAM's music player, one for the daemon: it carries on through
+// a settings reload, and a new one replaces it only when the playlist
+// changes.
+func (d *Daemon) music(playlist string) *extras.Music {
+	d.mmu.Lock()
+	defer d.mmu.Unlock()
+	if d.player != nil && d.player.Playlist == playlist {
+		return d.player
+	}
+	if d.player != nil {
+		d.player.Stop()
+	}
+	d.player = &extras.Music{
+		Dir:      d.j(Mister + "/music"),
+		Playlist: playlist,
+		PidFile:  d.j(TmpDir + "/bgm.pid"),
+		Wizzo:    d.j("/tmp/bgm.sock"),
+		Log:      d.o.Log,
+		Command:  d.o.MusicCommand,
+	}
+	return d.player
+}
+
+func (d *Daemon) stopMusic() {
+	d.mmu.Lock()
+	p := d.player
+	d.mmu.Unlock()
+	if p != nil {
+		p.Stop()
+	}
+}
+
 func (d *Daemon) extras(v ini.Values, bgmOn bool) *sessionExtras {
-	e := &sessionExtras{log: d.o.Log, release: d.releaseBGMIni}
+	e := &sessionExtras{log: d.o.Log, stopMusic: d.stopMusic}
 	if bgmOn {
-		real, copy := d.bgmIni()
-		e.bgm = &extras.BGM{
-			Ini:     real,
-			IniCopy: copy,
-			Mount:   d.o.Mount,
-			Script:  d.j(Mister + "/Scripts/bgm.sh"),
-			Socket:  d.j("/tmp/bgm.sock"),
-			LogFile: d.j("/tmp/bgm.log"),
-			StopAll: v.Bool("bgmstop", true),
-			Wait:    300 * time.Millisecond,
-		}
+		e.bgm = d.music(strings.TrimSpace(v["music_playlist"]))
 	}
 	if v.Bool("ttyenable", false) {
 		e.tty = &extras.TTY{
@@ -83,12 +90,10 @@ func (d *Daemon) extras(v ini.Values, bgmOn bool) *sessionExtras {
 func (e *sessionExtras) start() {
 	if e.bgm != nil {
 		if err := e.bgm.Start(); err != nil {
-			e.log("BGM: %v", err)
+			e.log("music: %v", err)
 		}
-	} else if e.release != nil {
-		if err := e.release(); err != nil {
-			e.log("BGM: %v", err)
-		}
+	} else if e.stopMusic != nil {
+		e.stopMusic()
 	}
 	if e.tty != nil {
 		e.ttyResult(e.tty.Start())
@@ -101,7 +106,7 @@ func (e *sessionExtras) show(g launch.Game, timer time.Duration) {
 	}
 	title := ""
 	if e.bgm != nil {
-		title = e.bgm.Title()
+		title = e.bgm.Playing()
 	}
 	core := g.TTYCore
 	if core == "" {
@@ -111,21 +116,16 @@ func (e *sessionExtras) show(g launch.Game, timer time.Duration) {
 }
 
 // musicNow is the controller's music line: "" without BGM, else what
-// plays, or "on" when the player names nothing (paused for a video, or
-// between tracks).
+// plays, or "on" when nothing is named (paused for a video, between
+// tracks).
 func (e *sessionExtras) musicNow() string {
 	if e.bgm == nil {
 		return ""
 	}
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	if time.Since(e.musicAt) >= 2*time.Second {
-		e.music, e.musicAt = e.bgm.Playing(), time.Now()
+	if now := e.bgm.Playing(); now != "" {
+		return now
 	}
-	if e.music == "" {
-		return "on"
-	}
-	return e.music
+	return "on"
 }
 
 func (e *sessionExtras) pause() {
@@ -142,9 +142,7 @@ func (e *sessionExtras) resume() {
 
 func (e *sessionExtras) stop() {
 	if e.bgm != nil {
-		if err := e.bgm.Stop(); err != nil {
-			e.log("BGM: %v", err)
-		}
+		e.bgm.Stop()
 	}
 	if e.tty != nil {
 		e.tty.Exit()

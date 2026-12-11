@@ -31,7 +31,7 @@ need to stop and start SAM.
 | **Cores** | Which systems SAM picks from |
 | **Filters** | Categories, regions, horizontal or vertical arcade games |
 | **Controls** | What a button press does, which devices stop SAM |
-| **Add-ons** | SAM video and commercials, background music, tty2oled |
+| **Add-ons** | SAM video and commercials, music, tty2oled |
 | **Settings** | All settings on one page, timers, mute, autoplay, rating filter |
 | **Maintenance** | Update, beta, game lists, reset, reinstall, uninstall, edit the ini |
 
@@ -47,7 +47,7 @@ the defaults for that mode, then starts SAM.
 | Default Setting | Every core, muted |
 | Play TV commercials... | [TV Commercials](commercials.md): a commercial, then its game |
 | Play the Greatest of All Time... | [GOAT](goat.md): only the best attract modes |
-| Play 80s Music... | 80s systems, horizontal arcade, background music |
+| Play 80s Music... | 80s systems, horizontal arcade, music |
 | Play Games rated mature for TurboGrafx-CD | Mature-rated TurboGrafx-16 CD games |
 | All-Ages ESRB games only | [Kids Safe](kids-safe.md) |
 | Turn your MiSTer into a NES M82 unit | The [M82 store kiosk](game-modes.md#m82-kiosk) |
@@ -80,9 +80,9 @@ More in [Buttons and controllers](controls.md).
 
 ## Add-ons
 
-SAM video (commercials), background music and tty2oled, each one switch away.
+SAM video (commercials), music and tty2oled, each one switch away.
 
-![Add-ons: SAM video, BGM and tty2oled](../images/menu_addons.png)
+![Add-ons: SAM video, music and tty2oled](../images/menu_addons.png)
 
 The video entries are explained under [Video settings](commercials.md#video-settings).
 
