@@ -174,7 +174,7 @@ and similar are replaced) and then starts SAM:
 
 - *Presets for Core List*: arcade and consoles only, arcade and Neo Geo,
   handhelds, computers, 1990s cores, and a few more.
-- *Enable/Disable cores*: a checklist of every core (keyboard needed).
+- *Enable/Disable cores*: every core as `[ on ]` / `[ OFF ]`, A switches one and saves (gamepad friendly).
 - *Only play games from one core*: one system until SAM is stopped from the
   menu or command line (which clears `/tmp/.SAM_List`), or the next reboot.
 
