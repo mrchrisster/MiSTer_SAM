@@ -1185,6 +1185,9 @@ function samd_daemon() {
 	samd_migrate_mode
 	tmux kill-session -t MCP &>/dev/null
 	killall -q MiSTer_SAM_MCP MiSTer_SAM_joy.py MiSTer_SAM_keyboard.py MiSTer_SAM_mouse.py 2>/dev/null
+	# The bash engine's player, which Update All does not remove (it was
+	# never in its database): Update SAM removes it too.
+	rm -f "${mrsampath}/mplayer" "${mrsampath}/libtinfo.so.6" 2>/dev/null
 	# Keep the log in RAM and small.
 	[ -f "${samd_log}" ] && [ "$(stat -c %s "${samd_log}" 2>/dev/null || echo 0)" -gt 1048576 ] && mv -f "${samd_log}" "${samd_log}.1"
 	setsid "${samd_bin}" daemon -v </dev/null >>"${samd_log}" 2>&1 &
@@ -3527,7 +3530,8 @@ function sam_update() { # sam_update (next command)
 
 		get_samd
 		get_mbc
-		#get_samstuff .MiSTer_SAM/MiSTer_SAM.default.ini
+		# SAM's defaults, which the menu's Default Setting and Reset read.
+		get_samstuff .MiSTer_SAM/MiSTer_SAM.default.ini
 		get_samstuff .MiSTer_SAM/MiSTer_SAM_init
 		get_samstuff .MiSTer_SAM/MiSTer_SAM_menu.sh
 		get_samstuff .MiSTer_SAM/MiSTer_SAM_tty2oled
