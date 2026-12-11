@@ -2,7 +2,7 @@
 
 # 👪 Kids Safe
 
-Leaving the MiSTer running in a room full of kids? With the **Kids** rating filter,
+Leaving the MiSTer running in a room where your kid is watching? With the **Kids** rating filter,
 SAM shows only games rated for all ages.
 
 ![Kids Safe in the SAM controller](../images/ctl_kids.png)
