@@ -2474,7 +2474,7 @@ function sam_cleanup() {
 	[ -f "${misterpath}/Games/NES/boot2.rom" ] && [ "$(mount | grep -ic 'nes/boot2.rom')" == "1" ] && umount "${misterpath}/Games/NES/boot2.rom"
 	[ -f "${misterpath}/Games/NES/boot3.rom" ] && [ "$(mount | grep -ic 'nes/boot3.rom')" == "1" ] && umount "${misterpath}/Games/NES/boot3.rom"
 	if [ "${mute}" != "no" ]; then
-		readarray -t volmount <<< "$(mount | grep -i _volume.cfg | awk '{print $3}')"
+		readarray -t volmount <<< "$(mount | grep -iE "_(volume|afilter)\.cfg" | awk '{print $3}')"
 		if [ "${#volmount[@]}" -gt 0 ]; then
 			umount -l "${volmount[@]}" >/dev/null 2>&1
 		fi
