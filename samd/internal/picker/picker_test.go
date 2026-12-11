@@ -315,3 +315,26 @@ func TestPlayableHoldsTheRatings(t *testing.T) {
 		t.Errorf("after picks: %q", l)
 	}
 }
+
+// The menu's Game categories: with .excludetags samd matches the names
+// itself and ignores the per-core snapshots older menus wrote; without it
+// the snapshots still apply.
+func TestFiltersCategoryTags(t *testing.T) {
+	gl := t.TempDir()
+	os.WriteFile(filepath.Join(gl, "nes_gamelist_exclude.txt"), []byte("/games/NES/Old.nes\n"), 0o644)
+	f := FiltersFromIni(iniOf(""), gl, t.TempDir())("nes")
+	if len(f.CategoryExclude) != 1 || len(f.ExcludeCats) != 0 {
+		t.Fatalf("without .excludetags: %+v", f)
+	}
+	os.WriteFile(filepath.Join(gl, ".excludetags"), []byte("Hack\n\nBeta\n"), 0o644)
+	f = FiltersFromIni(iniOf(""), gl, t.TempDir())("nes")
+	if len(f.CategoryExclude) != 0 || strings.Join(f.ExcludeCats, ",") != "Hack,Beta" {
+		t.Fatalf("with .excludetags: %+v", f)
+	}
+	// An empty file (every category on) ignores the snapshots too.
+	os.WriteFile(filepath.Join(gl, ".excludetags"), nil, 0o644)
+	f = FiltersFromIni(iniOf(""), gl, t.TempDir())("nes")
+	if len(f.CategoryExclude) != 0 || len(f.ExcludeCats) != 0 {
+		t.Fatalf("empty .excludetags: %+v", f)
+	}
+}

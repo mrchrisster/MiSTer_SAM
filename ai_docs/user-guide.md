@@ -145,7 +145,8 @@ Stop SAM
 -----------------------------
 Game Modes          normal, TV commercials, GOAT, 80s, mature TGFX-CD, kids, M82, Game Roulette
 Cores               which systems SAM picks from
-Filters             category include / exclude, horizontal / vertical arcade
+Game categories     switch hacks, betas, prototypes, demos, unlicensed... on or off
+Filters             category include, horizontal / vertical arcade
 Controls            gamepad buttons, exit behavior, which devices stop SAM
 Add-ons             SAM video, background music, tty2oled
 Settings            All settings page, timers, mute, autoplay, rating filter, advanced
@@ -327,10 +328,12 @@ Filters, applied in this order to each core's list:
    the background and remembered in `arcade_orientation_local.txt`; until then
    the folder name decides (`_Horizontal`, `_Vertical`). If the filter would
    leave nothing, it is ignored.
-4. **Duplicates** (`dupe_mode`): `normal` keeps one file per file name;
+4. **Game categories** (main menu > Game categories: hack, beta, prototype,
+   demo, unlicensed, bootleg, homebrew, translations, USA, Japan, Europe). samd
+   matches them in the file name's `( )` / `[ ]` tags, GoodTools codes
+   (`[h1]`, `[p1]`, `[T+Eng]`) and folder names, never in the title.
+5. **Duplicates** (`dupe_mode`): `normal` keeps one file per file name;
    `strict` also drops hacks, betas and prototypes and keeps one file per title.
-5. **Category exclusions** (Filters > Exclude categories: beta, hack, homebrew,
-   prototype, unlicensed, translations, USA, Japan, Europe).
 6. **Your ignored games** (`<core>_excludelist.txt`, filled by *Ignore*).
 7. **Rating** (`rating=kids` or `mature`), from `SAM_Rated/`.
 8. **Excluded words** (`exclude=( readme unsupported bios )`): whole words,

@@ -26,7 +26,8 @@ need to stop and start SAM.
 | **Stop SAM** | Stop and go back to the MiSTer menu, sound restored |
 | **Game Modes** | Pick how SAM plays: [Commercials](commercials.md), [GOAT](goat.md) and [more](game-modes.md) |
 | **Cores** | Which systems SAM picks from |
-| **Filters** | Categories, regions, horizontal or vertical arcade games |
+| **Game categories** | Switch hacks, betas, prototypes, demos, unlicensed games and more [on or off](#game-categories) |
+| **Filters** | One category only, horizontal or vertical arcade games |
 | **Controls** | What a button press does, which devices stop SAM |
 | **Add-ons** | SAM video and commercials, music, tty2oled |
 | **Settings** | All settings on one page, timers, mute, autoplay, rating filter |
@@ -58,12 +59,32 @@ the defaults for that mode, then starts SAM.
 - **Only play games from one core**: one system, until SAM is stopped or the MiSTer
   restarts.
 
+## Game categories
+
+A list you can work with a gamepad: move with the d-pad, press **A** to switch the
+category under the cursor on or off, **B** (or **Done**) when finished. A category
+marked `[ OFF ]` is never shown.
+
+| Category | What it leaves out when off |
+|---|---|
+| Hacks | `(Hack)`, `(Zelda Hack)`, GoodTools `[h1]`, a `Hacks` folder |
+| Betas | `(Beta)`, `(Beta 2)`, a `Betas` folder |
+| Prototypes | `(Proto)`, `(Prototype)`, a `Prototypes` folder |
+| Demos, samples and kiosk versions | `(Demo)`, `(Sample)`, `(Kiosk)` |
+| Unlicensed games | `(Unl)`, `(Unlicensed)`, an `Unlicensed` folder |
+| Bootlegs and pirates | `(bootleg)` arcade sets, `(Pirate)`, GoodTools `[p1]` |
+| Homebrew | `(Homebrew)`, `(Aftermarket)`, a `Homebrew` folder |
+| Fan translations | `(Translated)`, GoodTools `[T+Eng]`, a `Translations` folder |
+| USA, Japanese, European games | `(USA)`, `(U)`, `(Japan)`, `(J)`, `(Europe)`, `(E)`, or that folder |
+
+Only the tags in brackets and folder names count, never a word in the title (Hack
+Attack stays). Games added to the card later are left out too. **Switch every
+category on** clears the list. Changes apply from the next game.
+
 ## Filters
 
 - **Include single category**: only USA, Japan or Europe games, or only shoot 'em ups,
   beat 'em ups, RPGs, platformers, fighting, sports and more.
-- **Exclude categories**: leave out betas, hacks, homebrew, prototypes, unlicensed
-  games, translations or a region.
 - **Arcade**: horizontal only, vertical only, or all.
 
 See [Cores, filters and sound](games-and-filters.md) for how filters combine.

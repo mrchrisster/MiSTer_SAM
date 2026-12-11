@@ -32,10 +32,11 @@ Applied in this order to each system's games:
 2. CD systems never play from zip files.
 3. **Arcade orientation**: horizontal or vertical only (**Filters** menu). SAM ships an
    orientation list for every MRA, so you don't need the Arcade Organizer.
-4. **Duplicates**: one file per name; `dupe_mode="strict"` also drops hacks, betas and
+4. **Game categories** you switched off in the main menu's
+   [Game categories](menu.md#game-categories): hacks, betas, prototypes, demos,
+   unlicensed games, bootlegs, homebrew, fan translations, or a region.
+5. **Duplicates**: one file per name; `dupe_mode="strict"` also drops hacks, betas and
    prototypes and keeps one file per title.
-5. **Category exclusions**: betas, hacks, homebrew, prototypes, unlicensed, translations,
-   or a region.
 6. **Your ignored games**: everything you ignored (`i` in the controller, the menu, or
    `m ignore`), kept in `SAM_Gamelists/<core>_excludelist.txt`.
 7. **Rating**: [Kids Safe](kids-safe.md) or Mature.

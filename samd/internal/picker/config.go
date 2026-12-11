@@ -36,6 +36,12 @@ func ratedFile(ratedDir, core, rating string) string {
 func FiltersFromIni(v ini.Values, gamelistDir, ratedDir string) func(core string) lists.Filters {
 	rating := Rating(v)
 	exclude := v.List("exclude")
+	// The menu's Game categories: names switched off. With the file present
+	// samd matches them itself; the per-core snapshots older menus wrote are
+	// read only without it.
+	tagsFile := filepath.Join(gamelistDir, ".excludetags")
+	_, tagsErr := os.Stat(tagsFile)
+	cats := nonEmpty(lists.ReadLines(tagsFile))
 	useBlacklist := !v.Bool("disable_blacklist", false)
 	return func(core string) lists.Filters {
 		c, _ := cores.Get(core)
@@ -52,7 +58,11 @@ func FiltersFromIni(v ini.Values, gamelistDir, ratedDir string) func(core string
 		if f.Arcade && f.ArcadeOrient != "" {
 			f.Orientation = lists.Orientations(gamelistDir).Lookup
 		}
-		f.CategoryExclude = lists.ReadLines(filepath.Join(gamelistDir, core+"_gamelist_exclude.txt"))
+		if tagsErr == nil {
+			f.ExcludeCats = cats
+		} else {
+			f.CategoryExclude = lists.ReadLines(filepath.Join(gamelistDir, core+"_gamelist_exclude.txt"))
+		}
 		f.UserExclude = lists.ReadLines(filepath.Join(gamelistDir, core+"_excludelist.txt"))
 		if rating != "no" {
 			// Kids with no list for the core keeps nothing (Apply), so a

@@ -1485,6 +1485,7 @@ function sam_menu() {
               separator          "-----------------------------"
               menu_presets       "Game Modes"
               menu_coreconfig    "Cores"
+              menu_categories    "Game categories: hacks, betas, prototypes..."
               menu_filters       "Filters"
               menu_controls      "Controls: gamepad, keyboard, mouse, exit"
               menu_addons        "Add-ons: video, music, tty2oled"

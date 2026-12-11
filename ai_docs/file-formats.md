@@ -42,8 +42,8 @@ by the next `samd index`.
 | `<core>_excludelist.txt` | a game path (or name for Amiga). Appended by *Ignore* | exact path, or same file name without folder and extension |
 | `<core>_blacklist.txt` | a file name without folder and extension. Shipped; Update SAM replaces it | same file name without extension. Skipped if it would empty the list |
 | `<core>_blacklist_custom.txt` | same format. Yours: the static screen check appends, you can edit it; updates never touch it | read together with `<core>_blacklist.txt` |
-| `<core>_gamelist_exclude.txt` | a full path. Written by *Filters > Exclude categories* | exact path |
-| `.excludetags` | category tags chosen in the menu | used by the menu to build the files above |
+| `.excludetags` | a category name switched off in *Game categories* (`Hack`, `Beta`, `Prototype`, `Demo`, `Unlicensed`, `Bootleg`, `Homebrew`, `Translations`, `USA`, `Japan`, `Europe`; any case) | samd matches the category in `( )` / `[ ]` tags, GoodTools codes and folder names (`lists/category.go`). Unknown names are skipped |
+| `<core>_gamelist_exclude.txt` | a full path. Written by menus before December 2026; the menu now deletes them | exact path, read only when `.excludetags` does not exist |
 | `SAM_Rated/<core>_rated.txt` | a title fragment (ESRB all-ages) | `rating=kids`: path contains the line; one file per title (name before ` (`) |
 | `SAM_Rated/<core>_mature.txt` | a title fragment | `rating=mature`: file name contains it, ignoring case |
 
