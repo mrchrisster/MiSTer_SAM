@@ -357,7 +357,7 @@ func TestControllerSoundKeys(t *testing.T) {
 		return ansi.ReplaceAllString(b.String(), "")
 	}
 	out := render()
-	for _, want := range []string{"Volume 5/7", "Core volume Min", "m unmute", "+/- volume"} {
+	for _, want := range []string{"Volume 5/7", "Core volume Muted", "m unmute", "+/- volume"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q:\n%s", want, out)
 		}

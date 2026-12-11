@@ -57,7 +57,7 @@ id: `samd joy id /dev/input/js0`; a button's number:
   fixes a stuck mute.
 - `mount | grep -E 'Volume.dat|_volume.cfg'` shows SAM's mute binds while SAM
   runs; none should be left when it is stopped.
-- With music on, games are muted per core and `mute` is ignored. The core volume (6 steps, about -36 dB at most) applies to the core's sound only on cores with the audio filter (most); on an old core without it Main folds it into the global volume, which turns the music down too.
+- With music on, games are muted per core and `mute` is ignored. On cores with the audio filter (most), SAM selects a silent filter (`filters_audio/.SAM_silent.txt`) through a RAM `<core>_afilter.cfg`, so the game is fully silent. On an old core without it only the core volume applies (about -36 dB), and Main folds that into the global volume, which turns the music down too. If a game you load yourself is silent, check `mount | grep afilter`: a leftover bind is removed the next time samd starts.
 
 ## A game shows the MiSTer OSD, a BIOS screen or "press start" forever
 

@@ -90,7 +90,8 @@ which also recognises a bind whose source was deleted). `BootROMs.Hide/Show`.
 
 ## internal/audio
 
-`Audio.Mute(mode, core)`, `MuteGlobal`, `MuteCore`, `Restore`, `RestoreGlobal`,
+`Audio.Mute(mode, core)`, `MuteGlobal`, `MuteCore` (volume byte plus the silent
+filter, `SilentFilter`), `Restore`, `RestoreGlobal`,
 `Settle(mode)` (drop binds the new mode doesn't use), `Muted()`. Restore record
 in `/tmp/.SAM_tmp/volume-restore` (`path=`, `byte=` hex). `ParseMode` reads the
 ini value. Tests with real bind mounts (`linux_test.go`, `-run RealBind`) need

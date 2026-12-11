@@ -50,20 +50,29 @@ func TestRealBindMounts(t *testing.T) {
 		t.Fatalf("after restore %x mounted %v", b, m.Mounted(vol))
 	}
 
+	userFilter := append([]byte{1}, "MyFilter.txt"...)
+	snesF := filepath.Join(cfg, "SNES_afilter.cfg")
+	os.WriteFile(snesF, userFilter, 0o644)
 	if err := a.MuteCore("NES"); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.MuteCore("SNES"); err != nil {
 		t.Fatal(err)
 	}
-	if m.Mounted(filepath.Join(cfg, "NES_volume.cfg")) {
+	if m.Mounted(filepath.Join(cfg, "NES_volume.cfg")) || m.Mounted(filepath.Join(cfg, "NES_afilter.cfg")) {
 		t.Fatal("NES still bound")
+	}
+	if b, _ := os.ReadFile(snesF); string(b) != "\x01"+SilentFilter+"\x00" {
+		t.Fatalf("Main reads %q", b)
 	}
 	if err := a.Restore(); err != nil {
 		t.Fatal(err)
 	}
-	if m.Mounted(filepath.Join(cfg, "SNES_volume.cfg")) {
+	if m.Mounted(filepath.Join(cfg, "SNES_volume.cfg")) || m.Mounted(snesF) {
 		t.Fatal("SNES still bound")
+	}
+	if b, _ := os.ReadFile(snesF); string(b) != string(userFilter) {
+		t.Fatalf("user filter after restore %q", b)
 	}
 }
 

@@ -404,7 +404,7 @@ func (c *ctrl) corner() []cornerItem {
 	}
 	// Sound, as the two controls MiSTer has: the global volume (+ / -,
 	// off when muted) and, while SAM plays, each game's own core volume
-	// (held at its minimum by mute=core, music, or the m key).
+	// (silenced by mute=core, music, or the m key).
 	if v := c.status.Volume; v != nil {
 		if c.status.VolumeOff {
 			out = append(out, cornerItem{"Volume", "Off", "33"})
@@ -414,7 +414,7 @@ func (c *ctrl) corner() []cornerItem {
 	}
 	if c.status.Active {
 		if c.status.CoreMuted {
-			out = append(out, cornerItem{"Core volume", "Min", "33"})
+			out = append(out, cornerItem{"Core volume", "Muted", "33"})
 		} else {
 			out = append(out, cornerItem{"Core volume", "Normal", "1"})
 		}

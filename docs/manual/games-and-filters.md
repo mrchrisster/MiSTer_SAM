@@ -69,12 +69,14 @@ it, and you can remove a line to give a game another chance. Turn the feature of
 | Setting | While SAM plays |
 |---|---|
 | **Yes** (default) | The MiSTer is muted. Sound comes back when you keep a game or SAM stops |
-| **Core** | Each core's own volume is muted instead; the system volume is left alone |
+| **Core** | Each core's own sound is muted instead; the system volume is left alone |
 | **No** | Games play with sound |
 
 The mute never writes to your SD card, and if the power goes out mid-session your sound
 is restored the next time SAM starts. With music on, games are always muted per core
-(their own volume turned all the way down), so the music plays over them. Game Roulette
+(silenced through the core's audio filter, or on older cores without one, their own
+volume turned all the way down), so the music plays over them. Your own filter and
+volume are back as soon as you keep a game. Game Roulette
 plays with sound.
 
 ## Music and tty2oled

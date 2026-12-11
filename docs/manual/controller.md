@@ -21,7 +21,7 @@ It starts samd if it isn't running. Leaving the controller (`q`) leaves SAM runn
 - **Top right**: the **Mode** SAM plays in, the **Rating** filter when one is on, the
   **Music** playing (the song, for a radio station), the MiSTer's **Volume** (`0/7` to
   `7/7`, or **Off** when muted) and, while SAM plays, the games' **Core volume**
-  (**Min** when SAM holds each game at its lowest, **Normal** when not). Further down,
+  (**Muted** when SAM holds each game silent, **Normal** when not). Further down,
   the **Cores** SAM plays from (how many are still in play, and their names). A core
   with nothing to play, for example after a rating filter, is listed under
   **Dropped**.

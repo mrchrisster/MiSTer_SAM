@@ -261,7 +261,15 @@ Details worth knowing:
   If `Volume.dat` doesn't exist it is created once (00), the only SD write.
 - **Core** (`mute=core`, music): a RAM `<core>_volume.cfg` (0x06) bound over the
   core's own file, one core at a time (the name is the core's launch name,
-  `MuteTarget`). Keeping the game reloads it so the core reads its real volume.
+  `MuteTarget`). Main holds that at about -36 dB, so SAM also binds a RAM
+  `<core>_afilter.cfg` (`\x01.SAM_silent.txt\0`) selecting a silent audio filter
+  (`filters_audio/.SAM_silent.txt`, v1, gain 0, written once; the dot hides it
+  in the OSD). Main applies the filter to the core's audio only, before the mix,
+  so the game is silent and Linux audio (music) still plays. A core without
+  filter support ignores the filter and falls back to the volume byte. Main
+  reads both files only when a core loads: keeping the game reloads it so the
+  core reads its real volume and filter. Both binds go on every way out
+  (`Restore`, `Settle`, repair at start; a reboot drops them).
 - **Boot ROMs** (`disablebootrom`): an empty folder bound over
   `/media/fat/Bootrom` and an empty file over `Games/NES/boot1-3.rom`
   (`boot0.rom`, the FDS BIOS, stays).

@@ -210,8 +210,8 @@ func TestCoreMute(t *testing.T) {
 	if r.m.Mounted(nes) || !r.m.Mounted(filepath.Join(r.cfg, "SNES_volume.cfg")) {
 		t.Fatalf("binds %v", r.m.Binds)
 	}
-	// Same core twice: no second bind.
-	if err := r.a.MuteCore("SNES"); err != nil || len(r.m.Binds) != 1 {
+	// Same core twice: no second bind (its volume and its filter).
+	if err := r.a.MuteCore("SNES"); err != nil || len(r.m.Binds) != 2 {
 		t.Fatal(err, r.m.Binds)
 	}
 	if err := r.a.Restore(); err != nil || len(r.m.Binds) != 0 {
@@ -221,6 +221,97 @@ func TestCoreMute(t *testing.T) {
 		if r.a.MuteCore(bad) == nil {
 			t.Fatalf("accepted %q", bad)
 		}
+	}
+}
+
+// The full core mute: the core's filter setting points at the silent filter
+// while SAM plays, and the user's own filter is back, byte for byte, on every
+// way out (a takeover, a crash repair by a fresh samd, a settings change).
+func TestCoreMuteSilentFilter(t *testing.T) {
+	r := newRig(t)
+	user := append([]byte{1}, "Arcade/MyFilter.txt"...)
+	snesF := filepath.Join(r.cfg, "SNES_afilter.cfg")
+	os.WriteFile(snesF, user, 0o644)
+	if err := r.a.MuteCore("SNES"); err != nil {
+		t.Fatal(err)
+	}
+	seen, _ := os.ReadFile(r.m.Resolve(snesF))
+	if string(seen) != "\x01"+SilentFilter+"\x00" {
+		t.Fatalf("Main sees %q", seen)
+	}
+	silent, err := os.ReadFile(filepath.Join(filepath.Dir(r.cfg), "filters_audio", SilentFilter))
+	if err != nil || !strings.HasPrefix(string(silent), "v1\n") {
+		t.Fatalf("silent filter %q %v", silent, err)
+	}
+	// Main's parser: after v1, the rate, then the gain, which must be 0.
+	var vals []string
+	for _, l := range strings.Split(string(silent), "\n")[1:] {
+		if l = strings.TrimSpace(l); l != "" && l[0] != '#' {
+			vals = append(vals, l)
+		}
+	}
+	if len(vals) != 8 || vals[1] != "0" {
+		t.Fatalf("filter values %v", vals)
+	}
+	if b, _ := os.ReadFile(snesF); string(b) != string(user) {
+		t.Fatal("the user's filter on the SD changed")
+	}
+	if !r.a.CoreMuted() {
+		t.Fatal("not reported muted")
+	}
+
+	// A core without a filter file gets an empty target, which Main reads
+	// as no file at all.
+	if err := r.a.MuteCore("NES"); err != nil {
+		t.Fatal(err)
+	}
+	nesF := filepath.Join(r.cfg, "NES_afilter.cfg")
+	if st, err := os.Stat(nesF); err != nil || st.Size() != 0 {
+		t.Fatal("NES filter target", err)
+	}
+	if r.m.Mounted(snesF) || !r.m.Mounted(nesF) || len(r.m.Binds) != 2 {
+		t.Fatalf("the last core's binds stay: %v", r.m.Binds)
+	}
+	if b, _ := os.ReadFile(snesF); string(b) != string(user) {
+		t.Fatal("SNES filter not back after moving on")
+	}
+
+	// A crash: a fresh samd with the binds still up repairs everything.
+	fresh := &Audio{ConfigDir: r.a.ConfigDir, TmpDir: r.a.TmpDir, Cmd: r.cmd, Mount: r.m}
+	if err := fresh.Restore(); err != nil || len(r.m.Binds) != 0 || fresh.CoreMuted() {
+		t.Fatal(err, r.m.Binds)
+	}
+
+	// Settings changed to global or off: the filter goes too.
+	for _, mode := range []Mode{Global, Off} {
+		r.a.MuteCore("SNES")
+		if err := r.a.Settle(mode); err != nil || r.m.Mounted(snesF) {
+			t.Fatal(mode, err, r.m.Binds)
+		}
+	}
+	if b, _ := os.ReadFile(snesF); string(b) != string(user) {
+		t.Fatal("user filter changed")
+	}
+}
+
+// A filter file someone else has bound: SAM leaves it alone and still holds
+// the core volume down.
+func TestCoreMuteFilterForeign(t *testing.T) {
+	r := newRig(t)
+	f := filepath.Join(r.cfg, "NES_afilter.cfg")
+	os.MkdirAll(r.cfg, 0o755)
+	os.WriteFile(f, nil, 0o644)
+	other := filepath.Join(t.TempDir(), "x")
+	os.WriteFile(other, []byte("x"), 0o644)
+	r.m.Bind(other, f)
+	if err := r.a.MuteCore("NES"); err == nil {
+		t.Fatal("no error for a foreign filter bind")
+	}
+	if !r.m.Mounted(filepath.Join(r.cfg, "NES_volume.cfg")) || !r.m.Owned(f, other) {
+		t.Fatal(r.m.Binds)
+	}
+	if err := r.a.Restore(); err != nil || !r.m.Owned(f, other) {
+		t.Fatal("restore touched the foreign bind", err)
 	}
 }
 
