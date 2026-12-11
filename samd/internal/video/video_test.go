@@ -537,3 +537,34 @@ func TestCommercialWhileNextDownloads(t *testing.T) {
 		t.Fatalf("the same commercial twice running: %+v", pk)
 	}
 }
+
+// Christoph's 640x480 MP4 item (2026-12-10) comes first: its MP4 wins over
+// the AVI of the same name, and the AVIs it does not have yet (PSX, N64)
+// still play.
+func TestListingNewMP4ItemFirst(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/"+ArchiveItem+"_files.xml"):
+			w.Write([]byte(`<files><file name="N64-Mario Party 3.mp4" source="original"><width>640</width><height>480</height></file></files>`))
+		case strings.HasSuffix(r.URL.Path, "/"+ArchiveOldMP4Item+"_files.xml"):
+			w.Write([]byte(`<files><file name="PSX-Big.mp4" source="original"><width>1280</width><height>960</height></file></files>`))
+		case strings.HasSuffix(r.URL.Path, "/"+ArchiveFallbackItem+"_files.xml"):
+			w.Write([]byte(`<files><file name="N64-Mario Party 3.avi" source="original"/><file name="PSX-Big.avi" source="original"/></files>`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	l := Listing{CacheDir: t.TempDir(), Base: srv.URL}
+	v, _, err := l.All(t.Context(), ArchiveItem, ArchiveOldMP4Item, ArchiveFallbackItem)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, x := range v {
+		names = append(names, x.Name)
+	}
+	if strings.Join(names, ",") != "N64-Mario Party 3.mp4,PSX-Big.avi" || !strings.Contains(v[0].URL, ArchiveItem+"/") {
+		t.Fatalf("%v %v", names, v[0].URL)
+	}
+}

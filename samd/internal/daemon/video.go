@@ -61,18 +61,17 @@ func (d *Daemon) withVideo(v ini.Values, inner session.Picker, cores []string, p
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		l := video.Listing{CacheDir: d.j(TmpDir), Base: d.o.ArchiveBase}
+		// One file per name: the new MP4 item first, then the older items
+		// for the commercials it does not have yet (2026-12-10: 282 MP4s,
+		// no PSX, N64 or TurboDuo; the 646 AVIs fill those in).
+		var from map[string]int
 		var err error
-		if vids, _, err = l.Videos(ctx, video.ArchiveItem); err == nil {
-			d.o.Log("SAM video: %d from %s", len(vids), video.ArchiveItem)
+		vids, from, err = l.All(ctx, video.ArchiveItem, video.ArchiveOldMP4Item, video.ArchiveFallbackItem)
+		if err != nil {
+			d.o.Log("SAM video: archive.org listing: %v", err)
 		} else {
-			d.o.Log("SAM video: archive.org listing: %v; trying the older collections", err)
-			var from map[string]int
-			vids, from, err = l.All(ctx, video.ArchiveOldMP4Item, video.ArchiveFallbackItem)
-			if err != nil {
-				d.o.Log("SAM video: archive.org listing: %v", err)
-			} else {
-				d.o.Log("SAM video: %d from %s, %d from %s", from[video.ArchiveOldMP4Item], video.ArchiveOldMP4Item, from[video.ArchiveFallbackItem], video.ArchiveFallbackItem)
-			}
+			d.o.Log("SAM video: %d from %s, %d from %s, %d from %s", from[video.ArchiveItem], video.ArchiveItem,
+				from[video.ArchiveOldMP4Item], video.ArchiveOldMP4Item, from[video.ArchiveFallbackItem], video.ArchiveFallbackItem)
 		}
 	}
 	if len(vids) == 0 {
