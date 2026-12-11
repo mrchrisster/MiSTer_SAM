@@ -592,3 +592,50 @@ func TestVideoStatus(t *testing.T) {
 		}
 	}
 }
+
+// One system that keeps failing to launch (not "unavailable": Main never
+// loads it, say) leaves the session; the others play on and SAM keeps
+// running (a CD32 failure stopped SAM, 2026-12-11).
+func TestFailingCoreDroppedAndSessionGoesOn(t *testing.T) {
+	r := newRig("amigacd32", "nes")
+	r.l.failCore = map[string]error{"amigacd32": fmt.Errorf("launch: %w within 10s", launch.ErrNotLoaded)}
+	done := r.start(context.Background(), "")
+	if g := r.waitLaunch(t); g.Core != "nes" {
+		t.Fatal(g)
+	}
+	r.events <- Event{Kind: CmdNext}
+	if g := r.waitLaunch(t); g.Core != "nes" {
+		t.Fatal(g)
+	}
+	r.p.mu.Lock()
+	dropped := append([]string(nil), r.p.dropped...)
+	r.p.mu.Unlock()
+	if len(dropped) != 1 || dropped[0] != "amigacd32" {
+		t.Fatal("dropped", dropped)
+	}
+	r.events <- Event{Kind: CmdNext}
+	if g := r.waitLaunch(t); g.Core != "nes" {
+		t.Fatal(g)
+	}
+	r.events <- Event{Kind: CmdStop}
+	if res := r.finish(t, done); res.end == EndError {
+		t.Fatalf("%+v", res)
+	}
+}
+
+// A game that can't launch here (a CD32 disc with no launcher) is left out;
+// its core stays, and it does not count as Main failing.
+func TestUnavailableGameExcluded(t *testing.T) {
+	r := newRig("amigacd32", "nes")
+	r.l.failCore = map[string]error{"amigacd32": fmt.Errorf("launch: no launcher: %w", launch.ErrGame)}
+	r.s.cfg.LaunchFailed = 1
+	done := r.start(context.Background(), "")
+	if g := r.waitLaunch(t); g.Core != "nes" {
+		t.Fatal(g)
+	}
+	if len(r.p.excluded) != 1 || len(r.p.dropped) != 0 {
+		t.Fatal(r.p.excluded, r.p.dropped)
+	}
+	r.events <- Event{Kind: CmdStop}
+	r.finish(t, done)
+}

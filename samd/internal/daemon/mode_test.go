@@ -4,6 +4,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/ini"
 )
@@ -118,8 +119,8 @@ gametimer="120"
 	}
 }
 
-// A core dropped because it can't launch here (CD32 without its MGL) is
-// named, with why, in the error.
+// A core dropped because it can't launch here (CD32 with neither
+// AmigaVision layout) is named, with why, in the error.
 func TestStatusStoppedErrorUnavailable(t *testing.T) {
 	r := newRigWith(t, `corelist="amigacd32"
 gametimer="120"
@@ -127,7 +128,58 @@ gametimer="120"
 	defer r.shutdown(t)
 	r.call(t, "start", "")
 	r.waitFor(t, "the failure", func() bool { return r.status(t).StoppedError != "" })
-	if s := r.status(t); !strings.Contains(s.StoppedError, "(amigacd32: launch: /media/fat/_Console/Amiga CD32.mgl missing") {
+	if s := r.status(t); !strings.Contains(s.StoppedError, "(amigacd32: AmigaVision CD32 not installed (neither /media/fat/_Console/_Amiga CD32 Games nor /media/fat/_Console/Amiga CD32.mgl))") {
+		t.Fatalf("%+v", s)
+	}
+}
+
+// The current AmigaVision CD32 layout, end to end: only a disc with its
+// launcher plays, through that launcher, and the disc is the game shown.
+func TestCD32PerGameLaunchers(t *testing.T) {
+	disc := "/media/fat/games/AmigaCD32/Alfred Chicken (1993).chd"
+	r := newRigWith(t, `corelist="amigacd32"
+gametimer="120"
+`, func(root string) {
+		put(t, root, "/media/fat/_Console/_Amiga CD32 Games/Alfred Chicken (1993).mgl",
+			`<mistergamedescription><rbf>_computer/minimig</rbf><setname same_dir="1">CD32-Alfred Chicken (1993)</setname></mistergamedescription>`)
+		put(t, root, "/media/fat/_Console/_Amiga CD32 Games/Worms (1995).mgl", `<setname>CD32-Worms (1995)</setname>`)
+		put(t, root, "/media/fat/config/CD32-Alfred Chicken (1993).cfg", "\x00../fat/games/AmigaCD32/Alfred Chicken (1993).chd\x00\x00")
+		put(t, root, disc, "x")
+		put(t, root, "/media/fat/games/AmigaCD32/Deep Core (1993).chd", "x")
+	}, nil)
+	defer r.shutdown(t)
+	r.call(t, "start", "")
+	r.waitFor(t, "a CD32 game", func() bool { return r.status(t).Core == "amigacd32" })
+	for i := 0; i < 3; i++ {
+		s := r.status(t)
+		if s.Path != disc || s.Game != "Alfred Chicken (1993)" || s.StoppedError != "" {
+			t.Fatalf("%+v", s)
+		}
+		r.call(t, "next", "")
+		time.Sleep(30 * time.Millisecond)
+	}
+	for _, c := range r.cmd.all() {
+		if strings.HasPrefix(c, "load_core") && c != "load_core /media/fat/_Console/_Amiga CD32 Games/Alfred Chicken (1993).mgl" {
+			t.Fatal(r.cmd.all())
+		}
+	}
+}
+
+// A one-off corelist the menu left in /tmp (here CD32 alone, not in the
+// ini) is named in status; when nothing in it can play, the ini's corelist
+// plays instead of SAM stopping.
+func TestOneOffCorelistFallsBackToIni(t *testing.T) {
+	r := newRigWith(t, baseIni, func(root string) {
+		put(t, root, SessionDir+"/corelist.single", "amigacd32\n")
+		put(t, root, "/media/fat/games/AmigaCD32/Game.chd", "x")
+	}, nil)
+	defer r.shutdown(t)
+	if s := r.status(t); s.CorelistFrom != SessionDir+"/corelist.single" || strings.Join(s.Corelist, ",") != "amigacd32" {
+		t.Fatalf("%+v", s)
+	}
+	r.call(t, "start", "")
+	r.waitFor(t, "a game from the ini's corelist", func() bool { c := r.status(t).Core; return c == "nes" || c == "snes" })
+	if s := r.status(t); s.CorelistFrom == "" || s.StoppedError != "" {
 		t.Fatalf("%+v", s)
 	}
 }

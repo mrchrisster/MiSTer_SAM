@@ -2,6 +2,7 @@ package picker
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path"
@@ -23,7 +24,13 @@ type Builder struct {
 	MGLDirs     []string // mgls_dirs from the ini
 	AmigaSelect string   // amigaselect: all, games or demos
 	NeoGeoSets  bool     // neogeoromsets: list NeoGeo romset zips and folders
+	Log         func(format string, a ...any)
 }
+
+// ErrNotInstalled means a core's launcher setup is missing on this MiSTer
+// (amigacd32 with neither AmigaVision CD32 layout): the core leaves the
+// session with this as its one log line.
+var ErrNotInstalled = errors.New("not installed")
 
 // Build returns the games for a core. An empty result is not an error. If
 // part of the storage could not be read, the games found come back with an
@@ -69,6 +76,9 @@ func (b Builder) Build(core string) ([]string, error) {
 	out = uniq(out)
 	if c.Disc() {
 		out = noZips(out)
+	}
+	if core == "amigacd32" {
+		return b.cd32(out, errors.Join(errs...))
 	}
 	return out, errors.Join(errs...)
 }
@@ -148,6 +158,17 @@ func (b Builder) Sources(core string) string {
 		// a different text, so turning neogeoromsets on or off rebuilds
 		// the stored list (a line that is no folder is never stamped)
 		text += "neogeoromsets\n"
+	}
+	if c.Kind() == cores.KindAmigaCD32 {
+		// the layout too, so a list made for the other layout is scanned
+		// again; the launcher folder is stamped like a game folder, so a
+		// launcher added or removed rescans as well
+		switch cores.DetectCD32(b.Root) {
+		case cores.CD32Current:
+			text += cores.CD32GamesDir + "\n"
+		case cores.CD32Legacy:
+			text += "cd32 legacy\n"
+		}
 	}
 	return text
 }
@@ -316,4 +337,36 @@ func (b Builder) neoSets(folder string) ([]string, error) {
 		return out, &index.IncompleteError{Paths: problems}
 	}
 	return out, nil
+}
+
+// cd32 keeps the discs this MiSTer's CD32 layout can play. With per-game
+// launchers, a disc plays only through its own launcher: discs without one
+// are left out (and named once per scan), and so are launchers whose disc
+// is missing, by not being in the list at all. The legacy layout plays any
+// disc. With neither, the core is not installed.
+func (b Builder) cd32(discs []string, err error) ([]string, error) {
+	switch cores.DetectCD32(b.Root) {
+	case cores.CD32Legacy:
+		return discs, err
+	case cores.CD32None:
+		return nil, fmt.Errorf("AmigaVision CD32 %w (neither %s nor %s)", ErrNotInstalled, cores.CD32GamesDir, cores.CD32LegacyMGL)
+	}
+	launchers := cores.CD32Launchers(b.Root)
+	var out, orphans []string
+	paired := map[string]bool{}
+	for _, d := range discs {
+		if _, ok := launchers[cores.CD32Key(d)]; ok {
+			out = append(out, d)
+			paired[cores.CD32Key(d)] = true
+		} else {
+			orphans = append(orphans, path.Base(d))
+		}
+	}
+	if len(orphans) > 0 && b.Log != nil {
+		b.Log("amigacd32: %d discs have no launcher in %s and are skipped: %s", len(orphans), cores.CD32GamesDir, strings.Join(orphans, ", "))
+	}
+	if b.Log != nil {
+		b.Log("amigacd32: %d of %d launchers have their disc", len(paired), len(launchers))
+	}
+	return out, err
 }

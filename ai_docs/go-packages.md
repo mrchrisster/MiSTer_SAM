@@ -163,7 +163,13 @@ The game list builder.
 `Skip` (key sequences: N twice by default; Intellivision, ao486 and CD32 have
 their own), `NeoGeoTitle` (`neogeo_titles.go`: set name to English title),
 `Mbc` (presses through `.MiSTer_SAM/mbc raw_seq :XX`). `ErrUnavailable` drops a
-core; `ErrNotLoaded` is a launch Main never performed.
+core; `ErrGame` leaves out one game (a CD32 disc with no launcher); `ErrNotLoaded`
+is a launch Main never performed (two in a row drop the core: session's
+`CoreFailed`). CD32 (`cores/cd32.go`): `DetectCD32` picks the per-game launcher
+layout (`_Console/_Amiga CD32 Games/*.mgl`, paired with discs by file name, the
+setname read from the MGL for the mute target, nothing written, no keys) over
+the legacy `_Console/Amiga CD32.mgl` (cfg patch + B key); the picker's
+`Builder` lists only paired discs.
 
 ## internal/session
 

@@ -83,3 +83,18 @@ func sessionCores(mode string, corelist []string) []string {
 	}
 	return corelist
 }
+
+// corelistFrom is the one-off list in /tmp/.SAM_List the corelist comes
+// from, or "" for the ini's.
+func (d *Daemon) corelistFrom() string {
+	v, err := ini.Load(d.j(IniPath))
+	if err != nil {
+		return ""
+	}
+	_, from := picker.SessionCorelistFrom(v, d.j(SessionDir), d.j(Rated))
+	if from == "" {
+		return ""
+	}
+	// as the MiSTer names it, without a test root
+	return strings.TrimPrefix(from, d.o.Root)
+}

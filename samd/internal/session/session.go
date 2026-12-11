@@ -169,6 +169,10 @@ type Config struct {
 	EarlyInput   bool
 	MenuWait     time.Duration // how long Main may take to restart on the menu; default 20s
 	LaunchFailed int           // consecutive launch failures before giving up; default 3
+	// CoreFailed is how many failed launches in a row drop a core for the
+	// session (default 2), so one core that fails (say Main never restarts
+	// into it) never ends the session while others play.
+	CoreFailed int
 
 	Now func() time.Time
 	Log func(format string, a ...any)
@@ -207,6 +211,8 @@ type Session struct {
 	stop     chan struct{}
 
 	carryCore, carryPath string // see Carried
+
+	coreFails map[string]int // failed launches in a row, per core (launchNext's goroutine only)
 }
 
 func New(cfg Config) *Session {
@@ -223,6 +229,9 @@ func New(cfg Config) *Session {
 	}
 	if cfg.LaunchFailed == 0 {
 		cfg.LaunchFailed = 3
+	}
+	if cfg.CoreFailed == 0 {
+		cfg.CoreFailed = 2
 	}
 	if cfg.CoreCheck == 0 {
 		cfg.CoreCheck = 2 * time.Second
@@ -442,7 +451,7 @@ func (s *Session) RunGame(ctx context.Context, events <-chan Event, first, first
 // ends the session comes back as pending (with no game context if no game
 // was launched).
 func (s *Session) launchNext(ctx context.Context, core, path string, events <-chan Event) (launch.Game, context.Context, context.CancelFunc, *Event, error) {
-	failures := 0
+	failures, gameFails := 0, 0
 	for {
 		if err := ctx.Err(); err != nil {
 			return launch.Game{}, nil, nil, nil, err
@@ -498,6 +507,7 @@ func (s *Session) launchNext(ctx context.Context, core, path string, events <-ch
 		}()
 		game, err := s.cfg.Launcher.Launch(gctx, pick.Core, pick.Path)
 		if err == nil {
+			delete(s.coreFails, pick.Core)
 			st := Status{Active: true, Game: game, StartedAt: s.cfg.Now(), Timer: s.cfg.GameTimer, Playing: "game"}
 			s.setStatus(st)
 			s.cfg.History.Push(game)
@@ -517,11 +527,16 @@ func (s *Session) launchNext(ctx context.Context, core, path string, events <-ch
 		}
 		s.cfg.Log("%s: launching %s: %v", pick.Core, pick.Path, err)
 		if errors.Is(err, launch.ErrUnavailable) {
-			// The picker keeps why, for the error when no core is left.
-			if d, ok := s.cfg.Picker.(interface{ DropBecause(string, error) }); ok {
-				d.DropBecause(pick.Core, err)
-			} else {
-				s.cfg.Picker.Drop(pick.Core)
+			s.dropCore(pick.Core, err)
+			continue
+		}
+		if errors.Is(err, launch.ErrGame) {
+			// This game only (a CD32 disc without its launcher): leave it
+			// out and pick again, not counted against Main.
+			s.cfg.Picker.Exclude(pick.Core, pick.Path)
+			if gameFails++; gameFails >= 20 {
+				s.dropCore(pick.Core, err)
+				gameFails = 0
 			}
 			continue
 		}
@@ -533,9 +548,28 @@ func (s *Session) launchNext(ctx context.Context, core, path string, events <-ch
 			s.mu.Unlock()
 			return launch.Game{}, nil, nil, nil, fmt.Errorf("%w: %w", ErrNothingToPlay, err)
 		}
+		if s.coreFails == nil {
+			s.coreFails = map[string]int{}
+		}
+		if s.coreFails[pick.Core]++; s.coreFails[pick.Core] >= s.cfg.CoreFailed {
+			// One system failing must not end SAM: it leaves the session
+			// and the others play on.
+			s.cfg.Log("%s: %d launches in a row failed; leaving it out for this session", pick.Core, s.coreFails[pick.Core])
+			s.dropCore(pick.Core, err)
+		}
 		if failures++; failures >= s.cfg.LaunchFailed {
 			return launch.Game{}, nil, nil, nil, fmt.Errorf("%w: %d launches failed, last: %v", ErrNothingToPlay, failures, err)
 		}
+	}
+}
+
+// dropCore takes a core out of the session; the picker keeps why, for the
+// error when no core is left.
+func (s *Session) dropCore(core string, why error) {
+	if d, ok := s.cfg.Picker.(interface{ DropBecause(string, error) }); ok {
+		d.DropBecause(core, why)
+	} else {
+		s.cfg.Picker.Drop(core)
 	}
 }
 

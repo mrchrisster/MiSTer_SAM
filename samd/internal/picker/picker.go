@@ -54,9 +54,17 @@ type Config struct {
 	Background      bool
 	BackgroundDelay time.Duration
 	Store           Store
-	Exists          func(path string) bool
-	Rand            *rand.Rand
-	Log             func(format string, args ...any)
+	// Fallback is the corelist to go on with when every core of Corelist
+	// has dropped out, said once in the log with FallbackWhy. The daemon
+	// sets the ini's corelist when the session's came from a one-off list
+	// the menu left in /tmp (one core, a category): such a list naming a
+	// core that can't play here stopped SAM for good, restarting into the
+	// same core a minute later (Christoph's CD32, 2026-12-11).
+	Fallback    []string
+	FallbackWhy string
+	Exists      func(path string) bool
+	Rand        *rand.Rand
+	Log         func(format string, args ...any)
 }
 
 // Pick is one game to launch.
@@ -79,6 +87,9 @@ type Picker struct {
 	last     string
 	started  bool
 	why      map[string]string // why each dropped core dropped out
+	missing  map[string]error  // ErrNotInstalled from a core's build
+	gone     map[string]bool   // cores dropped this session
+	fellBack bool              // Fallback taken
 
 	playMu   sync.Mutex
 	playable map[string][]string // Playable's lists, built once a session
@@ -160,6 +171,9 @@ func (p *Picker) next(want string) (Pick, error) {
 		core := want
 		if core == "" {
 			if len(p.active) == 0 {
+				if p.fallBack() {
+					continue
+				}
 				return Pick{}, p.noGames()
 			}
 			core = p.pickCore()
@@ -182,16 +196,23 @@ func (p *Picker) next(want string) (Pick, error) {
 // noGames is ErrNoGames with why each core dropped out, in corelist
 // order: "no core has a playable game (amigacd32: no games found)".
 func (p *Picker) noGames() error {
+	if why := p.whyText(); why != "" {
+		return fmt.Errorf("%w (%s)", ErrNoGames, why)
+	}
+	return ErrNoGames
+}
+
+// whyText names why each core dropped out, in corelist order.
+func (p *Picker) whyText() string {
 	var why []string
-	for _, c := range p.cfg.Corelist {
-		if w, ok := p.why[c]; ok {
+	seen := map[string]bool{}
+	for _, c := range append(append([]string(nil), p.cfg.Corelist...), p.cfg.Fallback...) {
+		if w, ok := p.why[c]; ok && !seen[c] {
+			seen[c] = true
 			why = append(why, c+": "+w)
 		}
 	}
-	if len(why) == 0 {
-		return ErrNoGames
-	}
-	return fmt.Errorf("%w (%s)", ErrNoGames, strings.Join(why, "; "))
+	return strings.Join(why, "; ")
 }
 
 // pickCore follows corelist_update and pick_core: the last core leaves
@@ -325,6 +346,11 @@ func (p *Picker) rebuild(core string) []string {
 		return nil
 	}
 	games, err := p.cfg.Build(core)
+	if errors.Is(err, ErrNotInstalled) {
+		// said once, as the reason the core drops out
+		p.noteMissing(core, err)
+		return nil
+	}
 	if errors.Is(err, index.ErrIncomplete) {
 		// Play what was found, but don't store a list with holes in it:
 		// the next session scans again.
@@ -393,6 +419,9 @@ func (p *Picker) pickGame(core string) (Pick, error) {
 		l := p.sessionList(core)
 		if len(l) == 0 {
 			if _, own := p.cfg.Sources[core]; !own && len(p.master(core)) == 0 {
+				if err := p.missingErr(core); err != nil {
+					return Pick{}, err
+				}
 				return Pick{}, errors.New("no games found")
 			}
 			return Pick{}, errors.New("no games left after the filters")
@@ -468,6 +497,25 @@ func (p *Picker) DropBecause(core string, why error) {
 	p.noteWhy(core, why.Error())
 }
 
+// noteMissing keeps a core's ErrNotInstalled from its build; builds run
+// on the background goroutine too.
+func (p *Picker) noteMissing(core string, err error) {
+	missingMu.Lock()
+	defer missingMu.Unlock()
+	if p.missing == nil {
+		p.missing = map[string]error{}
+	}
+	p.missing[core] = err
+}
+
+func (p *Picker) missingErr(core string) error {
+	missingMu.Lock()
+	defer missingMu.Unlock()
+	return p.missing[core]
+}
+
+var missingMu sync.Mutex
+
 func (p *Picker) noteWhy(core, why string) {
 	if p.why == nil {
 		p.why = map[string]string{}
@@ -481,7 +529,35 @@ func (p *Picker) Exclude(core, game string) {
 	p.session[core] = remove(p.session[core], game)
 }
 
+// fallBack makes Fallback's cores the active ones, once, leaving out the
+// cores already dropped.
+func (p *Picker) fallBack() bool {
+	if p.fellBack || len(p.cfg.Fallback) == 0 {
+		return false
+	}
+	p.fellBack = true
+	for _, c := range p.cfg.Fallback {
+		if _, ok := cores.Get(c); ok && !p.gone[c] && !contains(p.active, c) {
+			p.active = append(p.active, c)
+		}
+	}
+	if len(p.active) == 0 {
+		return false
+	}
+	why := p.cfg.FallbackWhy
+	if why == "" {
+		why = "the session's corelist"
+	}
+	p.cfg.Log("no core of %s can play (%s); playing the ini's corelist for this session", why, p.whyText())
+	p.show()
+	return true
+}
+
 func (p *Picker) drop(core string) {
+	if p.gone == nil {
+		p.gone = map[string]bool{}
+	}
+	p.gone[core] = true
 	p.active = remove(p.active, core)
 	p.show()
 	p.rotation = remove(p.rotation, core)
