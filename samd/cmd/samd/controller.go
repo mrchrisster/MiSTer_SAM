@@ -54,8 +54,11 @@ func (c *ctrl) refresh() {
 	}
 }
 
-func (c *ctrl) do(cmd string) {
-	rep, err := c.call(control.Request{Cmd: cmd})
+func (c *ctrl) do(cmd string) { c.doArg(cmd, "") }
+
+// doArg sends a command with its argument (in the request's Core field).
+func (c *ctrl) doArg(cmd, arg string) {
+	rep, err := c.call(control.Request{Cmd: cmd, Core: arg})
 	switch {
 	case err != nil:
 		c.note = err.Error()
@@ -146,6 +149,10 @@ func (c *ctrl) key(k string) {
 		c.do("ignore")
 	case "m":
 		c.do("sound")
+	case "+", "=":
+		c.doArg("volume", "up")
+	case "-", "_":
+		c.doArg("volume", "down")
 	case "x":
 		// x stops SAM, or starts it when it isn't running (s is search).
 		if c.running && c.status.Active {
@@ -395,8 +402,22 @@ func (c *ctrl) corner() []cornerItem {
 	default:
 		out = append(out, cornerItem{"Music", c.status.Music, "36"})
 	}
-	if c.status.Active && c.status.Muted {
-		out = append(out, cornerItem{"Sound", "Muted", "33"})
+	// Sound, as the two controls MiSTer has: the global volume (+ / -,
+	// off when muted) and, while SAM plays, each game's own core volume
+	// (held at its minimum by mute=core, music, or the m key).
+	if v := c.status.Volume; v != nil {
+		if c.status.VolumeOff {
+			out = append(out, cornerItem{"Volume", "Off", "33"})
+		} else {
+			out = append(out, cornerItem{"Volume", fmt.Sprintf("%d/7", *v), "1"})
+		}
+	}
+	if c.status.Active {
+		if c.status.CoreMuted {
+			out = append(out, cornerItem{"Core volume", "Min", "33"})
+		} else {
+			out = append(out, cornerItem{"Core volume", "Normal", "1"})
+		}
 	}
 	return out
 }
@@ -760,7 +781,7 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 		if c.status.Muted {
 			mute = "unmute"
 		}
-		help := keys("n", "next", "b", "back", "p", "play", "space", "pause", "i", "ignore", "s", "search", "m", mute, "x", startStop, "d", "debug", "q", "quit")
+		help := keys("n", "next", "b", "back", "p", "play", "space", "pause", "i", "ignore", "s", "search", "m", mute, "+/-", "volume", "x", startStop, "d", "debug", "q", "quit")
 		if c.note != "" {
 			help += "  " + col("33", "["+c.note+"]")
 		}

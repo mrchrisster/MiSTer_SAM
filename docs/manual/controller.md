@@ -18,7 +18,10 @@ It starts samd if it isn't running. Leaving the controller (`q`) leaves SAM runn
 
 ## What it shows
 
-- **Top right**: the **Mode** SAM plays in, the **Rating** filter when one is on, and
+- **Top right**: the **Mode** SAM plays in, the **Rating** filter when one is on, the
+  **Music** playing (the song, for a radio station), the MiSTer's **Volume** (`0/7` to
+  `7/7`, or **Off** when muted) and, while SAM plays, the games' **Core volume**
+  (**Min** when SAM holds each game at its lowest, **Normal** when not). Further down,
   the **Cores** SAM plays from (how many are still in play, and their names). A core
   with nothing to play, for example after a rating filter, is listed under
   **Dropped**.
@@ -39,6 +42,8 @@ It starts samd if it isn't running. Leaving the controller (`q`) leaves SAM runn
 | `space` | **Pause** the game timer, so the game stays on screen. Again to resume |
 | `i` | **Ignore** this game for good, and skip it |
 | `s` or `/` | **Search** your games (below) |
+| `m` | **Mute** or **unmute** the games, until SAM stops (your settings stay as they are) |
+| `+` / `-` | The MiSTer's **volume** up or down |
 | `x` | **Stop** SAM (the MiSTer menu loads), or **start** it when it isn't running |
 | `d` | **Debug**: switch between this view and SAM's full log |
 | `q` | **Quit** the controller. SAM keeps running |

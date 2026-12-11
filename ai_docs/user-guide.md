@@ -416,6 +416,8 @@ needed. Keys:
 | `i` | ignore this game for good and skip |
 | `x` | stop SAM (menu loads), or start it when it isn't running |
 | space | pause / resume the game timer |
+| `m` | mute / unmute the games for this session (the ini is not changed; a core-muted game reloads) |
+| `+` / `-` | global volume up / down (MiSTer_cmd `volume N`) |
 | `d` | debug: simple view / full log |
 | `s` (or `/`) | search your games: type words, up / down to choose, Enter to play it next (or start SAM on it), Esc to leave |
 | `q` | leave the controller; SAM keeps running |

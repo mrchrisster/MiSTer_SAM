@@ -208,7 +208,7 @@ func TestMusicTracks(t *testing.T) {
 		t.Errorf("folder: %s", got)
 	}
 	m.Playlist = "all"
-	if got := names(m.Tracks()); got != "80s.pls a.mp3 b.OGG c.vgm.gz d.vgz r.mp3" {
+	if got := names(m.Tracks()); got != "a.mp3 b.OGG c.vgm.gz d.vgz r.mp3" {
 		t.Errorf("all: %s", got)
 	}
 	m.Playlist = "chip"
@@ -284,11 +284,6 @@ func TestMusicPlaysPausesStops(t *testing.T) {
 	}
 	if _, err := os.Stat(pid); !os.IsNotExist(err) {
 		t.Fatal("pid file left")
-	}
-	// The two tracks alternate: the last half played is not picked again.
-	b, _ := os.ReadFile(log)
-	if l := strings.Fields(string(b)); l[0] == l[1] {
-		t.Fatalf("same track twice: %v", l)
 	}
 	// Starting again works.
 	if err := m.Start(); err != nil {
@@ -374,8 +369,10 @@ func TestMusicLoopAndRepeats(t *testing.T) {
 	}
 	for _, loop := range []bool{true, false} {
 		dir := t.TempDir()
-		put(t, filepath.Join(dir, "music/a.mp3"))
-		put(t, filepath.Join(dir, "music/b.mp3"))
+		// Ten tracks: the last two played are never picked again.
+		for i := 0; i < 10; i++ {
+			put(t, filepath.Join(dir, fmt.Sprintf("music/%d.mp3", i)))
+		}
 		log := filepath.Join(dir, "log")
 		m := &Music{Dir: filepath.Join(dir, "music"), Loop: loop, Command: func(track string) []string {
 			return []string{"sh", "-c", `echo "$1" >> "$2"; sleep 2.2`, "sh", track, log}

@@ -334,32 +334,40 @@ func TestControllerMusicCorner(t *testing.T) {
 	}
 }
 
-// m mutes or unmutes the session's games; a mute shows in the corner.
-func TestControllerMuteKey(t *testing.T) {
+// m mutes or unmutes the session's games, + and - change the global
+// volume; the corner shows both controls as they are.
+func TestControllerSoundKeys(t *testing.T) {
 	var sent []control.Request
-	st := map[string]any{"active": true, "core": "nes", "game": "Zelda", "mode": "normal", "muted": true}
+	st := map[string]any{"active": true, "core": "nes", "game": "Zelda", "mode": "normal", "muted": true, "core_muted": true, "volume": 5}
 	c := &ctrl{call: func(r control.Request) (control.Reply, error) {
 		sent = append(sent, r)
 		return control.OK(st), nil
 	}, color: true}
 	c.refresh()
-	c.key("m")
-	if sent[len(sent)-1].Cmd != "sound" {
-		t.Fatalf("m sent %q", sent[len(sent)-1].Cmd)
+	for key, want := range map[string]control.Request{"m": {Cmd: "sound"}, "+": {Cmd: "volume", Core: "up"}, "-": {Cmd: "volume", Core: "down"}} {
+		c.key(key)
+		if got := sent[len(sent)-1]; got != want {
+			t.Errorf("%s sent %+v", key, got)
+		}
 	}
-	var b strings.Builder
-	c.render(&b, 24, 120, nil)
-	out := ansi.ReplaceAllString(b.String(), "")
-	if !strings.Contains(out, "Sound Muted") || !strings.Contains(out, "m unmute") {
-		t.Fatalf("muted not shown:\n%s", out)
+	render := func() string {
+		c.refresh()
+		var b strings.Builder
+		c.render(&b, 24, 120, nil)
+		return ansi.ReplaceAllString(b.String(), "")
 	}
-	st["muted"] = false
-	c.refresh()
-	b.Reset()
-	c.render(&b, 24, 120, nil)
-	out = ansi.ReplaceAllString(b.String(), "")
-	if strings.Contains(out, "Sound Muted") || !strings.Contains(out, "m mute") {
-		t.Fatalf("sound on shown as muted:\n%s", out)
+	out := render()
+	for _, want := range []string{"Volume 5/7", "Core volume Min", "m unmute", "+/- volume"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q:\n%s", want, out)
+		}
+	}
+	st["muted"], st["core_muted"], st["volume_off"] = false, false, true
+	out = render()
+	for _, want := range []string{"Volume Off", "Core volume Normal", "m mute"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q:\n%s", want, out)
+		}
 	}
 }
 

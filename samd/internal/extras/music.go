@@ -76,6 +76,7 @@ func IsTrack(name string) bool {
 // Tracks lists what the playlist plays. Names starting with "_" and the
 // boot folder are bgm.sh's boot sounds, never part of a playlist.
 func (m *Music) Tracks() []string {
+	// As bgm.sh: "all" leaves out the .pls radio stations.
 	list := func(dir string, deep bool) []string {
 		var out []string
 		filepath.WalkDir(dir, func(p string, e fs.DirEntry, err error) error {
@@ -88,7 +89,8 @@ func (m *Music) Tracks() []string {
 				}
 				return nil
 			}
-			if !strings.HasPrefix(e.Name(), "_") && IsTrack(e.Name()) {
+			radio := strings.HasSuffix(strings.ToLower(e.Name()), ".pls")
+			if !strings.HasPrefix(e.Name(), "_") && IsTrack(e.Name()) && !(radio && m.Playlist == "all") {
 				out = append(out, p)
 			}
 			return nil
@@ -243,12 +245,13 @@ func repeats(track string) int {
 	return 1
 }
 
-// pick is a random track not among the last half played.
+// pick is a random track not among the last fifth played (bgm.sh's
+// HISTORY_SIZE).
 func (m *Music) pick(tracks []string) string {
 	if len(tracks) == 0 {
 		return ""
 	}
-	keep := len(tracks) / 2
+	keep := len(tracks) / 5
 	if len(m.recent) > keep {
 		m.recent = m.recent[len(m.recent)-keep:]
 	}

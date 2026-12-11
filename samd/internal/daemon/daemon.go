@@ -104,6 +104,9 @@ type Daemon struct {
 
 	mmu       sync.Mutex // the music player, which outlives a settings reload
 	player    *extras.Music
+	vmu       sync.Mutex // the volume the controller set last (volume.go)
+	vol       int
+	volAt     time.Time
 	watchKey  string
 	watchStop context.CancelFunc
 	watchDone chan struct{}
@@ -772,6 +775,14 @@ type StatusData struct {
 	// Muted: games play muted now (the ini's mute, or the controller's
 	// mute key), while a session runs.
 	Muted bool `json:"muted,omitempty"`
+	// Volume is MiSTer's global volume, 0 (quietest) to 7, absent when
+	// unknown; VolumeOff, the global mute (Main's, or SAM's mute=yes). The
+	// controller's + and - change the level.
+	Volume    *int `json:"volume,omitempty"`
+	VolumeOff bool `json:"volume_off,omitempty"`
+	// CoreMuted: the session holds each game's own (core) volume at its
+	// minimum (mute=core, music on, or the controller's m key).
+	CoreMuted bool `json:"core_muted,omitempty"`
 }
 
 func (d *Daemon) status() StatusData {
@@ -779,6 +790,9 @@ func (d *Daemon) status() StatusData {
 	s := d.cur
 	d.mu.Unlock()
 	out := StatusData{Version: d.o.Version}
+	if v, off, ok := d.volumeState(); ok {
+		out.Volume, out.VolumeOff = &v, off
+	}
 	if s == nil {
 		out.Mode, out.Rating, out.Corelist = d.iniMode()
 		if v, err := ini.Load(d.j(IniPath)); err == nil && musicOn(v) {
@@ -798,7 +812,7 @@ func (d *Daemon) status() StatusData {
 	st := s.Status()
 	out.Active = true
 	out.Mode, out.Rating, out.Music = s.Mode(), s.Rating(), s.Music()
-	out.Muted = !s.SoundOn()
+	out.Muted, out.CoreMuted = !s.SoundOn(), s.CoreMuted()
 	out.Corelist, out.Cores = s.Cores()
 	if out.Rating == "no" {
 		out.Rating = ""
@@ -895,6 +909,12 @@ func (d *Daemon) handle(r control.Request) control.Reply {
 			return control.Fail("SAM is not running")
 		}
 		return control.OK(nil)
+	case "volume":
+		v, err := d.setVolume(r.Core)
+		if err != nil {
+			return control.Fail("%v", err)
+		}
+		return control.OK(map[string]int{"volume": v})
 	case "mute", "unmute", "sound":
 		// The controller's mute key: "sound" toggles. The session keeps it
 		// until it ends; the ini's mute is never changed.

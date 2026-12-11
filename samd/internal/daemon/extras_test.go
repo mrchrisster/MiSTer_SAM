@@ -285,3 +285,28 @@ func TestBGMSetting(t *testing.T) {
 		t.Errorf("no file: %q", got)
 	}
 }
+
+// + and - in the controller: MiSTer_cmd "volume N" (0 quietest, 7 loudest),
+// from the level in Volume.dat (attenuation 5 = level 2).
+func TestVolumeKeys(t *testing.T) {
+	r := newRig(t, baseIni)
+	defer r.shutdown(t)
+	if v := r.status(t).Volume; v == nil || *v != 2 {
+		t.Fatalf("volume %v", v)
+	}
+	r.call(t, "volume", "up")
+	r.call(t, "volume", "up")
+	if v := r.status(t).Volume; v == nil || *v != 4 {
+		t.Fatalf("after up, up: %v", v)
+	}
+	for i := 0; i < 6; i++ {
+		r.call(t, "volume", "down")
+	}
+	cmds := strings.Join(r.cmd.all(), ",")
+	if !strings.HasSuffix(cmds, "volume 3,volume 4,volume 3,volume 2,volume 1,volume 0,volume 0,volume 0") {
+		t.Fatalf("sent %s", cmds)
+	}
+	if rep := r.call(t, "volume", "loud"); rep.OK {
+		t.Fatal("volume loud accepted")
+	}
+}

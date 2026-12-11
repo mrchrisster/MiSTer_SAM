@@ -271,6 +271,15 @@ func (s *Session) SoundOn() bool {
 	return s.cfg.SoundOn()
 }
 
+// CoreMuted reports whether games are muted through their own (core)
+// volume now.
+func (s *Session) CoreMuted() bool {
+	if s.cfg.CoreMuted != nil {
+		return s.cfg.CoreMuted()
+	}
+	return s.cfg.MuteCore
+}
+
 // SetSound changes the sound setting for the rest of the session; it
 // reports false when the session has none to change.
 func (s *Session) SetSound(on bool) bool {
