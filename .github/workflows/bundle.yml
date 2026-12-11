@@ -45,7 +45,7 @@ jobs:
         run: |
           B="${GITHUB_REF_NAME}"
           D="$(mktemp -d)"
-          cp MiSTer_SAM_on.sh MiSTer_SAM_off.sh MiSTer_SAM_start.sh MiSTer_SAM.ini "$D/"
+          cp MiSTer_SAM_on.sh MiSTer_SAM_off.sh Super_Attract_Mode_Setup.sh Super_Attract_Mode_Start.sh MiSTer_SAM.ini "$D/"
           mkdir -p "$D/.MiSTer_SAM"
           for f in MiSTer_SAM_init MiSTer_SAM_menu.sh MiSTer_SAM_tty2oled MiSTer_SAM.default.ini \
                    samd mbc sam_controllers.json SAM_splash.gsc; do
@@ -54,7 +54,7 @@ jobs:
           for d in SAM_Gamelists SAM_Rated inputs; do
             [ -d ".MiSTer_SAM/$d" ] && cp -a ".MiSTer_SAM/$d" "$D/.MiSTer_SAM/"
           done
-          chmod +x "$D/MiSTer_SAM_on.sh" "$D/MiSTer_SAM_off.sh" "$D/MiSTer_SAM_start.sh" "$D/.MiSTer_SAM/samd" "$D/.MiSTer_SAM/mbc" "$D/.MiSTer_SAM/MiSTer_SAM_init"
+          chmod +x "$D/MiSTer_SAM_on.sh" "$D/MiSTer_SAM_off.sh" "$D/Super_Attract_Mode_Setup.sh" "$D/Super_Attract_Mode_Start.sh" "$D/.MiSTer_SAM/samd" "$D/.MiSTer_SAM/mbc" "$D/.MiSTer_SAM/MiSTer_SAM_init"
           echo "${B} ${GITHUB_SHA::7} $(date -u +%Y-%m-%dT%H:%MZ)" > "$D/VERSION"
           tar -czf "SAM_${B}.tar.gz" -C "$D" .
           ls -l "SAM_${B}.tar.gz"

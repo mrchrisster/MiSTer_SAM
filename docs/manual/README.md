@@ -32,7 +32,8 @@ from your phone.
 
 ## SAM in one minute
 
-1. Install SAM with update_all (or copy one script), run `MiSTer_SAM_on.sh` once.
+1. Install SAM with update_all and run `Super_Attract_Mode_Setup.sh` from Scripts once
+   (or copy one script and run `MiSTer_SAM_on.sh`).
 2. Leave the MiSTer on its menu. About two minutes later SAM starts showing games.
 3. **Start** on your pad plays the game on screen. **Select** skips to the next one.
    Anything else brings back the MiSTer menu.

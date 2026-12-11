@@ -103,8 +103,9 @@ bash, Python and tmux helpers. You get the same SAM, with a lot more polish:
 ## Installation
 
 - The easiest way: run `update_all.sh`, open its menu, select **Tools & Scripts** and enable
-  **MiSTer Super Attract Mode**. After update_all runs, start `MiSTer_SAM_on.sh` from
-  the **Scripts** menu once: SAM installs everything else and is ready.
+  **MiSTer Super Attract Mode**. After update_all runs, run `Super_Attract_Mode_Setup.sh`
+  from the **Scripts** menu once: it finishes the install, turns on autoplay and starts
+  SAM. (Rather start SAM only by hand? Skip it and use `Super_Attract_Mode_Start.sh`.)
 
 or
 
@@ -122,7 +123,7 @@ No internet on your MiSTer? See [offline installation](docs/manual/getting-start
 ## Usage
 
 Leave your MiSTer on its main menu for about two minutes without touching anything,
-and SAM starts. Want it now? Run `MiSTer_SAM_start.sh` from the Scripts menu.
+and SAM starts. Want it now? Run `Super_Attract_Mode_Start.sh` from the Scripts menu.
 
 | On your controller | What happens |
 |---|---|

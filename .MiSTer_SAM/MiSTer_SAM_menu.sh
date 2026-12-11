@@ -1538,7 +1538,7 @@ function menu_deleteall() {
   rm -f "${samini_file}"
 
   echo "→ Removing SAM's scripts…"
-  rm -f /media/fat/Scripts/MiSTer_SAM_off.sh /media/fat/Scripts/MiSTer_SAM_on.sh /media/fat/Scripts/MiSTer_SAM_start.sh
+  rm -f /media/fat/Scripts/MiSTer_SAM_off.sh /media/fat/Scripts/MiSTer_SAM_on.sh /media/fat/Scripts/MiSTer_SAM_start.sh /media/fat/Scripts/Super_Attract_Mode_Setup.sh /media/fat/Scripts/Super_Attract_Mode_Start.sh
 
   echo "→ Cleaning up temporary lists…"
   rm -rf "/tmp/.SAM_List" "/tmp/.SAM_tmp"
