@@ -310,7 +310,14 @@ var banner = []string{
 }
 
 // bannerColors run from cyan to magenta down the banner.
-var bannerColors = []string{"1;96", "1;36", "1;94", "1;35", "1;95"}
+//
+// The controller's colours must read on dark and light terminals alike:
+// text is the terminal's own foreground (bold for emphasis, never white),
+// accents only the eight basic colours (themes pick those to read on their
+// own background; the bright 9x ones are tuned for dark ones), and green,
+// yellow and cyan never bold, as terminals that draw bold as bright would
+// make them pale.
+var bannerColors = []string{"36", "36", "1;34", "1;35", "1;35"}
 
 // clip cuts s to n visible columns, skipping ANSI escapes, and resets the
 // colour after a cut.
@@ -371,10 +378,10 @@ func (c *ctrl) corner() []cornerItem {
 	if !ok {
 		name = c.status.Mode
 	}
-	out := []cornerItem{{"Mode", name, "1;97"}}
+	out := []cornerItem{{"Mode", name, "1"}}
 	switch c.status.Rating {
 	case "kids":
-		out = append(out, cornerItem{"Rating", "Kids", "1;32"})
+		out = append(out, cornerItem{"Rating", "Kids", "32"})
 	case "mature":
 		out = append(out, cornerItem{"Rating", "Mature", "1;31"})
 	}
@@ -391,7 +398,7 @@ func (c *ctrl) coreSection(cols int, col func(code, s string) string) []string {
 	if !c.running || len(list) == 0 {
 		return nil
 	}
-	head := "   " + col("1;95", "Cores")
+	head := "   " + col("1;35", "Cores")
 	keep := map[string]bool{}
 	for _, x := range c.status.Cores {
 		keep[x] = true
@@ -512,25 +519,25 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 		}
 		return "\x1b[" + code + "m" + s + "\x1b[0m"
 	}
-	rule := func() { line(col("2;36", strings.Repeat("=", cols))) }
+	rule := func() { line(col("36", strings.Repeat("=", cols))) }
 	used := 2
 	switch {
 	case !c.debug:
-		state, sc := "waiting", "1;33"
+		state, sc := "waiting", "33"
 		switch {
 		case !c.running:
 			state, sc = "samd is not running", "1;31"
 		case c.status.Active && c.status.Paused:
-			state, sc = "paused", "1;33"
+			state, sc = "paused", "33"
 		case c.status.Active:
-			state, sc = "running", "1;32"
+			state, sc = "running", "32"
 		}
 		corner := c.corner()
 		// room is what is left of a line for the corner, a gap of four
 		// and one column at the right edge kept free.
 		room := func(left string) int { return cols - 1 - width(left) - 4 }
 		if rows >= 20 && cols >= 50 {
-			side := []string{"", col("1;97", "Super Attract Mode"), "", col(sc, "* "+state), ""}
+			side := []string{"", col("1", "Super Attract Mode"), "", col(sc, "* "+state), ""}
 			for i, l := range banner {
 				left := " " + col(bannerColors[i], l) + "    " + side[i]
 				if i < len(corner) {
@@ -540,7 +547,7 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 			}
 			used += len(banner) - 1
 		} else {
-			left := " " + col("1;95", "Super Attract Mode") + "   " + col(sc, state)
+			left := " " + col("1;35", "Super Attract Mode") + "   " + col(sc, state)
 			var parts []string
 			for _, it := range corner {
 				parts = append(parts, it.text(1000, col))
@@ -562,9 +569,9 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 	rule()
 	var mid, bottom []string
 	if c.searching {
-		line("   " + col("1;95", "Search for games in SAM's database"))
+		line("   " + col("1;35", "Search for games in SAM's database"))
 		line("")
-		line("   " + col("36", "Find: ") + col("1;97", c.query+"_"))
+		line("   " + col("36", "Find: ") + col("1", c.query+"_"))
 		line("")
 		used += 4
 		// scroll so the selection stays on screen
@@ -608,39 +615,39 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 				sys = strings.ToUpper(c.status.Core)
 			}
 			label := func(l string) string { return col("36", fmt.Sprintf("%-14s", l)) }
-			mid = append(mid, label("Now playing")+col("1;97", c.status.Game), label("System")+col("1;33", sys))
+			mid = append(mid, label("Now playing")+col("1", c.status.Game), label("System")+col("33", sys))
 			if c.status.Paused {
-				mid = append(mid, label("Paused")+col("1;33", clock(c.status.Remaining))+" left (space resumes)")
+				mid = append(mid, label("Paused")+col("33", clock(c.status.Remaining))+" left (space resumes)")
 			} else {
-				mid = append(mid, label("Next game in")+col("1;32", clock(c.status.Remaining)))
+				mid = append(mid, label("Next game in")+col("32", clock(c.status.Remaining)))
 			}
 			if len(games) > 0 {
 				games = games[:len(games)-1] // the current game
 			}
 		} else if c.running && c.status.Active {
-			mid = append(mid, col("1;33", "Starting: picking and loading a game..."))
+			mid = append(mid, col("33", "Starting: picking and loading a game..."))
 		} else if c.running && c.status.IdleIn != nil {
 			label := func(l string) string { return col("36", fmt.Sprintf("%-14s", l)) }
 			if c.status.IdleNote != "" {
-				mid = append(mid, label("SAM starts")+col("1;33", c.status.IdleNote))
+				mid = append(mid, label("SAM starts")+col("33", c.status.IdleNote))
 			} else {
-				mid = append(mid, label("SAM starts in")+col("1;32", clock(*c.status.IdleIn))+" without input")
+				mid = append(mid, label("SAM starts in")+col("32", clock(*c.status.IdleIn))+" without input")
 			}
 		}
 		if len(inputs) > 0 {
-			bottom = append(bottom, "", "   "+col("1;95", "Input"))
+			bottom = append(bottom, "", "   "+col("1;35", "Input"))
 			from := len(inputs) - 3
 			if from < 0 {
 				from = 0
 			}
 			for _, in := range inputs[from:] {
 				at, what, _ := strings.Cut(in, "  ")
-				code := "96"
+				code := "36"
 				switch {
 				case strings.Contains(what, "disconnected"):
 					code = "1;31"
 				case strings.Contains(what, "connected"):
-					code = "1;32"
+					code = "32"
 				}
 				bottom = append(bottom, "     "+col("2", at)+"  "+col(code, what))
 			}
@@ -654,7 +661,7 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 			if from < 0 {
 				from = 0
 			}
-			bottom = append(bottom, "", "   "+col("1;95", "Earlier"))
+			bottom = append(bottom, "", "   "+col("1;35", "Earlier"))
 			for i := len(games) - 1; i >= from; i-- {
 				g := games[i]
 				// The tag goes before the title: a long CD-i name pushed it
@@ -719,7 +726,7 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 		// fit 80 columns exactly.
 		var h []string
 		for i := 0; i+1 < len(pairs); i += 2 {
-			h = append(h, col("1;96", pairs[i])+" "+pairs[i+1])
+			h = append(h, col("36", pairs[i])+" "+pairs[i+1])
 		}
 		return strings.Join(h, "  ")
 	}
@@ -734,7 +741,7 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 		}
 		help := keys("n", "next", "b", "back", "p", "play", "space", "pause", "i", "ignore", "s", "search", "x", startStop, "d", "debug", "q", "quit")
 		if c.note != "" {
-			help += "  " + col("1;33", "["+c.note+"]")
+			help += "  " + col("33", "["+c.note+"]")
 		}
 		b.WriteString(clip(help, cols))
 	}
