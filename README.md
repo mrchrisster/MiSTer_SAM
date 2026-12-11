@@ -172,8 +172,7 @@ configured, and while SAM plays it writes nothing to the SD card except game lis
 when your library changes. Everything else lives in RAM.
 
 ### Do you support SNAC?
-SNAC controllers are not visible to Linux, so they can't stop SAM. The same goes for
-some Bluetooth and LLAPI pads.
+SNAC controllers are not visible to Linux, so they can't stop SAM. The same goes for LLAPI pads.
 
 ### How do I know what game is on?
 Open the [SAM controller](docs/manual/controller.md), read `/tmp/SAM_Game.txt` (handy
