@@ -1166,6 +1166,19 @@ function samd_playing() {
 # samd_migrate_mode adds the one mode= key to an ini from before it, worked
 # out from the old switches (m82, sam_goat_list, samvideo), once, with a
 # backup of the ini first.
+# music_upgrade carries a BGM setup over to SAM's own music player: the
+# 80s station SAM installed with BGM went off the air (2026-12), so an
+# 80s.pls that still names it gets the new one. Only that line changes,
+# and only in that case: safe on every start.
+function music_upgrade() {
+	local pls=/media/fat/music/80s.pls
+	if grep -qs 'radio-streams.net' "${pls}"; then
+		sed -i 's#^File1=.*#File1=http://listen.181fm.com/181-awesome80s_128k.mp3#' "${pls}"
+		sync
+	fi
+	return 0
+}
+
 function samd_migrate_mode() {
 	local ini="/media/fat/Scripts/MiSTer_SAM.ini" m
 	[ -f "${ini}" ] || return 0
@@ -1183,6 +1196,7 @@ function samd_migrate_mode() {
 function samd_daemon() {
 	samd_running && return 0
 	samd_migrate_mode
+	music_upgrade
 	tmux kill-session -t MCP &>/dev/null
 	killall -q MiSTer_SAM_MCP MiSTer_SAM_joy.py MiSTer_SAM_keyboard.py MiSTer_SAM_mouse.py 2>/dev/null
 	# The bash engine's player, which Update All does not remove (it was
@@ -3546,6 +3560,7 @@ function sam_update() { # sam_update (next command)
 			if grep -q '^bgm=' "${samini_file}" && ! grep -q '^music=' "${samini_file}"; then
 				sed -i 's/^bgm=/music=/' "${samini_file}"
 			fi
+			music_upgrade
 			get_samstuff MiSTer_SAM.ini /tmp
 			echo " Backing up MiSTer_SAM.ini to MiSTer_SAM.ini.bak"
 			cp "${samini_file}" "${samini_file}".bak
