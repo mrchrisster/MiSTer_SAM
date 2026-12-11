@@ -60,7 +60,7 @@ Download the project as a zip (**Code → Download ZIP** on GitHub), then:
 | Start SAM now | Run `MiSTer_SAM_start.sh` from Scripts, or **Start SAM** in the menu |
 | Open the menu | Run `MiSTer_SAM_on.sh` from Scripts ([the menu](menu.md)) |
 | Keep playing the game on screen | **Start** on your pad |
-| Skip to the next game | **Select** on your pad, or **Next game** in the menu |
+| Skip to the next game | **Select** on your pad, or `n` in the [SAM controller](controller.md) |
 | Go back to the game before | **Previous game** in the menu, or `b` in the [SAM controller](controller.md) |
 | Stop SAM | Any other button, key or the mouse; or **Stop SAM** in the menu |
 | Turn autoplay off | **Settings → Autoplay configuration → Disable** |
