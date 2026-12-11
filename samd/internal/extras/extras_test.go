@@ -239,8 +239,12 @@ func TestMusicCommands(t *testing.T) {
 	dir := t.TempDir()
 	pls := filepath.Join(dir, "80s.pls")
 	os.WriteFile(pls, []byte("[playlist]\nFile1=http://radio.example/stream\nTitle1=80s\n"), 0o644)
+	// A backup station: every File, in order, each once.
+	two := filepath.Join(dir, "two.pls")
+	os.WriteFile(two, []byte("[playlist]\nNumberOfEntries=2\nFile1=http://a.example/128.mp3\nFile2=http://b.example/s\nFile3=http://a.example/128.mp3\n"), 0o644)
 	for track, want := range map[string]string{
 		pls:           "mpg123 --no-control --timeout 10 http://radio.example/stream",
+		two:           "mpg123 --no-control --timeout 10 http://a.example/128.mp3 http://b.example/s",
 		"/m/a.MP3":    "mpg123 --no-control /m/a.MP3",
 		"/m/b.ogg":    "ogg123 /m/b.ogg",
 		"/m/c.wav":    "aplay /m/c.wav",

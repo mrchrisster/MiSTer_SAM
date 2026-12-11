@@ -125,13 +125,23 @@ func command(track string) []string {
 	switch {
 	case strings.HasSuffix(n, ".pls"):
 		b, _ := os.ReadFile(track)
-		url := plsURL.FindString(string(b))
-		if url == "" {
+		urls := plsURL.FindAllString(string(b), -1)
+		if len(urls) == 0 {
 			return nil
 		}
 		// --timeout: a station that is gone or never answers ends the
 		// player (a hung connect kept it waiting with no music, no log).
-		return []string{"mpg123", "--no-control", "--timeout", "10", url}
+		// Every File in the .pls, in order: mpg123 moves to the next
+		// station when one fails to answer or drops (a backup station).
+		argv := []string{"mpg123", "--no-control", "--timeout", "10"}
+		seen := map[string]bool{}
+		for _, u := range urls {
+			if !seen[u] {
+				seen[u] = true
+				argv = append(argv, u)
+			}
+		}
+		return argv
 	case strings.HasSuffix(n, ".mp3"):
 		return []string{"mpg123", "--no-control", track}
 	case strings.HasSuffix(n, ".ogg"):

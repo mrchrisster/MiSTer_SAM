@@ -128,8 +128,9 @@ plays with sound.
 ## Music and tty2oled
 
 - **Music**: **Add-ons → Music on**. SAM plays the files in `/media/fat/music` itself
-  (`.mp3`, `.ogg`, `.wav`, `.mid`, `.vgm`, or a `.pls` internet radio station; an 80s
-  station is added if the folder is empty), shuffled, while games show. It pauses during
+  (`.mp3`, `.ogg`, `.wav`, `.mid`, `.vgm`, or a `.pls` internet radio station, whose
+  further stations are backups for when the first doesn't answer; an 80s station is
+  added if the folder is empty), shuffled, while games show. It pauses during
   commercials and stops with SAM. **Add-ons → Music: what to play, and loop** picks the
   folder, every subfolder, one subfolder or one station, and shuffle or loop one track
   (`music_playlist`, `music_loop`). N64 and PSX are left out while music is on. If you
