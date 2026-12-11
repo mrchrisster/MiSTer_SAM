@@ -344,3 +344,22 @@ func TestMusicLeavesWizzoAlone(t *testing.T) {
 	waitFor(t, func() bool { return m.Playing() != "" })
 	m.Stop()
 }
+
+// A radio's metadata, as MiSTer's mpg123 1.25 prints it.
+func TestMusicStreamMetadata(t *testing.T) {
+	dir := t.TempDir()
+	put(t, filepath.Join(dir, "80s.pls"))
+	out := filepath.Join(dir, "out")
+	step := filepath.Join(dir, "step")
+	os.WriteFile(out, []byte("Directory: http://listen.181fm.com/\nICY-NAME: 181.FM Awesome 80s\nICY-URL: http://181.fm\n\nMPEG 1.0 L III cbr128 44100 j-s\n"), 0o644)
+	m := &Music{Dir: dir, Command: func(string) []string {
+		// The header, then a title once "step" exists.
+		return []string{"sh", "-c", `cat "$1"; while [ ! -e "$2" ]; do sleep 0.02; done; ` +
+			`echo "ICY-META: StreamTitle='Guns N' Roses - Paradise City ';StreamUrl='';StreamArtwork='';"; exec sleep 60`, "sh", out, step}
+	}}
+	m.Start()
+	defer m.Stop()
+	waitFor(t, func() bool { return m.Playing() == "181.FM Awesome 80s" })
+	os.WriteFile(step, nil, 0o644)
+	waitFor(t, func() bool { return m.Playing() == "Guns N' Roses - Paradise City" })
+}

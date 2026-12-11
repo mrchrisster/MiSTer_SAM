@@ -45,6 +45,7 @@ type Music struct {
 	cmd     *exec.Cmd
 	now     string // the track playing
 	title   string // a radio's current title (mpg123's ICY StreamTitle)
+	station string // a radio's name (ICY-NAME), until the first title
 	recent  []string
 	done    chan struct{}
 	wizzo   chan bool // true once bgm.sh was told to stop
@@ -196,13 +197,16 @@ func (m *Music) Stop() {
 	}
 }
 
-// Playing is what plays, for the controller: a radio's title, else the
-// track's name; "" between tracks, paused or stopped.
+// Playing is what plays, for the controller: a radio's song title (its
+// stream metadata), else the station's name, else the track's name; "" between tracks, paused or stopped.
 func (m *Music) Playing() string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.title != "" {
 		return m.title
+	}
+	if m.station != "" {
+		return m.station
 	}
 	if m.now == "" {
 		return ""
@@ -247,7 +251,12 @@ func (m *Music) pick(tracks []string) string {
 	return t
 }
 
-var icyTitle = regexp.MustCompile(`StreamTitle='([^']*)'`)
+// A title may hold an apostrophe ("Guns N' Roses"): it ends at the "';"
+// before the next field, or at the line's end.
+var (
+	icyTitle = regexp.MustCompile(`StreamTitle='(.*?)';(?:Stream|\s*$)`)
+	icyName  = regexp.MustCompile(`^ICY-NAME:\s*(.+)$`)
+)
 
 func (m *Music) loop(done chan struct{}) {
 	defer close(done)
@@ -290,7 +299,7 @@ func (m *Music) loop(done chan struct{}) {
 			}
 			continue
 		}
-		m.cmd, m.now, m.title = cmd, track, ""
+		m.cmd, m.now, m.title, m.station = cmd, track, "", ""
 		m.logf("music: %s", filepath.Base(track))
 		if m.PidFile != "" {
 			os.WriteFile(m.PidFile, []byte(strconv.Itoa(cmd.Process.Pid)), 0o644)
@@ -301,7 +310,7 @@ func (m *Music) loop(done chan struct{}) {
 		err := cmd.Wait()
 
 		m.mu.Lock()
-		m.cmd, m.now, m.title = nil, "", ""
+		m.cmd, m.now, m.title, m.station = nil, "", "", ""
 		if m.PidFile != "" {
 			os.Remove(m.PidFile)
 		}
@@ -352,6 +361,10 @@ func (m *Music) watch(cmd *exec.Cmd, out io.Reader) (last string) {
 		if t := icyTitle.FindStringSubmatch(line); t != nil {
 			m.mu.Lock()
 			m.title = strings.TrimSpace(t[1])
+			m.mu.Unlock()
+		} else if t := icyName.FindStringSubmatch(strings.TrimSpace(line)); t != nil {
+			m.mu.Lock()
+			m.station = strings.TrimSpace(t[1])
 			m.mu.Unlock()
 		}
 		if strings.Contains(line, "finished.") {
