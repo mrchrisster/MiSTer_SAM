@@ -252,7 +252,7 @@ function coreconfig_status() {
 function menu_coreconfig() {
   local opts=(
     menu_corelist_preset   "Presets for Core List"
-    menu_choose_cores      "Enable/Disable cores (keyboard only)"
+    menu_choose_cores      "Enable/Disable cores"
     menu_singlecore        "Only play games from one core (until reboot)"
   )
 
@@ -330,66 +330,72 @@ function menu_corelist_preset() {
   done
 }
 
+# menu_choose_cores switches cores on and off, one press of A each, like
+# Game categories: a gamepad works (the old checklist needed the space bar).
+# Each press saves the corelist; the last core can't be switched off.
 function menu_choose_cores() {
-    # Show warning only once
-    if [[ -z $shown_choose_cores ]]; then
-        dialog --clear --no-cancel --ascii-lines \
-            --backtitle "Super Attract Mode" --title "[ CORE CONFIGURATION ]" \
-            --msgbox "Joystick isn’t supported for core toggling—use a keyboard (space to toggle).\n\nHit Back if you’re on a joystick." \
-            0 0
-        shown_choose_cores=1
-    fi
-
-    # Loop until the user hits “Back” (or cancels)
-    while true; do
-        # --- FIX: Rebuild the options array on EVERY loop iteration ---
-        # This ensures the ON/OFF state is always current.
-        local opts=()
-        for core in "${corelistall[@]}"; do
-            local state=OFF
-            # Check if the core exists in our current corelist array
-            [[ " ${corelist[*]} " == *" $core "* ]] && state=ON
-            opts+=( "$core" "Show ${CORE_PRETTY[$core]} games" "$state" )
-        done
-
-        # Show the dialog. If the user hits "Back" (Cancel), break the loop.
-        if ! dialog --clear --ascii-lines --no-tags \
-            --backtitle "Super Attract Mode" --title "[ CORE CONFIGURATION ]" \
-            --ok-label "Save" --cancel-label "Back" \
-            --separate-output --checklist "Toggle cores on/off:" 0 0 0 \
-            "${opts[@]}" 2>"${sam_menu_file}"; then
-            break # Exit the while loop
-        fi
-
-        # --- Process the saved changes ---
-        # Read the user's choices into a new array
-        local choices
-        mapfile -t choices < "${sam_menu_file}"
-        
-        # If nothing was selected, we don't need to save or show a message.
-        # The loop will simply redraw the menu.
-        (( ${#choices[@]} == 0 )) && continue
-
-        # Keep cores this list doesn't offer (a newer engine's) as they were.
-        local c
-        for c in "${corelist[@]}"; do
-          [[ " ${corelistall[*]} " == *" $c "* ]] || choices+=( "$c" )
-        done
-        # Apply the new corelist to the INI file
-        local corelistmod
-        corelistmod=$(IFS=,; echo "${choices[*]}")
-        samini_mod corelist "$corelistmod"
-        
-        # --- FIX: Update the in-memory corelist array ---
-        # This is crucial so the *next* loop iteration builds the menu correctly.
-        corelist=( "${choices[@]}" )
-
-        dialog --clear --ascii-lines --no-cancel \
-            --backtitle "Super Attract Mode" --title "[ CORE CONFIGURATION ]" \
-            --msgbox "Changes saved! Your new list has ${#corelist[@]} cores." \
-            0 0
-        break # back to the Cores menu
+  local rc choice last c state
+  local -a opts cur
+  IFS=, read -ra cur <<< "$(ini_get corelist | tr -d ' ')"
+  (( ${#cur[@]} )) && corelist=( "${cur[@]}" )
+  last="${corelistall[0]}"
+  while true; do
+    opts=()
+    for c in "${corelistall[@]}"; do
+      state="[ OFF ]"
+      [[ " ${corelist[*]} " == *" $c "* ]] && state="[ on  ]"
+      opts+=( "$c" "${state}  ${CORE_PRETTY[$c]:-$c}" )
     done
+    opts+=( sep_all "-------------------------" all_on "Switch every core on" )
+
+    dialog --clear --ascii-lines --no-tags \
+           --backtitle "Super Attract Mode" --title "[ CORE CONFIGURATION ]" \
+           --ok-label "Switch" --cancel-label "Done" --default-item "${last}" \
+           --menu "Press A to switch a core on or off (${#corelist[@]} on).\nChanges apply from the next game." 0 0 0 \
+           "${opts[@]}" 2>"${sam_menu_file}"
+    rc=$? choice=$(<"${sam_menu_file}")
+    clear
+    (( rc != 0 )) && return
+    last="${choice}"
+
+    case "${choice}" in
+      sep_*) continue ;;
+      all_on)
+        # Keep cores this list doesn't offer (a newer engine's) too.
+        cur=( "${corelistall[@]}" )
+        for c in "${corelist[@]}"; do
+          [[ " ${corelistall[*]} " == *" $c "* ]] || cur+=( "$c" )
+        done
+        ;;
+      *)
+        cur=()
+        if [[ " ${corelist[*]} " == *" ${choice} "* ]]; then
+          local known=0
+          for c in "${corelist[@]}"; do
+            [[ "$c" == "${choice}" ]] && continue
+            cur+=( "$c" )
+            [[ " ${corelistall[*]} " == *" $c "* ]] && known=1
+          done
+          if (( ! known )); then
+            dialog --clear --ascii-lines --no-cancel \
+                   --backtitle "Super Attract Mode" --title "[ CORE CONFIGURATION ]" \
+                   --msgbox "SAM needs at least one core. Switch another one on first." 0 0
+            continue
+          fi
+        else
+          # In the menu's order, so the ini reads like the list.
+          for c in "${corelistall[@]}"; do
+            [[ "$c" == "${choice}" || " ${corelist[*]} " == *" $c "* ]] && cur+=( "$c" )
+          done
+          for c in "${corelist[@]}"; do
+            [[ " ${corelistall[*]} " == *" $c "* ]] || cur+=( "$c" )
+          done
+        fi
+        ;;
+    esac
+    corelist=( "${cur[@]}" )
+    samini_mod corelist "$(IFS=,; echo "${corelist[*]}")"
+  done
 }
 
 function menu_singlecore() {
