@@ -66,7 +66,8 @@ Gamepad Start / Next buttons are not ini keys: they are in
 | `exclude` | `( readme unsupported bios )` | | samd | Drop paths containing any of these whole words, any case |
 | `amigaselect` | `All` | all | samd | AmigaVision / MegaAGS content: `All`, `Games` or `Demos` |
 | `mgls_dirs` | `""` | | samd | Comma-separated folders of `.mgl` files for the `mgls` core |
-| `useneogeotitles` | | yes | samd | Show Neo Geo games by their English title instead of the set name |
+| `useneogeotitles` | | yes | samd | Show Neo Geo games by their English title instead of the set name (romsets: the `altname` in `romsets.xml`) |
+| `neogeoromsets` | `Yes` | yes | samd | Neo Geo only: also play MAME-style romset zips (`mslug.zip`) and Darksoft folders named after a game in the core's `romsets.xml` (the nearest one in the folder or above, else `games/NEOGEO/romsets.xml`). BIOS and other zips are never games. Changing it rebuilds the Neo Geo list |
 
 ## Launching
 

@@ -5,6 +5,7 @@ package picker
 import (
 	"errors"
 	"fmt"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/neogeo"
 	"math/rand/v2"
 	"os"
 	"strings"
@@ -296,6 +297,17 @@ func (p *Picker) check(c cores.Core, game string) error {
 	}
 	file := game
 	lower := strings.ToLower(game)
+	if c.ID == "neogeo" && neogeo.IsSetPath(game) {
+		// a romset zip or folder: Main loads it whole
+		if !p.cfg.Exists(game) {
+			delete(p.session, c.ID)
+			if games := p.rebuild(c.ID); len(games) == 0 {
+				p.cfg.Store.Save(c.ID, nil)
+			}
+			return fmt.Errorf("romset not found, game list rebuilt: %s", game)
+		}
+		return nil
+	}
 	if i := strings.Index(lower, ".zip"); i >= 0 {
 		if c.Disc() {
 			return fmt.Errorf("CD game inside a zip: %s", game)

@@ -23,6 +23,20 @@ A system that can't play (no games, a missing core, every launch failing) drops 
 the session and the others carry on. The [SAM controller](controller.md) lists it under
 **Dropped**.
 
+### Neo Geo romsets and your own MGL files
+
+**Neo Geo** plays `.neo` files and, with **`neogeoromsets`** (on by default), the
+MAME-style romsets the core loads itself: zips with the short arcade names (`mslug.zip`,
+`kof98.zip`) and Darksoft folders. A zip or folder counts only when its name is a game in
+the core's `romsets.xml` (the one in `games/NEOGEO`, or one in the same folder), the same
+list the core's own file browser uses, so the BIOS (`neogeo.zip`) and other zips are never
+picked. Games show by their English title from that list. Other systems are unchanged:
+there a zip is only a container of games.
+
+**Your own MGL files** play as the `mgls` system: list their folders in `mgls_dirs`, e.g.
+`mgls_dirs="/media/fat/_MGLs,/media/usb0/MGLs"` (subfolders included). SAM loads each MGL
+as it is.
+
 ## Filters
 
 Applied in this order to each system's games:

@@ -428,7 +428,7 @@ func (d *Daemon) build() (*session.Session, error) {
 	}
 	root := d.o.Root
 	sc := index.Scanner{Root: root}
-	b := picker.Builder{Root: root, Scanner: sc, MGLDirs: v.List("mgls_dirs"), AmigaSelect: v.Lower("amigaselect", "all")}
+	b := picker.Builder{Root: root, Scanner: sc, MGLDirs: v.List("mgls_dirs"), AmigaSelect: v.Lower("amigaselect", "all"), NeoGeoSets: v.Bool("neogeoromsets", true)}
 	store := picker.FileStore{Dir: d.o.Gamelists, Root: b.Root, Sources: b.Sources, Log: d.o.Log}
 	corelist := picker.SessionCorelist(v, d.j(SessionDir), d.j(Rated))
 	sources := picker.SessionSources(d.j(SessionDir), corelist)
