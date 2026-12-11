@@ -154,6 +154,9 @@ func (d *Daemon) Run(ctx context.Context, ready func()) error {
 		return err
 	}
 	d.repair()
+	if err := picker.WriteCustomExample(d.o.Gamelists); err != nil {
+		d.o.Log("custom list instructions: %v", err)
+	}
 
 	inputs := make(chan session.Event, 8)
 	if err := session.WatchActivity(ctx, d.j(TmpDir), inputs); err != nil {
@@ -428,11 +431,17 @@ func (d *Daemon) build() (*session.Session, error) {
 	}
 	root := d.o.Root
 	sc := index.Scanner{Root: root}
-	b := picker.Builder{Root: root, Scanner: sc, MGLDirs: v.List("mgls_dirs"), AmigaSelect: v.Lower("amigaselect", "all")}
+	b := picker.Builder{Root: root, Scanner: sc, MGLDirs: v.List("mgls_dirs"), AmigaSelect: v.Lower("amigaselect", "all"), NeoGeoSets: v.Bool("neogeoromsets", true)}
 	store := picker.FileStore{Dir: d.o.Gamelists, Root: b.Root, Sources: b.Sources, Log: d.o.Log}
 	corelist := picker.SessionCorelist(v, d.j(SessionDir), d.j(Rated))
 	sources := picker.SessionSources(d.j(SessionDir), corelist)
-	if v.Bool("sam_goat_list", false) {
+	custom := map[string]bool{}
+	if !v.Bool("sam_goat_list", false) {
+		for _, c := range picker.CustomSources(d.o.Gamelists, corelist, sources,
+			func(core string) []string { return d.master(store, b, core) }, d.o.Log) {
+			custom[c] = true
+		}
+	} else {
 		text, err := d.readList("sam_goat_list.txt")
 		if err != nil {
 			return nil, fmt.Errorf("GOAT mode: %w", err)
@@ -453,6 +462,7 @@ func (d *Daemon) build() (*session.Session, error) {
 		Norepeat:   v.Bool("norepeat", true),
 		CoreWeight: v.Bool("coreweight", false),
 		Sources:    sources,
+		Custom:     custom,
 		Filters:    picker.FiltersFromIni(v, d.o.Gamelists, d.j(Rated)),
 		Build:      b.Build,
 		Store:      store,

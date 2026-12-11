@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/neogeo"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -232,8 +233,16 @@ func (l *Launcher) Prepare(core, path string) (Game, error) {
 	default:
 		g.Name = stem(path)
 		if c.ID == "neogeo" && l.NeoGeoName {
-			if t := NeoGeoTitle(path); t != "" {
-				g.Name = t
+			if neogeo.IsSetPath(path) {
+				// a romset zip or folder: the title Main's browser shows
+				if set, ok := neogeo.For(l.Root, path).Lookup(neogeo.SetName(path)); ok {
+					g.Name = set.Title
+				}
+			}
+			if g.Name == stem(path) {
+				if t := NeoGeoTitle(path); t != "" {
+					g.Name = t
+				}
 			}
 		}
 		g.TTYCore, g.MuteTarget = c.TTYPic, c.LaunchName

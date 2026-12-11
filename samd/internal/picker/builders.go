@@ -11,6 +11,7 @@ import (
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/cores"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/index"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/lists"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/neogeo"
 )
 
 // Builder makes the full game list of a core, as main's ensure_list does
@@ -21,6 +22,7 @@ type Builder struct {
 	Scanner     index.Scanner
 	MGLDirs     []string // mgls_dirs from the ini
 	AmigaSelect string   // amigaselect: all, games or demos
+	NeoGeoSets  bool     // neogeoromsets: list NeoGeo romset zips and folders
 }
 
 // Build returns the games for a core. An empty result is not an error. If
@@ -56,6 +58,11 @@ func (b Builder) Build(core string) ([]string, error) {
 		f, err := b.Scanner.Files(s, folder)
 		out = append(out, f...)
 		errs = append(errs, err)
+		if core == "neogeo" && b.NeoGeoSets {
+			f, err := b.neoSets(folder)
+			out = append(out, f...)
+			errs = append(errs, err)
+		}
 	}
 	// main sorts and de-duplicates every generic list (sort -u).
 	sort.Strings(out)
@@ -113,7 +120,13 @@ func (b Builder) Sources(core string) string {
 			have = append(have, d)
 		}
 	}
-	return index.SourcesText(have)
+	text := index.SourcesText(have)
+	if core == "neogeo" && b.NeoGeoSets {
+		// a different text, so turning neogeoromsets on or off rebuilds
+		// the stored list (a line that is no folder is never stamped)
+		text += "neogeoromsets\n"
+	}
+	return text
 }
 
 func uniq(in []string) []string {
@@ -222,4 +235,62 @@ func (b Builder) amiga() []string {
 		out = append(out, games...)
 	}
 	return out
+}
+
+// neoSets lists the NeoGeo romsets under a games folder, as Main's file
+// browser shows them: a zip or folder whose name is a game in the
+// romsets.xml beside it. A folder with no romsets.xml uses its parent's
+// (Main would use the home folder's, games/NEOGEO, the same file on most
+// setups), so sets kept in subfolders are found. Only the NeoGeo system
+// does this: elsewhere a zip is a container of games, and here a zip that
+// is not a game romset (the BIOS, a zip of .neo files) is left out.
+func (b Builder) neoSets(folder string) ([]string, error) {
+	var out, problems []string
+	var walk func(d string, inherited neogeo.Sets) error
+	walk = func(d string, inherited neogeo.Sets) error {
+		entries, err := b.Scanner.List(d)
+		if err != nil {
+			return err
+		}
+		sets := neogeo.Parse(b.Root + path.Join(d, "romsets.xml"))
+		if sets == nil {
+			sets = inherited
+		}
+		for _, e := range entries {
+			name := e.Name()
+			if strings.HasPrefix(name, ".") {
+				continue
+			}
+			p := path.Join(d, name)
+			isDir := e.IsDir()
+			if e.Type()&fs.ModeSymlink != 0 {
+				st, err := os.Stat(b.Root + p)
+				if err != nil {
+					continue
+				}
+				isDir = st.IsDir()
+			}
+			isZip := !isDir && strings.HasSuffix(strings.ToLower(name), ".zip")
+			if !isDir && !isZip {
+				continue
+			}
+			if _, ok := sets.Lookup(neogeo.SetName(name)); ok {
+				out = append(out, p)
+				continue // a romset folder holds ROM files, not games
+			}
+			if isDir {
+				if err := walk(p, sets); err != nil {
+					problems = append(problems, p)
+				}
+			}
+		}
+		return nil
+	}
+	if err := walk(folder, neogeo.Parse(b.Root+neogeo.HomeXML)); err != nil {
+		return nil, err
+	}
+	if len(problems) > 0 {
+		return out, &index.IncompleteError{Paths: problems}
+	}
+	return out, nil
 }

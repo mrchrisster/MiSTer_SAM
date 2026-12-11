@@ -342,6 +342,17 @@ Filters, applied in this order to each core's list:
    screen. Turn off with `disable_blacklist="Yes"`. If it would leave nothing,
    it is ignored.
 
+**Your own list**: `SAM_Gamelists/<core>_gamelist_custom.txt`, one game per
+line: a full path as in `<core>_gamelist.txt`, a file name (with or without the
+extension, any case) or part of a name (every game containing it); lines
+starting with `#` are notes. `example_gamelist_custom.txt` beside it holds the
+instructions. It makes
+that core play only those games, through the filters above. SAM never writes,
+rebuilds or deletes it; missing games are skipped; new games are not added to
+it. Delete it to play every game again. Category include and GOAT mode take
+precedence while on. Don't edit `<core>_gamelist.txt` itself: it is SAM's
+cache of everything you own and is rebuilt when your games change.
+
 **Category include** (Filters > Include single category) builds one-session
 lists from your game lists of games whose path contains the category (USA,
 shoot-em, rpg, ...), and plays only those until SAM is stopped from the menu or

@@ -423,6 +423,7 @@ All in RAM unless marked SD.
 | `/tmp/SAM_state` | daemon | key=value state |
 | `SAM_Gamelists/<core>_gamelist.txt`, `.src` (SD) | picker, index | full lists + stamps |
 | `SAM_Gamelists/<core>_excludelist.txt` (SD) | ignore | user's ignored games |
+| `SAM_Gamelists/<core>_gamelist_custom.txt` (SD) | user only | user's own list: the core's source when present |
 | `SAM_Gamelists/<core>_blacklist_custom.txt` (SD) | static_skip | appended |
 | `SAM_Gamelists/arcade_orientation_local.txt` (SD) | lists | orientation cache |
 | `MiSTer_SAM.ini.before-mode` (SD) | bash | backup before the mode migration |

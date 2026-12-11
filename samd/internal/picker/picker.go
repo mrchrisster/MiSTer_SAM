@@ -5,6 +5,7 @@ package picker
 import (
 	"errors"
 	"fmt"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/neogeo"
 	"math/rand/v2"
 	"os"
 	"strings"
@@ -33,6 +34,10 @@ type Config struct {
 	// Sources are session lists set up before start, such as a category
 	// include from the menu or GOAT mode. They replace the full list.
 	Sources map[string][]string
+	// Custom marks the cores whose source is the user's own list
+	// (CustomSources): a missing game there is skipped, never a reason to
+	// rebuild the full list.
+	Custom  map[string]bool
 	Filters func(core string) lists.Filters
 	Build   func(core string) ([]string, error)
 	Store   Store
@@ -296,6 +301,17 @@ func (p *Picker) check(c cores.Core, game string) error {
 	}
 	file := game
 	lower := strings.ToLower(game)
+	if c.ID == "neogeo" && neogeo.IsSetPath(game) {
+		// a romset zip or folder: Main loads it whole
+		if !p.cfg.Exists(game) {
+			delete(p.session, c.ID)
+			if games := p.rebuild(c.ID); len(games) == 0 {
+				p.cfg.Store.Save(c.ID, nil)
+			}
+			return fmt.Errorf("romset not found, game list rebuilt: %s", game)
+		}
+		return nil
+	}
 	if i := strings.Index(lower, ".zip"); i >= 0 {
 		if c.Disc() {
 			return fmt.Errorf("CD game inside a zip: %s", game)
@@ -303,6 +319,9 @@ func (p *Picker) check(c cores.Core, game string) error {
 		file = game[:i+4]
 	}
 	if !p.cfg.Exists(file) {
+		if p.cfg.Custom[c.ID] {
+			return fmt.Errorf("not found, in your custom list: %s", file)
+		}
 		delete(p.session, c.ID)
 		if games := p.rebuild(c.ID); len(games) == 0 {
 			p.cfg.Store.Save(c.ID, nil)

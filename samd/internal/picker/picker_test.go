@@ -2,6 +2,9 @@ package picker
 
 import (
 	"bufio"
+	"fmt"
+
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/cores"
 
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/ini"
 	"math/rand/v2"
@@ -336,5 +339,128 @@ func TestFiltersCategoryTags(t *testing.T) {
 	f = FiltersFromIni(iniOf(""), gl, t.TempDir())("nes")
 	if len(f.CategoryExclude) != 0 || len(f.ExcludeCats) != 0 {
 		t.Fatalf("empty .excludetags: %+v", f)
+	}
+}
+
+// A user's <core>_gamelist_custom.txt plays alone on its core, is never
+// rebuilt or rewritten, loses to a session list from the menu, and a game
+// missing from it is skipped without rescanning the full list.
+func TestCustomList(t *testing.T) {
+	dir := t.TempDir()
+	custom := "# my favourites\r\n/ok/Zelda.nes\r\n\r\n/gone/Metroid.nes\r\n/ok/Mario.nes" // CRLF, no final newline
+	if err := os.WriteFile(filepath.Join(dir, "nes"+CustomSuffix), []byte(custom), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(dir, "gb"+CustomSuffix), []byte("/ok/Tetris.gb\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "snes"+CustomSuffix), []byte("# nothing yet\n\n"), 0o644)
+	sources := map[string][]string{"gb": {"/ok/category.gb"}}
+	set := CustomSources(dir, []string{"nes", "gb", "snes", "smd"}, sources,
+		func(string) []string { t.Fatal("full paths need no full list"); return nil }, nil)
+	if strings.Join(set, ",") != "nes" {
+		t.Fatalf("custom cores %v", set)
+	}
+	if strings.Join(sources["nes"], "|") != "/ok/Zelda.nes|/gone/Metroid.nes|/ok/Mario.nes" {
+		t.Fatalf("custom list read as %q", sources["nes"])
+	}
+	if sources["gb"][0] != "/ok/category.gb" {
+		t.Errorf("the menu's session list should win: %v", sources["gb"])
+	}
+	full := games("nes", 20, ".nes")
+	store := MemStore{"nes": full}
+	builds := 0
+	p := testPicker(Config{Corelist: []string{"nes"}, Store: store, Norepeat: true,
+		Sources: sources, Custom: map[string]bool{"nes": true},
+		Exists: func(p string) bool { return strings.HasPrefix(p, "/ok/") },
+		Build:  func(string) ([]string, error) { builds++; return nil, nil }})
+	seen := map[string]bool{}
+	for i := 0; i < 20; i++ {
+		pk, err := p.Next()
+		if err != nil {
+			t.Fatal(err)
+		}
+		seen[pk.Path] = true
+	}
+	if len(seen) != 2 || !seen["/ok/Zelda.nes"] || !seen["/ok/Mario.nes"] {
+		t.Errorf("played %v, want only the custom list's games", seen)
+	}
+	if builds != 0 {
+		t.Errorf("a missing custom game rebuilt the full list %d times", builds)
+	}
+	if len(store["nes"]) != len(full) {
+		t.Error("the full list was changed")
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "nes"+CustomSuffix)); string(b) != custom {
+		t.Error("the custom list was rewritten")
+	}
+}
+
+// Custom list lines may be file names (with or without the extension, any
+// case) or a part of a name; a full path is used as it is.
+func TestCustomListNames(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "snes"+CustomSuffix), []byte(strings.Join([]string{
+		"# notes",
+		"super metroid (usa).SFC",          // file name, other case
+		"Chrono Trigger (USA)",             // without the extension
+		"zelda",                            // part of a name: every Zelda
+		"/media/usb0/games/SNES/Other.sfc", // a path: as it is
+		"Not A Game",                       // matches nothing
+		"Super Metroid (USA)",              // a game once
+	}, "\n")+"\n"), 0o644)
+	full := []string{
+		"/media/fat/games/SNES/Chrono Trigger (USA).sfc",
+		"/media/fat/games/SNES/Super Metroid (USA).sfc",
+		"/media/fat/games/SNES/Zelda - A Link to the Past (USA).sfc",
+		"/media/fat/games/SNES/Pack.zip/BS Zelda (Japan).sfc",
+		"/media/fat/games/SNES/Super Mario World (USA).sfc",
+	}
+	loads := 0
+	var logged []string
+	sources := map[string][]string{}
+	CustomSources(dir, []string{"snes"}, sources, func(string) []string { loads++; return full },
+		func(f string, a ...any) { logged = append(logged, fmt.Sprintf(f, a...)) })
+	want := []string{
+		"/media/fat/games/SNES/Super Metroid (USA).sfc",
+		"/media/fat/games/SNES/Chrono Trigger (USA).sfc",
+		"/media/fat/games/SNES/Zelda - A Link to the Past (USA).sfc",
+		"/media/fat/games/SNES/Pack.zip/BS Zelda (Japan).sfc",
+		"/media/usb0/games/SNES/Other.sfc",
+	}
+	if strings.Join(sources["snes"], "|") != strings.Join(want, "|") {
+		t.Errorf("resolved\n%q\nwant\n%q", sources["snes"], want)
+	}
+	if loads != 1 {
+		t.Errorf("full list read %d times", loads)
+	}
+	if !strings.Contains(strings.Join(logged, "\n"), `no game matches "Not A Game"`) {
+		t.Errorf("an unmatched line is not logged: %q", logged)
+	}
+	// Only unmatched lines: the core gets an empty source and drops out.
+	os.WriteFile(filepath.Join(dir, "gb"+CustomSuffix), []byte("Nothing Here\n"), 0o644)
+	sources = map[string][]string{}
+	if set := CustomSources(dir, []string{"gb"}, sources, func(string) []string { return full }, nil); len(set) != 1 || sources["gb"] == nil || len(sources["gb"]) != 0 {
+		t.Errorf("unmatched list: set %v, source %q", set, sources["gb"])
+	}
+}
+
+func TestCustomExample(t *testing.T) {
+	dir := t.TempDir()
+	if err := WriteCustomExample(filepath.Join(dir, "missing")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "missing")); err == nil {
+		t.Error("made the game list folder")
+	}
+	if err := WriteCustomExample(dir); err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(dir, CustomExample)
+	os.WriteFile(p, []byte("mine\n"), 0o644)
+	WriteCustomExample(dir)
+	if b, _ := os.ReadFile(p); string(b) != "mine\n" {
+		t.Error("an existing example was replaced")
+	}
+	if _, ok := cores.Get("example"); ok {
+		t.Error("example is a core: the instructions would be played")
 	}
 }
