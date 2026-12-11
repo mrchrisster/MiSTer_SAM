@@ -94,10 +94,10 @@ in `MiSTer_SAM.ini` and choose *Maintenance > Update SAM*.
 | Start now | Run `MiSTer_SAM_start.sh` from Scripts, or *Start SAM* at the top of the menu |
 | Open the menu | Run `MiSTer_SAM_on.sh` from Scripts. Where MiSTer can't show the console (a CRT without the scaler), running it starts SAM instead |
 | Stop | Press any button (see below), or choose *Stop SAM* in the menu, or `MiSTer_SAM_on.sh stop` |
-| Skip a game | The *Next* button on your pad (default Select), *Next game* in the menu, or `MiSTer_SAM_on.sh next` |
-| Go back to the game before | *Previous game* in the menu, `b` in the SAM controller, `MiSTer_SAM_on.sh prev`, or a *Prev* button if you map one (below) |
+| Skip a game | The *Next* button on your pad (default Select), `n` in the SAM controller, or `MiSTer_SAM_on.sh next` |
+| Go back to the game before | `b` in the SAM controller, `MiSTer_SAM_on.sh prev`, or a *Prev* button if you map one (below) |
 | Keep playing this game | The *Start* button on your pad, or `MiSTer_SAM_on.sh playcurrent` |
-| Never see this game again | *Ignore current game* in the menu, or `MiSTer_SAM_on.sh ignore` |
+| Never see this game again | `i` in the SAM controller, or `MiSTer_SAM_on.sh ignore` |
 | Hold this game (stop the timer) | `MiSTer_SAM_on.sh pause`, or space in the SAM controller. Again to resume |
 | Turn autoplay off | Settings > Autoplay configuration > Disable, or `MiSTer_SAM_on.sh disable` |
 
@@ -142,8 +142,6 @@ Run `MiSTer_SAM_on.sh` from Scripts, or type `m menu` (or just `m`) over SSH aft
 Start SAM
 SAM controller: watch, skip, search (SSH)
 Stop SAM
-Next game
-Ignore current game
 -----------------------------
 Game Modes          normal, TV commercials, GOAT, 80s, mature TGFX-CD, kids, M82, Game Roulette
 Cores               which systems SAM picks from

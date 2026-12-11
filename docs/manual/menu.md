@@ -24,9 +24,6 @@ need to stop and start SAM.
 | **Start SAM** | Start showing games now |
 | **SAM controller** | Open the full-screen [SAM controller](controller.md) |
 | **Stop SAM** | Stop and go back to the MiSTer menu, sound restored |
-| **Next game** | Skip to the next game |
-| **Previous game** | Go back to the game before (again for one more, up to 20) |
-| **Ignore current game** | Never show this game again, and skip it |
 | **Game Modes** | Pick how SAM plays: [Commercials](commercials.md), [GOAT](goat.md) and [more](game-modes.md) |
 | **Cores** | Which systems SAM picks from |
 | **Filters** | Categories, regions, horizontal or vertical arcade games |
