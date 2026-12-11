@@ -54,9 +54,13 @@ function sam_menu_start() {
 }
 
 function menu_preset_standard() {
-  # Normal mode with the user's own settings from before any preset
+  # What the entry says: all cores, muted, normal mode. The preset keys
+  # (corelist, mute, BGM, rating, filters, kids) go to SAM's defaults; the
+  # rest of the user's settings stay (Christoph, 2026-12-11: "the setting
+  # in the menu is play all cores so that's what it should do").
   reset_ini
-  preset_restore
+  rm -f "${preset_saved}"
+  preset_base
   samini_mod mode normal
 
   # Finally, start SAM
@@ -1574,7 +1578,7 @@ function reset_ini() { # args ${nextcore}
 function preset_base() {
 	local k line v def="${mrsampath}/MiSTer_SAM.default.ini"
 	declare -A saved=()
-	while IFS= read -r line; do
+	[[ -f "${preset_saved}" ]] && while IFS= read -r line; do
 		[[ "$line" =~ ^([A-Za-z0-9_]+)=\"(.*)\"$ ]] && saved[${BASH_REMATCH[1]}]=${BASH_REMATCH[2]}
 	done < "${preset_saved}"
 	for k in "${PRESET_KEYS[@]}"; do
