@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"os"
 	"strings"
 	"time"
 
@@ -38,12 +39,12 @@ func (e *sessionExtras) ttyResult(err error) {
 }
 
 // music is SAM's music player, one for the daemon: it carries on through
-// a settings reload, and a new one replaces it only when the playlist
-// changes.
-func (d *Daemon) music(playlist string) *extras.Music {
+// a settings reload, and a new one replaces it only when the playlist or
+// the playback changes.
+func (d *Daemon) music(playlist string, loop bool) *extras.Music {
 	d.mmu.Lock()
 	defer d.mmu.Unlock()
-	if d.player != nil && d.player.Playlist == playlist {
+	if d.player != nil && d.player.Playlist == playlist && d.player.Loop == loop {
 		return d.player
 	}
 	if d.player != nil {
@@ -52,12 +53,39 @@ func (d *Daemon) music(playlist string) *extras.Music {
 	d.player = &extras.Music{
 		Dir:      d.j(Mister + "/music"),
 		Playlist: playlist,
+		Loop:     loop,
 		PidFile:  d.j(TmpDir + "/bgm.pid"),
 		Wizzo:    d.j("/tmp/bgm.sock"),
 		Log:      d.o.Log,
 		Command:  d.o.MusicCommand,
 	}
 	return d.player
+}
+
+// bgmSetting is a value from bgm.sh's bgm.ini [bgm] section ("" when
+// unset): what a BGM user chose in its menu (playlist none / all / a
+// folder; playback random / loop).
+func bgmSetting(path, key string) string {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	section := ""
+	for _, l := range strings.Split(string(b), "\n") {
+		l = strings.TrimSpace(l)
+		if strings.HasPrefix(l, "[") && strings.HasSuffix(l, "]") {
+			section = strings.ToLower(strings.TrimSpace(l[1 : len(l)-1]))
+			continue
+		}
+		k, val, ok := strings.Cut(l, "=")
+		if !ok {
+			k, val, ok = strings.Cut(l, ":")
+		}
+		if ok && section == "bgm" && strings.EqualFold(strings.TrimSpace(k), key) {
+			return strings.TrimSpace(val)
+		}
+	}
+	return ""
 }
 
 func (d *Daemon) stopMusic() {
@@ -72,7 +100,17 @@ func (d *Daemon) stopMusic() {
 func (d *Daemon) extras(v ini.Values, bgmOn bool) *sessionExtras {
 	e := &sessionExtras{log: d.o.Log, stopMusic: d.stopMusic}
 	if bgmOn {
-		e.bgm = d.music(strings.TrimSpace(v["music_playlist"]))
+		// A BGM user's own setup (bgm.sh's menu writes bgm.ini) plays on:
+		// its playlist when music_playlist is empty, and its playback.
+		wizzo := d.j(Mister + "/music/bgm.ini")
+		playlist := strings.TrimSpace(v["music_playlist"])
+		if playlist == "" {
+			playlist = bgmSetting(wizzo, "playlist")
+		}
+		if strings.EqualFold(playlist, "none") {
+			playlist = ""
+		}
+		e.bgm = d.music(playlist, strings.EqualFold(bgmSetting(wizzo, "playback"), "loop"))
 	}
 	if v.Bool("ttyenable", false) {
 		e.tty = &extras.TTY{

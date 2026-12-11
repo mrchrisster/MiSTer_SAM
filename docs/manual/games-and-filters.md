@@ -84,7 +84,9 @@ plays with sound.
   commercials and stops with SAM. Subfolders: `music_playlist="all"` plays them all,
   `music_playlist="name"` one of them. N64 and PSX are left out while music is on. If you
   use wizzomafizzo's [MiSTer BGM](https://github.com/wizzomafizzo/MiSTer_BGM) for menu
-  music, SAM leaves it alone: it only pauses its music while SAM plays and resumes it after.
+  music, SAM leaves it alone (it only pauses its music while SAM plays and resumes it
+  after) and plays what you set up there: its playlist, loop playback, and `X03_`-style
+  repeat names.
 - **tty2oled** ([MiSTer_tty2oled](https://github.com/venice1200/MiSTer_tty2oled/)):
   **Add-ons → Enable TTY2OLED** shows the system logo and scrolls each game's name.
 

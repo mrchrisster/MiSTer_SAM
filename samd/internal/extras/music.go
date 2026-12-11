@@ -32,9 +32,12 @@ import (
 type Music struct {
 	Dir      string // /media/fat/music
 	Playlist string // "": the folder's own files (every subfolder when it has none); "all"; or a subfolder
-	PidFile  string // the player's pid, so a crashed samd's player is stopped (StopLeftover)
-	Wizzo    string // wizzo's bgm.sh socket, /tmp/bgm.sock
-	Log      func(format string, a ...any)
+	// Loop plays one random track over and over (bgm.sh's playback =
+	// loop); otherwise a new random track each time (random).
+	Loop    bool
+	PidFile string // the player's pid, so a crashed samd's player is stopped (StopLeftover)
+	Wizzo   string // wizzo's bgm.sh socket, /tmp/bgm.sock
+	Log     func(format string, a ...any)
 	// Command, when set, replaces the real players (tests).
 	Command func(track string) []string
 
@@ -47,6 +50,8 @@ type Music struct {
 	title   string // a radio's current title (mpg123's ICY StreamTitle)
 	station string // a radio's name (ICY-NAME), until the first title
 	recent  []string
+	again   int    // plays left of the last track (bgm.sh's X##_ prefix)
+	last    string // the last track picked
 	done    chan struct{}
 	wizzo   chan bool // true once bgm.sh was told to stop
 }
@@ -144,6 +149,7 @@ func (m *Music) Start() error {
 		return nil
 	}
 	m.running, m.paused = true, false
+	m.last, m.again = "", 0
 	m.done = make(chan struct{})
 	m.wizzo = make(chan bool, 1)
 	go func(ch chan bool) { ch <- m.quietWizzo() }(m.wizzo)
@@ -224,6 +230,19 @@ func (m *Music) killLocked() {
 	}
 }
 
+var loopPrefix = regexp.MustCompile(`^X(\d\d)_`)
+
+// repeats is how many times a track plays in a row: bgm.sh's X##_ name
+// prefix, else once.
+func repeats(track string) int {
+	if m := loopPrefix.FindStringSubmatch(filepath.Base(track)); m != nil {
+		if n, _ := strconv.Atoi(m[1]); n > 0 {
+			return n
+		}
+	}
+	return 1
+}
+
 // pick is a random track not among the last half played.
 func (m *Music) pick(tracks []string) string {
 	if len(tracks) == 0 {
@@ -270,8 +289,18 @@ func (m *Music) loop(done chan struct{}) {
 			m.mu.Unlock()
 			return
 		}
-		tracks := m.Tracks()
-		track := m.pick(tracks)
+		var track string
+		if m.again > 0 || m.Loop && m.last != "" {
+			// An X##_ track plays ## times, as bgm.sh does; loop
+			// playback keeps the one track.
+			track = m.last
+			if m.again > 0 {
+				m.again--
+			}
+		} else {
+			track = m.pick(m.Tracks())
+			m.last, m.again = track, repeats(track)-1
+		}
 		argv := m.argv(track)
 		if track == "" || argv == nil {
 			m.mu.Unlock()

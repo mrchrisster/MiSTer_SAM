@@ -266,3 +266,22 @@ func TestMuteKeyCore(t *testing.T) {
 	r.call(t, "unmute", "")
 	r.waitFor(t, "sound on, game reloaded", func() bool { return !r.status(t).Muted && !cfg() && loads() == before+1 })
 }
+
+func TestBGMSetting(t *testing.T) {
+	dir := t.TempDir()
+	for text, want := range map[string]string{
+		"[bgm]\nplayback = random\nplaylist = none\n":  "none",
+		"[bgm]\nplaylist = all\n":                      "all",
+		"[bgm]\nplaylist = synthwave\nstartup = yes\n": "synthwave",
+		"[other]\nplaylist = x\n":                      "",
+	} {
+		p := dir + "/bgm.ini"
+		os.WriteFile(p, []byte(text), 0o644)
+		if got := bgmSetting(p, "playlist"); got != want {
+			t.Errorf("%q: %q", text, got)
+		}
+	}
+	if got := bgmSetting(dir+"/none.ini", "playlist"); got != "" {
+		t.Errorf("no file: %q", got)
+	}
+}

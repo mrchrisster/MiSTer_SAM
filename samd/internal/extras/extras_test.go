@@ -363,3 +363,36 @@ func TestMusicStreamMetadata(t *testing.T) {
 	os.WriteFile(step, nil, 0o644)
 	waitFor(t, func() bool { return m.Playing() == "Guns N' Roses - Paradise City" })
 }
+
+// bgm.sh's loop playback keeps one track; an X##_ track plays ## times.
+func TestMusicLoopAndRepeats(t *testing.T) {
+	if n := repeats("/m/X03_theme.mp3"); n != 3 {
+		t.Fatalf("X03_: %d", n)
+	}
+	if n := repeats("/m/theme.mp3"); n != 1 {
+		t.Fatalf("plain: %d", n)
+	}
+	for _, loop := range []bool{true, false} {
+		dir := t.TempDir()
+		put(t, filepath.Join(dir, "music/a.mp3"))
+		put(t, filepath.Join(dir, "music/b.mp3"))
+		log := filepath.Join(dir, "log")
+		m := &Music{Dir: filepath.Join(dir, "music"), Loop: loop, Command: func(track string) []string {
+			return []string{"sh", "-c", `echo "$1" >> "$2"; sleep 2.2`, "sh", track, log}
+		}}
+		m.Start()
+		for i := 0; i < 1000 && lines(log) < 3; i++ {
+			time.Sleep(10 * time.Millisecond)
+		}
+		m.Stop()
+		b, _ := os.ReadFile(log)
+		l := strings.Fields(string(b))
+		if len(l) < 3 {
+			t.Fatalf("loop %v: %v", loop, l)
+		}
+		same := l[0] == l[1] && l[1] == l[2]
+		if same != loop {
+			t.Errorf("loop %v: %v", loop, l)
+		}
+	}
+}
