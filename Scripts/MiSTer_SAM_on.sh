@@ -1482,9 +1482,6 @@ function sam_menu() {
               Start              "Start SAM"
               Startmonitor       "SAM controller: watch, skip, search (SSH)"
               Stop               "Stop SAM"
-              Skip               "Next game"
-              Previous           "Previous game"
-              Ignore             "Ignore current game"
               separator          "-----------------------------"
               menu_presets       "Game Modes"
               menu_coreconfig    "Cores"
@@ -1520,7 +1517,8 @@ function sam_menu() {
     # Pick up ini edits made anywhere in a submenu (hand edits, resets).
     [[ "${choice,,}" == menu_* ]] && samd_reload
 
-    # The menu stays open: start, skip and stop are quick commands, and
+    # Next, previous and ignore live in the SAM controller (n, b, i).
+    # The menu stays open: start and stop are quick commands, and
     # SAM plays on while you change settings.
     case "${choice,,}" in
       startmonitor|update) break ;;
