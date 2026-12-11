@@ -1,0 +1,361 @@
+// Package picker chooses the next core and game, as main's loop does
+// through corelist_update, pick_core, check_list, pick_rom and check_rom.
+package picker
+
+import (
+	"errors"
+	"fmt"
+	"math/rand/v2"
+	"os"
+	"strings"
+	"sync"
+	"sync/atomic"
+
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/cores"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/index"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/lists"
+)
+
+// Store keeps the full game lists. On a MiSTer it reads and writes
+// SAM_Gamelists/<core>_gamelist.txt; tests use memory.
+type Store interface {
+	Load(core string) ([]string, bool)
+	Save(core string, games []string) error
+}
+
+// Config is what a session's picker needs.
+type Config struct {
+	Corelist       []string
+	Norepeat       bool
+	CoreWeight     bool
+	DisableCoreDel bool // keep repeating cores instead of rotating through all
+	Retries        int  // games tried per core before it is dropped; main: 3
+	// Sources are session lists set up before start, such as a category
+	// include from the menu or GOAT mode. They replace the full list.
+	Sources map[string][]string
+	Filters func(core string) lists.Filters
+	Build   func(core string) ([]string, error)
+	Store   Store
+	Exists  func(path string) bool
+	Rand    *rand.Rand
+	Log     func(format string, args ...any)
+}
+
+// Pick is one game to launch.
+type Pick struct {
+	Core  string
+	Path  string // ROM, MRA or MGL path; for amiga, the MegaAGS title
+	Video string // SAM video: a video to play first; with no Core, the video alone
+	// With Video: the core and game title a commercial advertises, from
+	// the commercial lists, when it is one (also for a commercial whose
+	// game is not played after it). For the state file and `status`.
+	VideoCore, VideoGame string
+}
+
+// Picker holds one session's state.
+type Picker struct {
+	cfg      Config
+	active   []string            // cores still playable this session
+	rotation []string            // cores not yet played this round
+	session  map[string][]string // filtered shuffle lists
+	last     string
+
+	playMu   sync.Mutex
+	playable map[string][]string // Playable's lists, built once a session
+
+	shown atomic.Pointer[[]string] // active, for readers on other goroutines
+}
+
+// ErrNoGames means no core in the corelist has a playable game.
+var ErrNoGames = errors.New("no core has a playable game")
+
+func New(cfg Config) *Picker {
+	if cfg.Retries == 0 {
+		cfg.Retries = 3
+	}
+	if cfg.Rand == nil {
+		cfg.Rand = rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
+	}
+	if cfg.Log == nil {
+		cfg.Log = func(string, ...any) {}
+	}
+	if cfg.Exists == nil {
+		cfg.Exists = func(p string) bool { _, err := os.Stat(p); return err == nil }
+	}
+	if cfg.Filters == nil {
+		cfg.Filters = func(string) lists.Filters { return lists.Filters{} }
+	}
+	p := &Picker{cfg: cfg, session: map[string][]string{}}
+	for _, c := range cfg.Corelist {
+		if _, ok := cores.Get(c); ok && !contains(p.active, c) {
+			p.active = append(p.active, c)
+		} else if !ok {
+			cfg.Log("unknown core %q in corelist, skipped", c)
+		}
+	}
+	p.show()
+	return p
+}
+
+// Active is the cores still in play. Safe to call while the session picks.
+func (p *Picker) Active() []string {
+	if a := p.shown.Load(); a != nil {
+		return append([]string(nil), (*a)...)
+	}
+	return nil
+}
+
+func (p *Picker) show() {
+	a := append([]string(nil), p.active...)
+	p.shown.Store(&a)
+}
+
+// Next picks the next game. Cores whose games can't be found or all fail
+// their checks are dropped for the session, as main does.
+func (p *Picker) Next() (Pick, error) {
+	return p.next("")
+}
+
+// NextOn picks a game on one core (a "next on snes" request).
+func (p *Picker) NextOn(core string) (Pick, error) {
+	return p.next(core)
+}
+
+func (p *Picker) next(want string) (Pick, error) {
+	for attempts := 0; attempts < 1000; attempts++ {
+		core := want
+		if core == "" {
+			if len(p.active) == 0 {
+				return Pick{}, ErrNoGames
+			}
+			core = p.pickCore()
+		}
+		pick, err := p.pickGame(core)
+		if err == nil {
+			p.last = core
+			return pick, nil
+		}
+		p.cfg.Log("%s: %v; dropping it for this session", core, err)
+		p.drop(core)
+		if want != "" {
+			return Pick{}, err
+		}
+	}
+	return Pick{}, ErrNoGames
+}
+
+// pickCore follows corelist_update and pick_core: the last core leaves
+// this round's rotation so every core plays before one repeats.
+func (p *Picker) pickCore() string {
+	p.rotation = intersect(p.rotation, p.active)
+	if !p.cfg.DisableCoreDel && p.last != "" {
+		p.rotation = remove(p.rotation, p.last)
+	}
+	if len(p.rotation) == 0 {
+		p.rotation = append([]string(nil), p.active...)
+		// Unlike main, a new round never opens with the core that just
+		// played, so a core never shows twice in a row.
+		if len(p.rotation) > 1 && !p.cfg.DisableCoreDel {
+			p.rotation = remove(p.rotation, p.last)
+		}
+	}
+	if p.cfg.CoreWeight {
+		return p.weighted(p.active)
+	}
+	return p.rotation[p.cfg.Rand.IntN(len(p.rotation))]
+}
+
+// weighted picks a core with odds by its number of games.
+func (p *Picker) weighted(from []string) string {
+	total := 0
+	weights := make([]int, len(from))
+	for i, c := range from {
+		n := len(p.sessionList(c))
+		if n == 0 {
+			n = 1
+		}
+		weights[i] = n
+		total += n
+	}
+	x := p.cfg.Rand.IntN(total)
+	for i, w := range weights {
+		if x < w {
+			return from[i]
+		}
+		x -= w
+	}
+	return from[len(from)-1]
+}
+
+func (p *Picker) master(core string) []string {
+	if games, ok := p.cfg.Store.Load(core); ok && len(games) > 0 {
+		return games
+	}
+	return p.rebuild(core)
+}
+
+func (p *Picker) rebuild(core string) []string {
+	if p.cfg.Build == nil {
+		return nil
+	}
+	games, err := p.cfg.Build(core)
+	if errors.Is(err, index.ErrIncomplete) {
+		// Play what was found, but don't store a list with holes in it:
+		// the next session scans again.
+		p.cfg.Log("%s: some storage could not be read: %v", core, err)
+		return games
+	}
+	if err != nil {
+		p.cfg.Log("%s: building the game list: %v", core, err)
+		return nil
+	}
+	if len(games) > 0 {
+		if err := p.cfg.Store.Save(core, games); err != nil {
+			p.cfg.Log("%s: saving the game list: %v", core, err)
+		}
+	}
+	return games
+}
+
+// Playable is every game of a core this session may play: its session
+// source (or full list) through the session's filters (ratings, path
+// filter, exclusions, blacklist), whatever norepeat has used up. SAM video
+// finds a commercial's game here, so a commercial never launches a game
+// the filters leave out (kids mode played Hexen after an N64 commercial).
+func (p *Picker) Playable(core string) []string {
+	p.playMu.Lock()
+	defer p.playMu.Unlock()
+	if l, ok := p.playable[core]; ok {
+		return l
+	}
+	src, ok := p.cfg.Sources[core]
+	if !ok {
+		src = p.master(core)
+	}
+	l := lists.Apply(src, p.cfg.Filters(core)).Games
+	if len(l) > 0 {
+		// An empty list may be a scan that has not finished: try again.
+		if p.playable == nil {
+			p.playable = map[string][]string{}
+		}
+		p.playable[core] = l
+	}
+	return l
+}
+
+// sessionList returns the filtered shuffle list, filling it when empty.
+func (p *Picker) sessionList(core string) []string {
+	if l := p.session[core]; len(l) > 0 {
+		return l
+	}
+	src, ok := p.cfg.Sources[core]
+	if !ok {
+		src = p.master(core)
+	}
+	r := lists.Apply(src, p.cfg.Filters(core))
+	for _, n := range r.Notes {
+		p.cfg.Log("%s: %s", core, n)
+	}
+	p.session[core] = r.Games
+	p.cfg.Log("%s: %d games in the shuffle list", core, len(r.Games))
+	return r.Games
+}
+
+func (p *Picker) pickGame(core string) (Pick, error) {
+	c, _ := cores.Get(core)
+	for try := 0; try < p.cfg.Retries; try++ {
+		l := p.sessionList(core)
+		if len(l) == 0 {
+			return Pick{}, errors.New("no games after filters")
+		}
+		i := p.cfg.Rand.IntN(len(l))
+		game := l[i]
+		if p.cfg.Norepeat {
+			p.session[core] = append(l[:i:i], l[i+1:]...)
+		}
+		if err := p.check(c, game); err != nil {
+			p.cfg.Log("%s: %v", core, err)
+			continue
+		}
+		return Pick{Core: core, Path: game}, nil
+	}
+	return Pick{}, fmt.Errorf("%d games in a row failed their checks", p.cfg.Retries)
+}
+
+// check is main's check_rom: the file (or its zip) must exist, CD games
+// can't come from zips, and the extension must suit the core. A missing
+// file means the list is stale, so it is rebuilt.
+func (p *Picker) check(c cores.Core, game string) error {
+	switch c.Kind() {
+	case cores.KindAmiga:
+		return nil
+	case cores.KindOwnMGL:
+		if !strings.HasSuffix(strings.ToLower(game), ".mgl") {
+			return fmt.Errorf("not an MGL: %s", game)
+		}
+	}
+	file := game
+	lower := strings.ToLower(game)
+	if i := strings.Index(lower, ".zip"); i >= 0 {
+		if c.Disc() {
+			return fmt.Errorf("CD game inside a zip: %s", game)
+		}
+		file = game[:i+4]
+	}
+	if !p.cfg.Exists(file) {
+		delete(p.session, c.ID)
+		if games := p.rebuild(c.ID); len(games) == 0 {
+			p.cfg.Store.Save(c.ID, nil)
+		}
+		return fmt.Errorf("file not found, game list rebuilt: %s", file)
+	}
+	if !c.HasExt(game) {
+		return fmt.Errorf("wrong extension: %s", game)
+	}
+	return nil
+}
+
+// Drop removes a core for the rest of the session (it can't run here).
+func (p *Picker) Drop(core string) { p.drop(core) }
+
+// Exclude takes one game out of this session's shuffle list, after the user
+// asked SAM to ignore it.
+func (p *Picker) Exclude(core, game string) {
+	p.session[core] = remove(p.session[core], game)
+}
+
+func (p *Picker) drop(core string) {
+	p.active = remove(p.active, core)
+	p.show()
+	p.rotation = remove(p.rotation, core)
+	delete(p.session, core)
+}
+
+func contains(l []string, s string) bool {
+	for _, x := range l {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
+func remove(l []string, s string) []string {
+	var out []string
+	for _, x := range l {
+		if x != s {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+func intersect(a, b []string) []string {
+	var out []string
+	for _, x := range a {
+		if contains(b, x) {
+			out = append(out, x)
+		}
+	}
+	return out
+}

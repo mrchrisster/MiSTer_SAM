@@ -1,0 +1,84 @@
+name: samd
+
+# Tests and builds the Go rewrite (samd/) on the rewrite branch. The ARM
+# binary is uploaded as a build artifact; nothing is committed or released.
+on:
+  push:
+    branches:
+      - main
+      - test
+    paths:
+      - 'samd/**'
+      - 'MiSTer_SAM_on.sh'
+      - 'MiSTer_SAM.ini'
+      - '.MiSTer_SAM/**'
+      - '.github/workflows/samd.yml'
+  pull_request:
+    paths:
+      - 'samd/**'
+      - 'MiSTer_SAM_on.sh'
+      - 'MiSTer_SAM.ini'
+      - '.MiSTer_SAM/**'
+      - '.github/workflows/samd.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: samd
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+          cache-dependency-path: samd/go.sum
+
+      # BusyBox awk is what the MiSTer runs; the list filter tests compare
+      # against main's awk commands with it.
+      - name: Install test tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq busybox gawk
+
+      # A fresh install downloads MiSTer_SAM.ini; the menu's reset uses the
+      # default ini. They must not drift (samd= and mode= were missing once).
+      - name: Shipped ini files match
+        working-directory: .
+        run: diff MiSTer_SAM.ini .MiSTer_SAM/MiSTer_SAM.default.ini
+
+      - name: Bash syntax
+        working-directory: .
+        run: for f in MiSTer_SAM_on.sh MiSTer_SAM_off.sh .MiSTer_SAM/MiSTer_SAM_menu.sh .MiSTer_SAM/MiSTer_SAM_init; do bash -n "$f" || exit 1; done
+
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: go test
+        run: go test -count=1 ./...
+
+      # The audio tests with real bind mounts need root; they skip otherwise.
+      - name: go test (root, bind mounts)
+        run: sudo env "PATH=$PATH" "GOCACHE=$(go env GOCACHE)" "GOMODCACHE=$(go env GOMODCACHE)" go test -count=1 -run 'RealBind' ./internal/audio/ ./internal/mounts/
+      - name: MiSTer_SAM_on.sh with samd (fake /media/fat, as root)
+        working-directory: .
+        run: sudo env "PATH=$PATH" "GOCACHE=$(go env GOCACHE)" "GOMODCACHE=$(go env GOMODCACHE)" samd/test/bridge.sh
+
+      - name: Build for MiSTer (ARMv7, static)
+        run: |
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go build -trimpath \
+            -ldflags="-s -w -X main.version=${GITHUB_SHA::7}" -o dist/samd ./cmd/samd
+          file dist/samd
+          file dist/samd | grep -q 'ARM, EABI5.*statically linked'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: samd-arm-${{ github.sha }}
+          path: samd/dist/samd
+          retention-days: 30

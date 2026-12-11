@@ -20,7 +20,7 @@
 	"GB-Mortal Kombat 2.avi": "Mortal Kombat II (USA",
 	"GB-NBA Jam.avi": "NBA Jam (USA",
 	"GB-Pokemon Red and Blue Gotta catch 'em all!.avi": "Pokemon - Blue Version (US",
-	"GB-Poke´mon Red and Blue Game Link Cable.avi": "Pokemon - Red Version (USA,",
+	"GB-PokeÂ´mon Red and Blue Game Link Cable.avi": "Pokemon - Red Version (USA,",
 	"GB-Wario Blast Featuring Bomberman!.avi": "Wario Blast Featuring Bomberman! (USA",
 	"GB-Wario Blast.avi": "Wario Blast Featuring Bomberman! (USA",
 	"GB-Yoshi's Cookie Zombie Cookies.avi": "Yoshi's Cookie (USA",

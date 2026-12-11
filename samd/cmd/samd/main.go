@@ -1,0 +1,275 @@
+// Command samd is the Go core of MiSTer Super Attract Mode.
+//
+//	samd daemon [-v]             watcher, attract sessions and the command socket
+//	samd start|stop|next|prev|play|ignore|pause|reload|status [core]   talk to the daemon
+//	samd watch [-dry-run] [-v]   the watcher alone (replaces MiSTer_SAM_MCP)
+//	samd joy id /dev/input/jsN    print the pad's vendor_product id
+//	samd joy button /dev/input/jsN wait for a button press and print its number
+//	samd index [samindex flags]   build game lists (also runs as "samindex")
+//	samd version
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"log"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/control"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/daemon"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/index"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/ini"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/input"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/search"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/watch"
+)
+
+var version = "dev"
+
+const (
+	scripts  = "/media/fat/Scripts"
+	samDir   = scripts + "/.MiSTer_SAM"
+	iniPath  = scripts + "/MiSTer_SAM.ini"
+	onScript = scripts + "/MiSTer_SAM_on.sh"
+	tmpDir   = "/tmp/.SAM_tmp"
+)
+
+func main() {
+	// Called as samindex (bash: exec -a samindex samd), behave exactly like
+	// the samindex binary SAM's scripts already call.
+	if filepath.Base(os.Args[0]) == "samindex" {
+		os.Exit(index.Main(os.Args[1:], os.Stdout, os.Stderr, index.Scanner{}, version))
+	}
+	if len(os.Args) < 2 {
+		usage()
+	}
+	var err error
+	switch os.Args[1] {
+	case "daemon":
+		err = cmdDaemon(os.Args[2:])
+	case "start", "stop", "next", "skip", "prev", "previous", "back", "play", "playcurrent", "ignore", "pause", "status", "ping", "reload":
+		os.Exit(cmdClient(os.Args[1], os.Args[2:]))
+	case "find":
+		os.Exit(cmdFind(strings.Join(os.Args[2:], " ")))
+	case "launch":
+		if len(os.Args) != 4 {
+			usage()
+		}
+		rep, err := control.Call(daemon.Socket, control.Request{Cmd: "launch", Core: strings.ToLower(os.Args[2]), Path: os.Args[3]}, 2*time.Second)
+		if err == nil && !rep.OK {
+			err = errors.New(rep.Error)
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "samd:", err)
+			os.Exit(1)
+		}
+	case "legacy-mode":
+		// The mode= value an ini from before mode= means (bash migration).
+		v, err := ini.Load(iniPath)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "samd:", err)
+			os.Exit(1)
+		}
+		fmt.Println(daemon.ModeFromLegacy(v))
+	case "diag":
+		err = cmdDiag(os.Args[2:])
+	case "controller", "c":
+		err = cmdController()
+	case "watch":
+		err = cmdWatch(os.Args[2:])
+	case "joy":
+		err = cmdJoy(os.Args[2:])
+	case "index":
+		os.Exit(index.Main(os.Args[2:], os.Stdout, os.Stderr, index.Scanner{}, version))
+	case "version":
+		fmt.Println(version)
+	default:
+		usage()
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "samd:", err)
+		os.Exit(1)
+	}
+}
+
+func usage() {
+	fmt.Fprintln(os.Stderr, "usage: samd daemon [-v] | start|stop|next|prev|play|ignore|pause|reload|status [core] | find WORDS | launch CORE PATH | controller | watch [-dry-run] [-v] | index [samindex flags] | joy id|button /dev/input/jsN | version")
+	os.Exit(2)
+}
+
+// signalContext ends on SIGTERM, SIGINT or SIGHUP (tmux kill-session).
+func signalContext() (context.Context, context.CancelFunc) {
+	return signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
+}
+
+func cmdWatch(args []string) error {
+	fs := flag.NewFlagSet("watch", flag.ExitOnError)
+	dry := fs.Bool("dry-run", false, "only log what would happen: write nothing, never start SAM")
+	verbose := fs.Bool("v", false, "log every input and device change")
+	fs.Parse(args)
+
+	v, err := ini.Load(iniPath)
+	if err != nil {
+		return err
+	}
+	logf := func(string, ...any) {}
+	if *verbose || *dry || !v.Bool("samquiet", true) {
+		l := log.New(os.Stdout, "", log.Ltime)
+		logf = func(f string, a ...any) { l.Printf(f, a...) }
+	}
+
+	cfg := watch.Config{
+		SamDir:     samDir,
+		OnScript:   onScript,
+		Rules:      watch.IdleRules{Timeout: time.Duration(v.Int("samtimeout", 60)) * time.Second, MenuOnly: v.Bool("menuonly", true)},
+		MouseInput: v.Bool("listenmouse", true),
+		DryRun:     *dry,
+		Log:        logf,
+	}
+	if *dry {
+		cfg.Activity = &watch.Memory{}
+	} else {
+		cfg.Activity = &watch.Files{Dir: tmpDir}
+		unlock, err := lock(tmpDir + "/samd_watch.lock")
+		if err != nil {
+			return err
+		}
+		defer unlock()
+	}
+	logf("samd %s watching (samtimeout %s, menuonly %v, mouse %v, dry run %v)", version, cfg.Rules.Timeout, cfg.Rules.MenuOnly, cfg.MouseInput, *dry)
+
+	ctx, cancel := signalContext()
+	defer cancel()
+	err = watch.New(cfg).Run(ctx)
+	logf("watcher stopped")
+	return err
+}
+
+// lock makes sure only one watcher runs. The lock is a flock on a file in
+// /tmp, so it is released by the kernel even if samd is killed.
+func lock(path string) (func(), error) {
+	os.MkdirAll(tmpDir, 0o755)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		f.Close()
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			fmt.Println("samd watch is already running")
+			os.Exit(0)
+		}
+		return nil, err
+	}
+	f.Truncate(0)
+	fmt.Fprintf(f, "%d\n", os.Getpid())
+	return func() { f.Close() }, nil
+}
+
+// cmdJoy replaces the two uses of MiSTer_SAM_joy.py in the controller setup
+// menu.
+func cmdJoy(args []string) error {
+	if len(args) != 2 {
+		usage()
+	}
+	node := args[1]
+	switch args[0] {
+	case "id":
+		devs, err := input.Paths{}.LoadDevices()
+		if err != nil {
+			return err
+		}
+		d, ok := input.DeviceForNode(devs, node)
+		if !ok {
+			return fmt.Errorf("%s not found", node)
+		}
+		fmt.Println(d.ID())
+		return nil
+	case "button":
+		ctx, cancel := signalContext()
+		defer cancel()
+		n, err := input.WaitButton(ctx, node, 20*time.Millisecond)
+		if err != nil {
+			return err
+		}
+		fmt.Println(n)
+		return nil
+	}
+	usage()
+	return nil
+}
+
+func cmdDaemon(args []string) error {
+	fs := flag.NewFlagSet("daemon", flag.ExitOnError)
+	verbose := fs.Bool("v", false, "log to stdout")
+	lists := fs.String("lists", "", "game list folder (default SAM_Gamelists; /tmp for a trial run)")
+	fs.Parse(args)
+	logf := func(string, ...any) {}
+	if *verbose {
+		l := log.New(os.Stdout, "", log.Ltime)
+		logf = func(f string, a ...any) { l.Printf(f, a...) }
+	}
+	ctx, cancel := signalContext()
+	defer cancel()
+	d := daemon.New(daemon.Options{Version: version, Log: logf, Gamelists: *lists})
+	return d.Run(ctx, func() { logf("samd %s ready on %s", version, daemon.Socket) })
+}
+
+// cmdFind prints the games matching words: core, name and path, tab
+// separated, best first.
+func cmdFind(words string) int {
+	rep, err := control.Call(daemon.Socket, control.Request{Cmd: "find", Text: words}, time.Minute) // a first search reads every list
+	if err == nil && !rep.OK {
+		err = errors.New(rep.Error)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "samd:", err)
+		return 1
+	}
+	var res []search.Result
+	json.Unmarshal(rep.Data, &res)
+	for _, r := range res {
+		fmt.Printf("%s\t%s\t%s\n", r.Core, r.Name, r.Path)
+	}
+	if len(res) == 0 {
+		return 1
+	}
+	return 0
+}
+
+// cmdClient sends one command to the daemon and prints the answer.
+func cmdClient(cmd string, args []string) int {
+	req := control.Request{Cmd: cmd}
+	if len(args) > 0 {
+		req.Core = strings.ToLower(args[0])
+	}
+	deadline := 2 * time.Second
+	switch cmd {
+	case "stop":
+		deadline = daemon.StopWait + 5*time.Second
+	case "start", "launch", "next":
+		// A start in a video mode lists archive.org first.
+		deadline = time.Minute
+	}
+	rep, err := control.Call(daemon.Socket, req, deadline)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "samd:", err)
+		return 1
+	}
+	if !rep.OK {
+		fmt.Fprintln(os.Stderr, "samd:", rep.Error)
+		return 1
+	}
+	if len(rep.Data) > 0 {
+		fmt.Println(string(rep.Data))
+	}
+	return 0
+}

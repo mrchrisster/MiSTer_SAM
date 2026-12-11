@@ -1,0 +1,225 @@
+package picker
+
+import (
+	"errors"
+	"io/fs"
+	"os"
+	"path"
+	"sort"
+	"strings"
+
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/cores"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/index"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/lists"
+)
+
+// Builder makes the full game list of a core, as main's ensure_list does
+// through build_gamelist, build_mra_list, build_mgl_list and
+// build_amiga_list.
+type Builder struct {
+	Root        string // prefix for tests
+	Scanner     index.Scanner
+	MGLDirs     []string // mgls_dirs from the ini
+	AmigaSelect string   // amigaselect: all, games or demos
+}
+
+// Build returns the games for a core. An empty result is not an error. If
+// part of the storage could not be read, the games found come back with an
+// error matching index.ErrIncomplete.
+func (b Builder) Build(core string) ([]string, error) {
+	c, ok := cores.Get(core)
+	if !ok {
+		return nil, os.ErrNotExist
+	}
+	switch c.Kind() {
+	case cores.KindMRA:
+		return b.find(mraDir(core), ".mra", true)
+	case cores.KindOwnMGL:
+		var out []string
+		var errs []error
+		for _, d := range b.mglDirs(core) {
+			f, err := b.find(d, ".mgl", false)
+			out = append(out, f...)
+			errs = append(errs, err)
+		}
+		return out, errors.Join(errs...)
+	case cores.KindAmiga:
+		return b.amiga(), nil
+	}
+	s, err := index.Lookup(core)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	var errs []error
+	for _, folder := range b.Scanner.Folders(s, false) {
+		f, err := b.Scanner.Files(s, folder)
+		out = append(out, f...)
+		errs = append(errs, err)
+	}
+	// main sorts and de-duplicates every generic list (sort -u).
+	sort.Strings(out)
+	out = uniq(out)
+	if c.Disc() {
+		out = noZips(out)
+	}
+	return out, errors.Join(errs...)
+}
+
+func mraDir(core string) string {
+	if core == "stv" {
+		return "/media/fat/_Arcade/_ST-V"
+	}
+	return "/media/fat/_Arcade"
+}
+
+func (b Builder) mglDirs(core string) []string {
+	switch core {
+	case "ao486":
+		return []string{"/media/fat/_DOS Games", "/media/fat/_Computer/_DOS Games", "/media/fat/games/ao486/_DOS", "/media/usb0/games/ao486/_DOS"}
+	case "x68k":
+		return []string{"/media/fat/_X68000 Games", "/media/fat/_Computer/_X68000 Games"}
+	}
+	return b.MGLDirs
+}
+
+// Sources describes where a core's list comes from: the folders that exist
+// right now. A stored list made when a USB drive or network share was not
+// mounted yet has a different description, so it is rebuilt instead of
+// missing those games for good.
+func (b Builder) Sources(core string) string {
+	c, ok := cores.Get(core)
+	if !ok {
+		return ""
+	}
+	var dirs []string
+	switch c.Kind() {
+	case cores.KindMRA:
+		dirs = []string{mraDir(core)}
+	case cores.KindOwnMGL:
+		dirs = b.mglDirs(core)
+	case cores.KindAmiga:
+		dirs = []string{b.AmigaPath()}
+	default:
+		s, err := index.Lookup(core)
+		if err != nil {
+			return ""
+		}
+		dirs = b.Scanner.Folders(s, false)
+	}
+	var have []string
+	for _, d := range dirs {
+		if st, err := os.Stat(b.Root + d); d != "" && err == nil && st.IsDir() {
+			have = append(have, d)
+		}
+	}
+	return index.SourcesText(have)
+}
+
+func uniq(in []string) []string {
+	var out []string
+	for i, s := range in {
+		if i == 0 || s != in[i-1] {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func noZips(in []string) []string {
+	var out []string
+	for _, s := range in {
+		if !strings.Contains(strings.ToLower(s), ".zip") {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// find lists files with ext under dir, case-insensitively, like main's find
+// -iname. skipDot leaves out hidden folders and files. Folder reads are
+// retried; one that keeps failing is reported, not silently skipped.
+func (b Builder) find(dir, ext string, skipDot bool) ([]string, error) {
+	var out, problems []string
+	var walk func(d string) error
+	walk = func(d string) error {
+		entries, err := b.Scanner.List(d)
+		if err != nil {
+			return err
+		}
+		for _, e := range entries {
+			name := e.Name()
+			if skipDot && strings.HasPrefix(name, ".") {
+				continue
+			}
+			if e.Type()&fs.ModeSymlink != 0 {
+				// main's find -type f skips links. update_all's _Arcade/
+				// _Organized is all links to the same MRAs: following them
+				// listed Mario Bros. 11 times and weighted the shuffle.
+				continue
+			}
+			p := path.Join(d, name)
+			if e.IsDir() && strings.EqualFold(name, "_Organized") {
+				continue // the same MRAs again, sorted by genre, year...
+			}
+			if e.IsDir() {
+				if err := walk(p); err != nil {
+					problems = append(problems, p)
+				}
+				continue
+			}
+			if strings.HasSuffix(strings.ToLower(name), ext) {
+				out = append(out, p)
+			}
+		}
+		return nil
+	}
+	if err := walk(dir); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, &index.IncompleteError{Paths: []string{dir}}
+	}
+	if len(problems) > 0 {
+		return out, &index.IncompleteError{Paths: problems}
+	}
+	return out, nil
+}
+
+// AmigaPath is where MegaAGS or AmigaVision lives (samindex -s amiga -d).
+func (b Builder) AmigaPath() string {
+	s, err := index.Lookup("amiga")
+	if err != nil {
+		return ""
+	}
+	if f := b.Scanner.Folders(s, true); len(f) > 0 {
+		return f[0]
+	}
+	return ""
+}
+
+// amiga reads MegaAGS's listings: demos prefixed "Demo: ", then games.
+func (b Builder) amiga() []string {
+	dir := b.AmigaPath()
+	if dir == "" {
+		return nil
+	}
+	games := lists.ReadLines(b.Root + dir + "/listings/games.txt")
+	if games == nil {
+		return nil
+	}
+	sel := strings.ToLower(b.AmigaSelect)
+	if sel == "" {
+		sel = "all"
+	}
+	var out []string
+	if sel == "demos" || sel == "all" {
+		for _, d := range lists.ReadLines(b.Root + dir + "/listings/demos.txt") {
+			out = append(out, "Demo: "+d)
+		}
+	}
+	if sel == "games" || sel == "all" {
+		out = append(out, games...)
+	}
+	return out
+}

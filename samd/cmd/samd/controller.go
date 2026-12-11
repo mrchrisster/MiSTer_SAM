@@ -1,0 +1,812 @@
+package main
+
+import (
+	"bufio"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+	"unsafe"
+
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/control"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/daemon"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/ini"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/search"
+)
+
+// The SAM controller: what SAM is doing, its log, and keys to drive it,
+// over SSH or on the MiSTer's own terminal. It replaces "SAM monitor"
+// (tmux attach) and needs nothing but samd.
+
+const logFile = "/tmp/samd.log"
+
+type caller func(control.Request) (control.Reply, error)
+
+type ctrl struct {
+	call    caller
+	status  daemon.StatusData
+	running bool   // samd answers
+	note    string // last action's result
+	// search
+	searching bool
+	query     string
+	results   []search.Result
+	sel       int
+	quit      bool
+	pending   bool   // Enter asked for a search: run it after drawing "searching"
+	searched  string // the query the results are for
+	findErr   string // why the last search failed
+	warm      func() // has samd load the game lists ahead of a search
+	debug     bool   // the full samd log (samdebug=yes, or the d key)
+	color     bool   // ANSI colours (a terminal, NO_COLOR unset)
+}
+
+func (c *ctrl) refresh() {
+	rep, err := c.call(control.Request{Cmd: "status"})
+	c.running = err == nil
+	c.status = daemon.StatusData{}
+	if err == nil {
+		json.Unmarshal(rep.Data, &c.status)
+	}
+}
+
+func (c *ctrl) do(cmd string) {
+	rep, err := c.call(control.Request{Cmd: cmd})
+	switch {
+	case err != nil:
+		c.note = err.Error()
+	case !rep.OK:
+		c.note = rep.Error
+	default:
+		c.note = cmd + ": ok"
+	}
+}
+
+// settle runs the search Enter asked for, if it hasn't run yet.
+func (c *ctrl) settle() {
+	if c.pending {
+		c.pending = false
+		c.find()
+	}
+}
+
+func (c *ctrl) find() {
+	c.results, c.sel, c.findErr = nil, 0, ""
+	c.searched = c.query
+	if strings.TrimSpace(c.query) == "" {
+		return
+	}
+	rep, err := c.call(control.Request{Cmd: "find", Text: c.query})
+	switch {
+	case err != nil:
+		c.findErr = err.Error()
+	case !rep.OK:
+		c.findErr = rep.Error
+	default:
+		json.Unmarshal(rep.Data, &c.results)
+	}
+}
+
+// key handles one key press: a byte, or an escape sequence for arrows.
+func (c *ctrl) key(k string) {
+	if c.searching {
+		switch k {
+		case "\x1b": // Esc
+			c.searching, c.query, c.results = false, "", nil
+		case "\r", "\n":
+			// Enter searches what was typed; Enter on the results plays one.
+			if c.query != c.searched {
+				c.pending = true
+				return
+			}
+			if c.sel < len(c.results) {
+				r := c.results[c.sel]
+				rep, err := c.call(control.Request{Cmd: "launch", Core: r.Core, Path: r.Path})
+				switch {
+				case err != nil:
+					c.note = err.Error()
+				case !rep.OK:
+					c.note = rep.Error
+				default:
+					c.note = "playing " + r.Name
+				}
+				c.searching, c.query, c.results = false, "", nil
+			}
+		case "\x1b[A", "\x1bOA":
+			if c.sel > 0 {
+				c.sel--
+			}
+		case "\x1b[B", "\x1bOB":
+			if c.sel+1 < len(c.results) {
+				c.sel++
+			}
+		case "\x7f", "\b":
+			if r := []rune(c.query); len(r) > 0 {
+				c.query = string(r[:len(r)-1])
+			}
+		default:
+			if len(k) == 1 && k[0] >= 0x20 || len(k) > 1 && k[0] != 0x1b {
+				c.query += k
+			}
+		}
+		return
+	}
+	switch k {
+	case "n":
+		c.do("next")
+	case "b":
+		c.do("prev")
+	case "p":
+		c.do("play")
+	case "i":
+		c.do("ignore")
+	case "x":
+		// x stops SAM, or starts it when it isn't running (s is search).
+		if c.running && c.status.Active {
+			c.do("stop")
+		} else {
+			c.do("start")
+		}
+	case " ":
+		c.do("pause")
+	case "s", "/":
+		c.searching, c.query, c.results, c.sel, c.searched, c.findErr = true, "", nil, 0, "", ""
+		if c.warm != nil {
+			c.warm() // samd reads the game lists now, while the first word is typed
+		}
+	case "d":
+		c.debug = !c.debug
+	case "q", "\x03":
+		c.quit = true
+	}
+}
+
+// played is one "playing" line of the log; tag is set when the static
+// screen check skipped or blacklisted the game.
+type played struct{ at, system, game, tag string }
+
+// staticLine reads samd's "static screen, WHAT (WHY): NAME" line.
+func staticLine(msg string) (name, what, why string, ok bool) {
+	rest, ok := strings.CutPrefix(msg, "static screen, ")
+	if !ok {
+		return "", "", "", false
+	}
+	i := strings.Index(rest, "): ")
+	j := strings.Index(rest, " (")
+	if i < 0 || j < 0 || j > i {
+		return "", "", "", false
+	}
+	return rest[i+3:], rest[:j], rest[j+2 : i], true
+}
+
+// summary picks from the log what a viewer wants: the games played (the
+// last one is the current game) and the last start, stop or failure.
+func summary(log []string) (games []played, event string, inputs []string) {
+	pads := map[string]string{} // connected controllers: node -> name
+	for _, l := range log {
+		at, msg, ok := strings.Cut(l, " ")
+		if !ok || len(at) != 8 || at[2] != ':' {
+			continue
+		}
+		if in, ok := inputLine(msg, pads); ok {
+			if in != "" {
+				inputs = append(inputs, at+"  "+in)
+			}
+			continue
+		}
+		if name, what, why, ok := staticLine(msg); ok {
+			tag := "[static skipped]"
+			if strings.Contains(what, "blacklisted") && !strings.Contains(what, "not blacklisted") {
+				tag = "[static blacklisted]"
+			} else if strings.Contains(what, "not blacklisted") {
+				tag = "[static]"
+			}
+			for i := len(games) - 1; i >= 0; i-- {
+				if games[i].game == name {
+					games[i].tag = tag
+					break
+				}
+			}
+			ev := what
+			if what == "blacklisted" || what == "not blacklisted" {
+				ev = "timer ran out, " + what
+			}
+			event = at + "  " + name + ": " + why + " - " + ev
+			continue
+		}
+		switch {
+		case strings.HasPrefix(msg, "playing video "):
+			label, title, ok := strings.Cut(strings.TrimPrefix(msg, "playing video "), ": ")
+			if !ok {
+				label, title = "Video", strings.TrimPrefix(msg, "playing video ")
+			}
+			games = append(games, played{at: at, system: label, game: title})
+		case strings.HasPrefix(msg, "playing "):
+			sys, game, _ := strings.Cut(strings.TrimPrefix(msg, "playing "), ": ")
+			games = append(games, played{at: at, system: sys, game: game})
+		case strings.HasPrefix(msg, "SAM started"), strings.HasPrefix(msg, "SAM stopped"),
+			strings.HasPrefix(msg, "no activity for"), strings.Contains(msg, "taken over"),
+			strings.Contains(msg, "did not load"), strings.Contains(msg, "launches failed"):
+			event = at + "  " + msg
+		}
+	}
+	return games, event, inputs
+}
+
+// inputLine turns the watcher's log lines into plain words: a controller
+// connected or disconnected, a button, a key, the mouse. ok is false for
+// any other line; "" with ok is an input line not worth showing (a
+// controller watched again after another was plugged in).
+func inputLine(msg string, pads map[string]string) (string, bool) {
+	switch {
+	case strings.HasPrefix(msg, "watching controller "):
+		rest := strings.TrimPrefix(msg, "watching controller ")
+		node, rest, _ := strings.Cut(rest, " ")
+		name := node
+		if q, err := strconv.QuotedPrefix(rest); err == nil {
+			if n, err := strconv.Unquote(q); err == nil && n != "" {
+				name = n
+			}
+		}
+		if _, known := pads[node]; known {
+			return "", true
+		}
+		pads[node] = name
+		return "Controller connected: " + name, true
+	case strings.HasPrefix(msg, "controller ") && strings.HasSuffix(msg, " disconnected"):
+		node := strings.TrimSuffix(strings.TrimPrefix(msg, "controller "), " disconnected")
+		name, ok := pads[node]
+		if !ok {
+			name = node
+		}
+		delete(pads, node)
+		return "Controller disconnected: " + name, true
+	case strings.HasPrefix(msg, "input: controller "):
+		rest, button := cutButton(strings.TrimPrefix(msg, "input: controller "))
+		f := strings.Fields(rest)
+		what := "button pressed"
+		if button != "" {
+			what = button + " pressed"
+		}
+		if len(f) == 2 {
+			switch f[1] {
+			case "start":
+				what += " (play this game)"
+			case "next":
+				what += " (next game)"
+			}
+		}
+		name := ""
+		if len(f) > 0 {
+			name = pads[f[0]]
+		}
+		if name == "" {
+			return "Controller: " + what, true
+		}
+		return name + ": " + what, true
+	case strings.HasPrefix(msg, "input: keyboard"):
+		if _, key := cutButton(msg); key != "" {
+			return "Keyboard: " + key + " pressed", true
+		}
+		return "Keyboard: key pressed", true
+	case strings.HasPrefix(msg, "input: mouse"):
+		return "Mouse moved", true
+	}
+	return "", false
+}
+
+// The banner, figlet's "standard" font: plain ASCII, so the MiSTer's own
+// console font draws it too.
+var banner = []string{
+	`  ____    _    __  __ `,
+	` / ___|  / \  |  \/  |`,
+	` \___ \ / _ \ | |\/| |`,
+	`  ___) / ___ \| |  | |`,
+	` |____/_/   \_\_|  |_|`,
+}
+
+// bannerColors run from cyan to magenta down the banner.
+var bannerColors = []string{"1;96", "1;36", "1;94", "1;35", "1;95"}
+
+// clip cuts s to n visible columns, skipping ANSI escapes, and resets the
+// colour after a cut.
+func clip(s string, n int) string {
+	var b strings.Builder
+	w := 0
+	esc := false
+	for _, r := range s {
+		switch {
+		case esc:
+			b.WriteRune(r)
+			if r >= '@' && r <= '~' && r != '[' {
+				esc = false
+			}
+			continue
+		case r == '\x1b':
+			esc = true
+			b.WriteRune(r)
+			continue
+		}
+		if w == n {
+			if strings.ContainsRune(s, '\x1b') {
+				b.WriteString("\x1b[0m")
+			}
+			return b.String()
+		}
+		b.WriteRune(r)
+		w++
+	}
+	return b.String()
+}
+
+// cutButton splits off a trailing "[name]" the watcher adds to a press.
+func cutButton(s string) (string, string) {
+	if i := strings.LastIndex(s, " ["); i >= 0 && strings.HasSuffix(s, "]") {
+		return s[:i], s[i+2 : len(s)-1]
+	}
+	return s, ""
+}
+
+// modeNames are how the controller names SAM's modes.
+var modeNames = map[string]string{
+	"normal": "Normal", "roulette": "Game Roulette", "goat": "GOAT", "m82": "M82",
+	"video": "Video", "commercials": "Commercials",
+}
+
+// cornerItem is one line of the top right corner: a label, a value, and
+// the value's colour. A value too long for the room left is cut with "...".
+type cornerItem struct{ label, value, code string }
+
+// corner is what the top right corner shows: the mode, the rating filter
+// when one is on, and the cores SAM plays from. While SAM plays, "Cores"
+// counts those still in play of the corelist and names them, and
+// "Dropped" names those that dropped out (no playable game, after the
+// filters); while it waits, the corelist the next session will use.
+func (c *ctrl) corner() []cornerItem {
+	if !c.running || c.status.Mode == "" {
+		return nil
+	}
+	name, ok := modeNames[c.status.Mode]
+	if !ok {
+		name = c.status.Mode
+	}
+	out := []cornerItem{{"Mode", name, "1;97"}}
+	switch c.status.Rating {
+	case "kids":
+		out = append(out, cornerItem{"Rating", "Kids", "1;32"})
+	case "mature":
+		out = append(out, cornerItem{"Rating", "Mature", "1;31"})
+	}
+	list, in := c.status.Corelist, c.status.Cores
+	switch {
+	case len(list) == 0:
+	case !c.status.Active:
+		out = append(out, cornerItem{"Cores", strconv.Itoa(len(list)) + "  " + strings.Join(list, " "), "1;97"})
+	default:
+		keep := map[string]bool{}
+		for _, x := range in {
+			keep[x] = true
+		}
+		var dropped []string
+		for _, x := range list {
+			if !keep[x] {
+				dropped = append(dropped, x)
+			}
+		}
+		out = append(out, cornerItem{"Cores", fmt.Sprintf("%d/%d  %s", len(in), len(list), strings.Join(in, " ")), "1;97"})
+		if len(dropped) > 0 {
+			out = append(out, cornerItem{"Dropped", strings.Join(dropped, " "), "1;31"})
+		}
+	}
+	return out
+}
+
+// text is the item coloured, its value cut to fit room columns; "" when
+// not even the label and a few characters fit.
+func (it cornerItem) text(room int, col func(code, s string) string) string {
+	v := []rune(it.value)
+	if n := len([]rune(it.label)) + 1 + len(v); n > room {
+		keep := room - len([]rune(it.label)) - 1 - 3
+		if keep < 3 {
+			return ""
+		}
+		v = append(v[:keep], []rune("...")...)
+	}
+	return col("36", it.label+" ") + col(it.code, string(v))
+}
+
+// width is s's width on screen, without its ANSI escapes.
+func width(s string) int {
+	n, esc := 0, false
+	for _, r := range s {
+		switch {
+		case esc:
+			esc = !(r >= '@' && r <= '~' && r != '[')
+		case r == '\x1b':
+			esc = true
+		default:
+			n++
+		}
+	}
+	return n
+}
+
+// right puts r at the right edge of a line of cols columns after left, one
+// column in from the edge, or leaves left alone when both don't fit.
+func right(left, r string, cols int) string {
+	gap := cols - 1 - width(left) - width(r)
+	if gap < 2 {
+		return left
+	}
+	return left + strings.Repeat(" ", gap) + r
+}
+
+func clock(sec int) string {
+	if sec < 0 {
+		sec = 0
+	}
+	return fmt.Sprintf("%d:%02d", sec/60, sec%60)
+}
+
+func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
+	var b strings.Builder
+	b.WriteString("\x1b[H\x1b[2J")
+	line := func(s string) { b.WriteString(clip(s, cols) + "\r\n") }
+	col := func(code, s string) string {
+		if !c.color || s == "" {
+			return s
+		}
+		return "\x1b[" + code + "m" + s + "\x1b[0m"
+	}
+	rule := func() { line(col("2;36", strings.Repeat("=", cols))) }
+	used := 2
+	switch {
+	case !c.debug:
+		state, sc := "waiting", "1;33"
+		switch {
+		case !c.running:
+			state, sc = "samd is not running", "1;31"
+		case c.status.Active && c.status.Paused:
+			state, sc = "paused", "1;33"
+		case c.status.Active:
+			state, sc = "running", "1;32"
+		}
+		corner := c.corner()
+		// room is what is left of a line for the corner, a gap of four
+		// and one column at the right edge kept free.
+		room := func(left string) int { return cols - 1 - width(left) - 4 }
+		if rows >= 20 && cols >= 50 {
+			side := []string{"", col("1;97", "Super Attract Mode"), "", col(sc, "* "+state), ""}
+			for i, l := range banner {
+				left := " " + col(bannerColors[i], l) + "    " + side[i]
+				if i < len(corner) {
+					left = right(left, corner[i].text(room(left), col), cols)
+				}
+				line(left)
+			}
+			used += len(banner) - 1
+		} else {
+			left := " " + col("1;95", "Super Attract Mode") + "   " + col(sc, state)
+			var parts []string
+			for _, it := range corner {
+				if it.label == "Dropped" {
+					continue // the count in Cores says there are some
+				}
+				if it.label == "Cores" {
+					it.value, _, _ = strings.Cut(it.value, "  ")
+				}
+				parts = append(parts, it.text(1000, col))
+			}
+			if len(parts) > 0 {
+				left = right(left, strings.Join(parts, "  "), cols)
+			}
+			line(left)
+		}
+	case !c.running:
+		line(" SAM  samd is not running")
+	case c.status.Active && c.status.Paused:
+		line(fmt.Sprintf(" SAM  paused   %s  %s    %d s left (space resumes)", strings.ToUpper(c.status.Core), c.status.Game, c.status.Remaining))
+	case c.status.Active:
+		line(fmt.Sprintf(" SAM  playing  %s  %s    next in %d s", strings.ToUpper(c.status.Core), c.status.Game, c.status.Remaining))
+	default:
+		line(" SAM  waiting (attract mode starts when the MiSTer is idle)")
+	}
+	rule()
+	var mid, bottom []string
+	if c.searching {
+		line("   " + col("1;95", "Search for games in SAM's database"))
+		line("")
+		line("   " + col("36", "Find: ") + col("1;97", c.query+"_"))
+		line("")
+		used += 4
+		// scroll so the selection stays on screen
+		from := 0
+		if room := rows - 3 - used - 1; room > 0 && c.sel >= room {
+			from = c.sel - room + 1
+		}
+		for i := from; i < len(c.results); i++ {
+			r := c.results[i]
+			if used >= rows-3 {
+				break
+			}
+			mark := "  "
+			if i == c.sel {
+				mark = "> "
+			}
+			line(fmt.Sprintf(" %s%-10s %s", mark, r.Core, r.Name))
+			used++
+		}
+		switch {
+		case c.pending:
+			line("   searching...")
+			used++
+		case c.findErr != "":
+			line("   search failed: " + c.findErr)
+			used++
+		case c.searched != "" && c.searched == c.query && len(c.results) == 0:
+			line("   no game matches")
+			used++
+		case c.query != c.searched:
+			line("   press Enter to search")
+			used++
+		}
+	} else if !c.debug {
+		games, event, inputs := summary(logLines)
+		// Now playing sits in the middle of the screen; Input, the last
+		// event and Earlier stack at the bottom, above the keys.
+		if c.running && c.status.Active && c.status.Game != "" {
+			sys := c.status.System
+			if sys == "" {
+				sys = strings.ToUpper(c.status.Core)
+			}
+			label := func(l string) string { return col("36", fmt.Sprintf("%-14s", l)) }
+			mid = append(mid, label("Now playing")+col("1;97", c.status.Game), label("System")+col("1;33", sys))
+			if c.status.Paused {
+				mid = append(mid, label("Paused")+col("1;33", clock(c.status.Remaining))+" left (space resumes)")
+			} else {
+				mid = append(mid, label("Next game in")+col("1;32", clock(c.status.Remaining)))
+			}
+			if len(games) > 0 {
+				games = games[:len(games)-1] // the current game
+			}
+		} else if c.running && c.status.Active {
+			mid = append(mid, col("1;33", "Starting: picking and loading a game..."))
+		} else if c.running && c.status.IdleIn != nil {
+			label := func(l string) string { return col("36", fmt.Sprintf("%-14s", l)) }
+			if c.status.IdleNote != "" {
+				mid = append(mid, label("SAM starts")+col("1;33", c.status.IdleNote))
+			} else {
+				mid = append(mid, label("SAM starts in")+col("1;32", clock(*c.status.IdleIn))+" without input")
+			}
+		}
+		if len(inputs) > 0 {
+			bottom = append(bottom, "", "   "+col("1;95", "Input"))
+			from := len(inputs) - 3
+			if from < 0 {
+				from = 0
+			}
+			for _, in := range inputs[from:] {
+				at, what, _ := strings.Cut(in, "  ")
+				code := "96"
+				switch {
+				case strings.Contains(what, "disconnected"):
+					code = "1;31"
+				case strings.Contains(what, "connected"):
+					code = "1;32"
+				}
+				bottom = append(bottom, "     "+col("2", at)+"  "+col(code, what))
+			}
+		}
+		if event != "" {
+			at, what, _ := strings.Cut(event, "  ")
+			bottom = append(bottom, "", "   "+col("2", at)+"  "+col("1;35", what))
+		}
+		if len(games) > 0 {
+			from := len(games) - 3 // the last three titles, no more
+			if from < 0 {
+				from = 0
+			}
+			bottom = append(bottom, "", "   "+col("1;95", "Earlier"))
+			for i := len(games) - 1; i >= from; i-- {
+				g := games[i]
+				// The tag goes before the title: a long CD-i name pushed it
+				// off an 80-column console.
+				l := "     " + col("2", g.at) + "  "
+				if g.tag != "" {
+					l += col("1;31", g.tag) + " "
+				}
+				l += g.system + " - " + g.game
+				bottom = append(bottom, l)
+			}
+		}
+		if len(mid) > 0 {
+			indent := 3 // on the left, in the middle of the screen
+			free := rows - 2 - used - len(bottom)
+			top := (free - len(mid)) / 2
+			if top < 1 {
+				top = 1
+			}
+			for i := 0; i < top && used < rows-2; i++ {
+				line("")
+				used++
+			}
+			for _, l := range mid {
+				if used < rows-2 {
+					line(strings.Repeat(" ", indent) + l)
+					used++
+				}
+			}
+		}
+	} else {
+		n := rows - used - 3
+		if n < 0 {
+			n = 0
+		}
+		if len(logLines) > n {
+			logLines = logLines[len(logLines)-n:]
+		}
+		for _, l := range logLines {
+			line(" " + l)
+		}
+		used += len(logLines)
+	}
+	if used+len(bottom) > rows-2 { // a short screen: as much as fits
+		n := rows - 2 - used
+		if n < 0 {
+			n = 0
+		}
+		bottom = bottom[:n]
+	}
+	for ; used < rows-2-len(bottom); used++ {
+		b.WriteString("\r\n")
+	}
+	for _, l := range bottom {
+		line(l)
+		used++
+	}
+	rule()
+	keys := func(pairs ...string) string {
+		// Two spaces between keys and none before the first: the nine keys
+		// fit 80 columns exactly.
+		var h []string
+		for i := 0; i+1 < len(pairs); i += 2 {
+			h = append(h, col("1;96", pairs[i])+" "+pairs[i+1])
+		}
+		return strings.Join(h, "  ")
+	}
+	if c.searching {
+		// No newline after the last line: on the bottom row it would
+		// scroll the banner's top line off the screen.
+		b.WriteString(clip(keys("type", "a title", "Enter", "search, then play", "up/down", "choose", "Esc", "back"), cols))
+	} else {
+		startStop := "stop"
+		if !c.running || !c.status.Active {
+			startStop = "start"
+		}
+		help := keys("n", "next", "b", "back", "p", "play", "space", "pause", "i", "ignore", "s", "search", "x", startStop, "d", "debug", "q", "quit")
+		if c.note != "" {
+			help += "  " + col("1;33", "["+c.note+"]")
+		}
+		b.WriteString(clip(help, cols))
+	}
+	io.WriteString(w, b.String())
+}
+
+func tailLines(path string, n int) []string {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	if st, err := f.Stat(); err == nil && st.Size() > 64<<10 {
+		f.Seek(-64<<10, io.SeekEnd)
+	}
+	var lines []string
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		lines = append(lines, sc.Text())
+	}
+	if len(lines) > n {
+		lines = lines[len(lines)-n:]
+	}
+	return lines
+}
+
+func isTerminal() bool {
+	var t syscall.Termios
+	_, _, e := syscall.Syscall(syscall.SYS_IOCTL, 1, syscall.TCGETS, uintptr(unsafe.Pointer(&t)))
+	return e == 0
+}
+
+type winsize struct{ Row, Col, X, Y uint16 }
+
+func termSize() (int, int) {
+	var ws winsize
+	if _, _, e := syscall.Syscall(syscall.SYS_IOCTL, 1, syscall.TIOCGWINSZ, uintptr(unsafe.Pointer(&ws))); e != 0 || ws.Row == 0 {
+		return 24, 80
+	}
+	return int(ws.Row), int(ws.Col)
+}
+
+func rawMode() (restore func(), err error) {
+	var old syscall.Termios
+	if _, _, e := syscall.Syscall(syscall.SYS_IOCTL, 0, syscall.TCGETS, uintptr(unsafe.Pointer(&old))); e != 0 {
+		return nil, fmt.Errorf("the controller needs a terminal")
+	}
+	raw := old
+	raw.Lflag &^= syscall.ECHO | syscall.ICANON | syscall.ISIG | syscall.IEXTEN
+	raw.Iflag &^= syscall.IXON | syscall.ICRNL
+	raw.Oflag &^= syscall.OPOST // the screen is drawn with \r\n
+	raw.Cc[syscall.VMIN], raw.Cc[syscall.VTIME] = 1, 0
+	syscall.Syscall(syscall.SYS_IOCTL, 0, syscall.TCSETS, uintptr(unsafe.Pointer(&raw)))
+	return func() {
+		syscall.Syscall(syscall.SYS_IOCTL, 0, syscall.TCSETS, uintptr(unsafe.Pointer(&old)))
+	}, nil
+}
+
+func cmdController() error {
+	restore, err := rawMode()
+	if err != nil {
+		return err
+	}
+	defer restore()
+	os.Stdout.WriteString("\x1b[?25l")                    // hide the cursor
+	defer os.Stdout.WriteString("\x1b[?25h\x1b[H\x1b[2J") // and bring it back
+	keys := make(chan string, 16)
+	go func() {
+		buf := make([]byte, 16)
+		for {
+			n, err := os.Stdin.Read(buf)
+			if err != nil {
+				close(keys)
+				return
+			}
+			keys <- string(buf[:n])
+		}
+	}()
+	c := &ctrl{color: isTerminal() && os.Getenv("NO_COLOR") == "", call: func(r control.Request) (control.Reply, error) {
+		wait := 2 * time.Second
+		if r.Cmd == "find" {
+			wait = time.Minute
+		}
+		return control.Call(daemon.Socket, r, wait)
+	}}
+	c.warm = func() { go c.call(control.Request{Cmd: "find", Text: ""}) }
+	// A first search reads every game list from the card: give it time.
+	// samdebug=yes in MiSTer_SAM.ini opens the full log; d switches.
+	if v, err := ini.Load(iniPath); err == nil && v.Bool("samdebug", false) {
+		c.debug = true
+	}
+	tick := time.NewTicker(time.Second)
+	defer tick.Stop()
+	var logLines []string
+	for !c.quit {
+		if !c.searching {
+			c.refresh()
+			logLines = tailLines(logFile, 400)
+		}
+		rows, cols := termSize()
+		c.render(os.Stdout, rows, cols, logLines)
+		// While typing a search, the query is drawn at once and searched
+		// when no key came for a moment, not on every key.
+		var settle <-chan time.Time
+		if c.pending {
+			settle = time.After(0) // drawn "searching" first
+		}
+		select {
+		case k, ok := <-keys:
+			if !ok {
+				return nil
+			}
+			c.key(k)
+		case <-settle:
+			c.settle()
+		case <-tick.C:
+		}
+	}
+	return nil
+}

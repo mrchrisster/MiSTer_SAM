@@ -1,0 +1,26 @@
+# Words that keep a title out of every kids list, wherever they appear in it.
+# Violent series that libretro-database rates K-A or E (wrongly, or for a
+# re-release) and that no hand list should ever bring in.
+Mortal Kombat
+Splatterhouse
+Duke Nukem
+Doom
+Wolfenstein
+Night Trap
+Time Killers
+Primal Rage
+Killer Instinct
+Terminator
+T2
+RoboCop
+Predator
+Resident Evil
+Eternal Champions
+Brutal
+WeaponLord
+Streets of Rage
+Golden Axe
+Judge Dredd
+Punisher
+Carmageddon
+Grand Theft Auto

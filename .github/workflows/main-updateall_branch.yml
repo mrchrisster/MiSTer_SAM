@@ -54,10 +54,30 @@ jobs:
         ref: main
         path: main
 
+    - uses: actions/setup-go@v5
+      with:
+        go-version: '1.24'
+        cache-dependency-path: main/samd/go.sum
+
+    # Update All installs this copy: give it the samd built from this very
+    # commit, as the update bundle does, not the binary last committed.
+    - name: Build samd for the MiSTer
+      working-directory: main/samd
+      env:
+        CGO_ENABLED: '0'
+        GOOS: linux
+        GOARCH: arm
+        GOARM: '7'
+      run: |
+        SHA=$(git -C .. rev-parse --short=7 HEAD)
+        go build -trimpath -ldflags="-s -w -X main.version=main-${SHA}" -o ../.MiSTer_SAM/samd ./cmd/samd
+
+    # The engine's source and the developer folders stay out of users'
+    # Scripts folder.
     - name: Copy Files to Scripts subfolder
       run: |
         mkdir -p Scripts
-        rsync -av --exclude ".git" --exclude ".github" --exclude ".gitignore" --exclude "__pycache__" --exclude "*.pyc" --exclude "tools-extras" --exclude "MiSTer_SAM.ini" --exclude "README.md" --exclude "MiSTer_SAMdb.json" --exclude "Media" main/ Scripts/
+        rsync -av --exclude "/samd" --exclude "/ai_docs" --exclude "/docs" --exclude "/research" --exclude "/tests" --exclude "/tools" --exclude ".git" --exclude ".github" --exclude ".gitignore" --exclude "__pycache__" --exclude "*.pyc" --exclude "tools-extras" --exclude "MiSTer_SAM.ini" --exclude "README.md" --exclude "MiSTer_SAMdb.json" --exclude "Media" main/ Scripts/
         rm -rf main
 
     - name: Commit changes

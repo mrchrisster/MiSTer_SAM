@@ -1,0 +1,67 @@
+[Manual](README.md) › All game modes · [← GOAT mode](goat.md) · Next: [Kids Safe →](kids-safe.md)
+
+# All game modes
+
+Pick a mode in the [SAM menu](menu.md) under **Game Modes**. Each entry first resets
+your settings to the defaults (your core list and filters included), sets up the mode
+and starts SAM. Only one mode is on at a time; the [SAM controller](controller.md)
+shows the current one in its top right corner.
+
+![Game Modes](../images/menu_modes.png)
+
+## Normal
+
+`mode="normal"`. Random games from every system in your core list, one system after
+another, muted. Every system gets a turn before any repeats, and no game repeats until
+a system's list is used up. Shape it with [cores and filters](games-and-filters.md).
+
+## 📺 TV Commercials
+
+A real commercial from back in the day, then the game it advertised.
+**[Its own page](commercials.md).**
+
+## 🐐 GOAT
+
+Only the Greatest Of All Time attract modes. **[Its own page](goat.md).**
+
+## 80s
+
+The 1980s look and sound: systems of the era, horizontal arcade games only, and
+background music playing (with [MiSTer BGM](https://github.com/wizzomafizzo/MiSTer_BGM),
+installed for you; drop `.mp3` or `.pls` files in `/media/fat/music`).
+
+## Kids Safe
+
+Only games rated for all ages, from ESRB ratings, on every system that has a rated
+list. **[Its own page](kids-safe.md).**
+
+## Mature TurboGrafx-CD
+
+TurboGrafx-16 CD / PC Engine CD games rated mature, with the static screen blacklist
+turned off.
+
+## M82 kiosk
+
+`mode="m82"`. Turns your MiSTer into a **Nintendo M82** store display unit: the M82
+menu, then one game from the kiosk list, then the menu again, in order, 21 seconds each.
+Press a button during a game to play it, for `m82_game_timer` seconds (180 by default).
+With `m82_muted="Yes"` the kiosk stays silent until someone presses a button.
+
+You need an NES ROM whose name contains "M82 Game". The kiosk's games are listed in
+`SAM_Gamelists/m82_list.txt`.
+
+## Game Roulette
+
+Not a screen saver: a game show. Pick a time per game (2 to 30 minutes, or your own
+`roulettetimer`) and SAM loads a random game **with sound**, ignores your controller so
+you can play it, and when the time is up, shuffles to the next one. It lasts one
+session; stop it from the menu.
+
+## Video only
+
+`mode="video"`. Videos between games, without the link between a commercial and its
+game. Combine with **Only videos** for a non-stop commercial reel. See
+[Video settings](commercials.md#video-settings).
+
+---
+[Manual](README.md) · [← GOAT mode](goat.md) · Next: [Kids Safe →](kids-safe.md)

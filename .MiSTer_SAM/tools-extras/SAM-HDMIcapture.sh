@@ -608,7 +608,7 @@ function parse_cmd() {
 	if [ ${#} -gt 3 ]; then # We don't accept more than 2 parameters
 		sam_help
 	elif [ ${#} -eq 0 ]; then # No options - show the pre-menu
-		sam_premenu
+		sam_menu
 	else
 		# If we're given a core name then we need to set it first
 		nextcore=""

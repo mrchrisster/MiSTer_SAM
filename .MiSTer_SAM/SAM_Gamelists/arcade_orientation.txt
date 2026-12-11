@@ -1,0 +1,1107 @@
+# SAM: arcade orientation by MRA file name (H horizontal, V vertical), from each MRA's <rotation> tag.
+# Built from MiSTer-devel/Distribution_MiSTer and jotego/jtbin. samd adds MRAs it does not find here
+# to arcade_orientation_local.txt.
+H '88 Games.mra
+H 10-Yard Fight (World, set 1).mra
+H 1944 The Loop Master (Europe 000620).mra
+H 280Z-ZZAP (US).mra
+H 4D Warriors (315-5162).mra
+H 720 Degrees (rev 4).mra
+H Act-Fancer Cybernetick Hyper Weapon (World revision 3).mra
+H Adventure Quiz Capcom World 2 (Japan 920611).mra
+H Ah Eikou no Koshien (Japan).mra
+H Air Rescue.mra
+H Airwolf.mra
+H Alex Kidd The Lost Stars (Set 2, World, S16A) [No Protection].mra
+H Alien Arena (Stargate upgrade).mra
+H Alien Sector.mra
+H Alien Storm (World, 2 Players) (FD1094 317-0154).mra
+H Alien Syndrome (set 4, System 16B, unprotected).mra
+H Alien vs. Predator (Europe 940520).mra
+H Alien3 - The Gun.mra
+H Aliens (World set 1).mra
+H Altered Beast (set 8) (8751 317-0078).mra
+H Amazing Maze.mra
+H Arabian Fight.mra
+H Ark Area.mra
+H Armor Attack.mra
+H Armored Warriors (Europe 941024).mra
+H Asteroids Deluxe (v3 green).mra
+H Asteroids Deluxe (v3 orange).mra
+H Asteroids.mra
+H Astra SuperStars (J 980514 V1.002).mra
+H Asura Blade - Sword of Dynasty (Japan).mra
+H Asura Buster - Eternal Warriors (USA).mra
+H Ataxx (rev 5).mra
+H Athena.mra
+H Atomic Robo-Kid.mra
+H Atomic Runner Chelnov (World).mra
+H Attack Force.mra
+H Aurail (set 3, US) (unprotected).mra
+H Aztarac.mra
+H Back Fire (Tecmo).mra
+H Bad Dudes vs. Dragonninja (US, revision 1).mra
+H Badlands.mra
+H Baku Baku Animal (J 950407 V1.000).mra
+H Bakutotsu Kijuutei.mra
+H Balloon Brothers.mra
+H BankPanic.mra
+H Batman Forever (JUE 960507 V1.000).mra
+H Batman.mra
+H Battle Circuit (Europe 970319).mra
+H Battle K-Road.mra
+H Battle Zone rev 2.mra
+H Bay Route (set 3, World) (FD1094 317-0116).mra
+H Berzerk.mra
+H Big Karnak (ver. 1.0, checksum 1e38c94).mra
+H Billiard.mra
+H Bio-ship Paladin [MD].mra
+H Biomechanical Toy (ver. 1.0.1885, checksum 69f5e032).mra
+H Bionic Commando (Euro).mra
+H Bishoujo Senshi Sailor Moon (Version 95-03-22B, Japan).mra
+H Black Heart [MD].mra
+H Black Tiger.mra
+H Black Widow.mra
+H Blade Master (World).mra
+H Blaster.mra
+H Blasteroids.mra
+H Blasto.mra
+H Block Out (set 1).mra
+H Blockade.mra
+H Blood Bros (World).mra
+H Bloxeed (Japan) (FD1094 317-0139).mra
+H Blue Shark.mra
+H Body Slam (World, S16) [8751 317-0015].mra
+H Bomber Man - Dyna Blaster.mra
+H Bomber Man World - New Dyna Blaster - Global Quest.mra
+H Bonze Adventure (World, rev 1).mra
+H Boogie Wings (Euro v1.5, 92.12.07).mra
+H Boot Hill.mra
+H Bosconian - Star Destroyer (new version).mra
+H Boulder Dash - Boulder Dash Part 2 (World).mra
+H Boxy Boy (World, SB2).mra
+H Bradley Trainer.mra
+H Brute Force.mra
+H Bubble 2000 [MD].mra
+H Bubble Bobble (Japan, Ver 0.1).mra
+H Bubbles.mra
+H Buck Rogers Planet of Zoom (not encrypted, set 1).mra
+H Bull Fight (315-5056).mra
+H Bullet (FD1094 317-0041).mra
+H Burning Rival.mra
+H Cabal (World, Joystick).mra
+H Cadash (World).mra
+H Cadillacs and Dinosaurs (World 930201).mra
+H Cameltry (World, YM2610).mra
+H Canyon Bomber.mra
+H Capcom Sports Club (Europe 971017).mra
+H Capcom World (Japan).mra
+H Captain Commando (World 911202).mra
+H Carrier Air Wing (World 901012).mra
+H Caveman Ninja (World ver 4).mra
+H Chameleon.mra
+H Champion Base Ball Part-2.mra
+H Champion Base Ball.mra
+H Championship Sprint (rev 3).mra
+H China Gate (US).mra
+H Chou Zetsurinjin Berabowman (Japan, Rev C).mra
+H Chuka Taisen (World) (P0-028-A PCB).mra
+H City Connection (set 1).mra
+H Cliff Hanger.mra
+H Clockwork Aquario (prototype).mra
+H Clowns.mra
+H Clutch Hitter (US) (FD1094 317-0176).mra
+H CoMotion.mra
+H Columns '97 (JET 961209 V1.000).mra
+H Combat School (joystick).mra
+H Computer Space.mra
+H Cosmic Avenger.mra
+H Cosmic Cop (World).mra
+H Cotton (set 4, World) (FD1094 317-0181a).mra
+H Cotton 2 (JUET 970902 V1.000).mra
+H Cotton Boomerang (JUET 980709 V1.000).mra
+H Country Club.mra
+H Crater Raider.mra
+H Crayon Shinchan Orato Asobo (Japan).mra
+H Crazy Climber 2 (Japan) [MD].mra
+H Crazy Climber.mra
+H Crime Fighters (World 2 players).mra
+H Crude Buster (World FX version).mra
+H Crystal Castles.mra
+H Cyber Police ESWAT (set 4, World) (FD1094 317-0130).mra
+H Cyberbots Fullmetal Madness (Europe 950424).mra
+H D-Con.mra
+H D. D. Crew (World, 3 Players) (FD1094 317-0190).mra
+H Danchi de Hanafuda (J 990607 V1.400).mra
+H Danchi de Quiz Okusan Yontaku Desuyo! (J 001128 V1.200).mra
+H Danny Sullivan's Indy Heat (rev 1).mra
+H Daraku Tenshi The Fallen Angels.mra
+H Darius (World).mra
+H Darius II (Japan, rev 1).mra
+H Dark Edge.mra
+H Dark Planet.mra
+H Darkstalkers The Night Warriors (Europe 940705).mra
+H Dead Connection (World).mra
+H Decathlete (JUET 960709 V1.001).mra
+H Defender (Red Label).mra
+H Demolition Derby (MCR-3 Mono Board Version).mra
+H Demon Front (ver. 105).mra
+H Denjin Makai (set 1).mra
+H Devil World.mra
+H Die Hard Arcade (UET 960515 V1.000).mra
+H Dino Rex (World).mra
+H Discs of Tron.mra
+H Dokaben (Japan).mra
+H Dokaben 2 (Japan).mra
+H Dolmen [MD].mra
+H Domino Man.mra
+H Dominos.mra
+H Don Doko Don (World, rev 1).mra
+H Dottori-Kun (new).mra
+H Double Dragon (World set 1).mra
+H Double Dragon II The Revenge (World).mra
+H Double Dribble.mra
+H Dragon Ball Z - V.R. V.S..mra
+H Dragon Breed (Japan, M72 hardware).mra
+H Dragon Buster.mra
+H Dragon World 2001 (ver. 100, Japan).mra
+H Dragon World 3 (ver. 106).mra
+H Dragon World 3 EX (ver. 100).mra
+H Dragon's Lair II - Time Warp.mra
+H Dragon's Lair.mra
+H Dream Soccer '94 (World, M107 hardware).mra
+H Dungeons & Dragons Shadow over Mystara (Europe 960619).mra
+H Dungeons & Dragons Tower of Doom (Europe 940412).mra
+H Dunk Shot (Rev C, FD1089A 317-0022).mra
+H Dynamite Dux (set 3, World) (FD1094 317-0096).mra
+H Dynasty Wars (USA, B-Board 89624B-x).mra
+H Eco Fighters (World 931203).mra
+H Ejihon Tantei Jimusyo (J 950613 V1.000).mra
+H Elevator Action.mra
+H Eliminator (2 Players, set 2).mra
+H Empire Strikes Back.mra
+H Enduro Racer (Rev A, YM2151, FD1089B 317-0013A).mra
+H Escape Kids (Asia, 4 Players).mra
+H Escape from the Planet of the Robot Monsters (set 1).mra
+H Euro Champ '92 (World).mra
+H Excite League (FD1094 317-0079).mra
+H Express Raider.mra
+H Extra Bases.mra
+H F-1 Dream.mra
+H F1 Exhaust Note.mra
+H F1 Super Lap.mra
+H Face Off (Japan 2 Players).mra
+H Fantasy Zone (Rev A, World, S16A) [No Protection].mra
+H Fantasy Zone II - The Tears of Opa-Opa (System 16C version).mra
+H Fantasy Zone II - The Tears of Opa-Opa.mra
+H Fighting Golf.mra
+H Final Blow (World).mra
+H Final Fight (World, set 1).mra
+H Final Fight Revenge - Final Revenge (JUET 990930 V1.100).mra
+H Find Love (J 971212 V1.000).mra
+H Flash Point (set 2, Japan) (FD1094 317-0127A).mra
+H Flashgal.mra
+H Flicky (128k Version, 315-5051).mra
+H Food Fight (Rev 3).mra
+H Football Champ - Euro Football Champ (World).mra
+H Forgotten Worlds (World, newer).mra
+H Frenzy (Rev RA1).mra
+H Funky Head Boxers (JUETBKAL 951218 V1.000).mra
+H Gaia Crusaders.mra
+H Galactic Warriors.mra
+H Gallop - Armed Police Unit (Japan, M72 hardware).mra
+H Gang Wars [MD].mra
+H Gauntlet (rev 14).mra
+H Gauntlet II.mra
+H Genpei ToumaDen.mra
+H Ghosts'n Goblins (World set 1).mra
+H Ghouls'n Ghosts (World).mra
+H Giga Wing (USA 990222).mra
+H Gigandes.mra
+H Godzilla (Japan).mra
+H Gogetsuji Legends (US, Ver. 95.06.20).mra
+H Golden Axe (set 6, US) (8751 317-123A).mra
+H Golden Axe - The Duel (JUETL 950117 V1.000).mra
+H Golden Axe - The Revenge of Death Adder.mra
+H Golfing Greats (World, version L).mra
+H Gorodki.mra
+H Gradius III (World, version R).mra
+H Gradius.mra
+H Gravitar (Ver 3).mra
+H Gridiron Fight (World).mra
+H Groove on Fight - Gouketsuji Ichizoku 3 (J 970416 V1.001).mra
+H Growl (World, Rev 1).mra
+H Guardian Force (JUET 980318 V0.105).mra
+H Guardian Storm (horizontal, not encrypted) [MD].mra
+H Guardians (Denjin Makai II).mra
+H Gulun.Pa! (Japan 931220 L) (prototype).mra
+H Gun Fight.mra
+H Gun Force II (US).mra
+H Gunforce - Battle Fire Engulfed Terror Island (World).mra
+H Guts n' Glory (prototype).mra
+H Gyakuten!! Puzzle Bancho (Japan, set 1).mra
+H Hacha Mecha Fighter (19th Sep. 1991, protected, set 1) [MD].mra
+H Hachoo! (World, set 1) [MD].mra
+H Hammerin' Harry (US, M84 hardware).mra
+H Hanagumi Taisen Columns - Sakura Wars (J 971007 V1.010).mra
+H Hang On Jr.mra
+H Hang-On (Rev A).mra
+H Hard Hat.mra
+H Haunted Castle (version M).mra
+H Heated Barrel (World version 3).mra
+H Hippodrome (US).mra
+H Holosseum.mra
+H Hook (World).mra
+H Hopping Mappy.mra
+H Horizon (Irem).mra
+H Hustle.mra
+H Hyper Duel.mra
+H Hyper Dyne Side Arms (World, 861129).mra
+H Hyper Sports.mra
+H Hyper Street Fighter II The Anniversary Edition (USA 040202).mra
+H I'm Sorry (US, 315-5110).mra
+H Ikari III - The Rescue (World Version 1, 8-Way Joystick) [MD].mra
+H In The Hunt (World).mra
+H In Your Face (North America, prototype) [MD].mra
+H Indiana Jones (set 4).mra
+H Inferno (Williams).mra
+H Insector X (World).mra
+H Iron Horse (Ver. K).mra
+H Ironman Ivan Stewart's Super Off-Road (rev 4).mra
+H Ironman Ivan Stewart's Super Off-Road Track-Pak (rev 4).mra
+H Jailbreak.mra
+H Janpai Puzzle Choukou (Japan 010820).mra
+H Jitsuryoku!! Pro Yakyuu (Japan) [MD].mra
+H JoJo no Kimyou na Bouken Mirai e no Isan (Japan 991015, NO CD).mra
+H JoJo's Venture (Asia 990128, NO CD).mra
+H Joust.mra
+H Jungle King (Japan).mra
+H Jurassic Park.mra
+H Jyangokushi Haoh no Saihai (Japan 990527).mra
+H Karaoke Quiz Intro Don Don! (J 960213 V1.000).mra
+H Karnov (US, rev 6).mra
+H Ken-Go (World).mra
+H Kick And Run.mra
+H Kid Niki - Radical Ninja (W).mra
+H Klax.mra
+H Knights of Valour 2 (ver. 107).mra
+H Knights of Valour Super Heroes (ver. 104, CN).mra
+H Knights of the Round (World 911127).mra
+H Kokontouzai Eto Monogatari (Japan).mra
+H Konami GT.mra
+H Konami's Ping-Pong.mra
+H Konek Gorbunok.mra
+H Kot-Rybolov.mra
+H Koutetsu Yousai Strahl (World) [MD].mra
+H Kozmik Krooz'r.mra
+H Kozure Ookami (Japan) [MD].mra
+H Kram.mra
+H Kung-Fu Master (W).mra
+H Laser Ghost (World) (FD1094 317-0166).mra
+H Last Striker - Kyuukyoku no Striker.mra
+H Legend of Hero Tonma (Japan).mra
+H Legend.mra
+H Legionnaire (World).mra
+H Liquid Kids (World).mra
+H Lode Runner (Set 1).mra
+H Lode Runner - The Dig Fight (ver. B).mra
+H Lode Runner II - The Bungeling Strikes Back.mra
+H Lode Runner III - The Golden Labyrinth.mra
+H Lode Runner IV - Teikoku Karano Dasshutsu (JP).mra
+H Lunar Lander.mra
+H M.I.A. - Missing in Action (version T).mra
+H MVP (set 2, US) (FD1094 317-0143).mra
+H Magic Sword Heroic Fantasy (World 900725).mra
+H Magical Error wo Sagase.mra
+H Magical Pumpkin Puroland de Daibouken (Japan 960712).mra
+H Mahjong G-Taste.mra
+H Mahjong Hot Gimmick Integral (Japan).mra
+H Major Havoc.mra
+H Major Title 2 (World, set 1).mra
+H Mang-Chi [MD].mra
+H Marble Madness (set 5 - LSI).mra
+H Marble Madness II (prototype).mra
+H Marchen Maze (Japan).mra
+H Mario Bros. (US, Rev G).mra
+H Mars Matrix Hyper Solid Shooting (USA 000412).mra
+H Martial Masters (ver. 104, 102, 102US).mra
+H Maru-Chan de Goo! (J 971216 V1.000).mra
+H Marvel Super Heroes (Europe 951024).mra
+H Marvel Super Heroes Vs. Street Fighter (Europe 970625).mra
+H Marvel Vs. Capcom Clash of Super Heroes (Europe 980123).mra
+H Mausuke no Ojama the World (J 960314 V1.000).mra
+H Max RPM (v2).mra
+H Mayday (Set 1).mra
+H Mega Blast (World).mra
+H Mega Man 2 The Power Fighters (USA 960708).mra
+H Mega Man The Power Battle (CPS1, USA 951006).mra
+H Mega Twins (World 900619).mra
+H Meikyu Jima (Japan).mra
+H Metal Black (World).mra
+H Metamoqester (World).mra
+H Metro-Cross (set 1).mra
+H Michael Jackson's Moonwalker (World) (FD1094-8751 317-0159).mra
+H Midnight Resistance (World, set 1).mra
+H Mighty! Pang (Europe 001010).mra
+H Missile Command (rev 3).mra
+H Moon Patrol.mra
+H Mouse Trap.mra
+H Mr. HELI no Daibouken (Japan).mra
+H Muscle Bomber Duo Ultimate Team Battle (World 931206).mra
+H Mutant Night.mra
+H My Hero (US, not Encrypted).mra
+H Mystic Marathon.mra
+H Mystic Riders (World).mra
+H N.Y. Captor (rev 2).mra
+H Narc (15kHz) (rev 7.00).mra
+H Narc (rev 7.00).mra
+H Nemesis (ROM version).mra
+H Nemo (World 901130).mra
+H NeoGeo Pocket.mra
+H New Rally-X.mra
+H Night Slashers (Korea Rev 1.3, DE-0397-0 PCB).mra
+H Night Warriors Darkstalkers' Revenge (Europe 950316).mra
+H Ninja Baseball Bat Man (World).mra
+H Ninja Kazan (World) [MD].mra
+H Ninja Spirit (Japan).mra
+H Ninja-Kid II.mra
+H Ninjakun Majou No Bouken.mra
+H Ninjakun.mra
+H Nouryoku Koujou Iinkai [MD].mra
+H Nova 2001.mra
+H Off the Wall.mra
+H Onna Sanshirou - Typhoon Gal (rev 1).mra
+H Opa Opa.mra
+H Operation Wolf (World, rev 2, set 1).mra
+H Oriental Legend (ver. 126).mra
+H Othello Shiyouyo (J 980423 V1.002).mra
+H Out Run (sitdown-upright, Rev B).mra
+H P-47 - The Phantom Fighter (World) [MD].mra
+H P.O.W. - Prisoners of War (US Version 1) [MD].mra
+H PGM (Polygame Master) System BIOS.mra
+H Pac-Land (World).mra
+H Pang (World).mra
+H Pang! 3 (Europe 950601).mra
+H Paperboy (rev 3).mra
+H Parodius Da! Shinwa kara Owarai e (World, set 1).mra
+H Pebble Beach - The Great Shot (JUE 950913 V0.990).mra
+H Penguin-Kun Wars.mra
+H Pepper II.mra
+H Peter Pack Rat.mra
+H Photo Y2K (ver. 105).mra
+H Pig Out Dine Like a Swine! (rev 2).mra
+H Pirate Ship Higemaru.mra
+H Pistol Daimyo no Bouken (Japan).mra
+H Pitfall II.mra
+H Plump Pop (Japan).mra
+H Pnickies (Japan 940608).mra
+H Pocket Gal (Japan).mra
+H Pokonyan! Balloon (Japan 940322).mra
+H Pole Position (World).mra
+H Pole Position II (Japan).mra
+H Pole Position II.mra
+H Pole Position.mra
+H Poly Play 2.mra
+H Poly Play.mra
+H Pong (Rev E).mra
+H Ponpoko.mra
+H Pop's Pop's [MD].mra
+H Popeye (Rev D).mra
+H Power Drive.mra
+H Power Instinct (USA) [MD].mra
+H Power Instinct 2 (US, Ver. 94.04.08, set 1).mra
+H Prehistoric Isle in 1930 (World) [MD].mra
+H Premier Soccer (ver EAB).mra
+H Primal Rage (version 2.3, Jan 1995).mra
+H Princess Clara Daisakusen (J 960910 V1.000).mra
+H Pro Mahjong Kiwame S (J 951020 V1.208).mra
+H Pro Tennis World Court (Japan).mra
+H Pro Yakyuu World Stadium (Japan).mra
+H Progear (USA 010117).mra
+H PuLiRuLa (World, dual PCB).mra
+H Punk Shot (US 4 Players).mra
+H Puyo Puyo Sun (J 961115 V0.001).mra
+H Puzz Loop 2 (Europe 010302).mra
+H Puzzle & Action- Sando-R (J 951114 V1.000).mra
+H Puzzle Star (ver. 100MG, WORLD).mra
+H Puzzle World [MD].mra
+H Puzzli 2 (ver. 100, WORLD).mra
+H Quartet (Rev A, 4p, World, S16A) [8751 315-5194].mra
+H Quartet 2 (World, S16A) [No Protection].mra
+H Quiz & Dragons Capcom Quiz Game (USA 920701).mra
+H Quiz Chikyu Bouei Gun (Japan).mra
+H Quiz Crayon Shinchan (Japan).mra
+H Quiz H.Q. (Japan).mra
+H Quiz Jinsei Gekijoh (Japan).mra
+H Quiz Nanairo Dreams Nijiirochou no Kiseki (Japan 960826).mra
+H Quiz Quest - Hime to Yuusha no Monogatari (Japan).mra
+H Quiz Tonosama no Yabou 2 Zenkoku-ban (Japan 950123).mra
+H Quiz Torimonochou (Japan).mra
+H Quiz de Idol! Hot Debut (Japan).mra
+H R-Type (World).mra
+H R-Type II (World).mra
+H R-Type Leo (World).mra
+H Rad Mobile.mra
+H Rad Rally.mra
+H Radiant Silvergun (JUET 980523 V1.000).mra
+H Raiders5.mra
+H Raiga - Strato Fighter (US).mra
+H Rainbow Islands (rev 1).mra
+H Rainbow Islands - Extra Version.mra
+H Rally-X (32k Ver).mra
+H Rampage (Rev 3, 860827).mra
+H Rampart.mra
+H Rastan (World Rev 1).mra
+H Reactor.mra
+H Red Baron.mra
+H Red Earth (Asia 961121, NO CD).mra
+H Relief Pitcher.mra
+H Renegade (US).mra
+H Ring of Destruction Slammasters II (Europe 940902).mra
+H Riot City (Japan).mra
+H Rip Off.mra
+H Risky Challenge.mra
+H River Patrol (JP, Unprotected).mra
+H Road Blasters (upright, rev 4).mra
+H Road Runner (rev 2).mra
+H Robocop (World, revision 4).mra
+H Robotron 2084.mra
+H Rod-Land (World, set 1) [MD].mra
+H Rollergames (US).mra
+H Rolling Thunder (rev 3).mra
+H Run and Gun (ver EAA 1993 10.8).mra
+H Rush'n Attack - Green Beret.mra
+H Rygar.mra
+H RyuKyu (Rev A, Japan) (FD1094 317-5023A).mra
+H S.O.S..mra
+H S.V.G. - Spectral vs Generation (ver. 200).mra
+H SD Gundam Psycho Salamander no Kyoui.mra
+H SD Gundam Sangokushi Rainbow Tairiku Senki (Japan).mra
+H SDI Strategic Defense Initiative (Japan, New Ver., S16A) [FD1089B 317-0027].mra
+H Saboten Bombers (set 1) [MD].mra
+H Saint Dragon (set 1) [MD].mra
+H Salamander (version D).mra
+H Sarge.mra
+H Saturday Night Slam Masters (World 930713).mra
+H Sea Bass Fishing (JUET 971110 V0.001).mra
+H Sea Fighter Poseidon.mra
+H Sea Wolf (Set 1).mra
+H Sea Wolf II.mra
+H Secret Agent (World, revision 3).mra
+H Section Z (US).mra
+H Sega Ninja (315-5102).mra
+H SegaSonic The Hedgehog.mra
+H Seibu Cup Soccer (set 1).mra
+H Shadow Dancer (World).mra
+H Shadow Warriors (World, set 1).mra
+H Shadowland (YD3).mra
+H Shanghai - The Great Wall - Shanghai Triple Threat (JUE 950623 V1.005).mra
+H Shingen Samurai-Fighter (Japan, English) [MD].mra
+H Shinobi (Set 6, World, S16A) [No Protection].mra
+H Shuuz.mra
+H Silkworm.mra
+H Silver Land.mra
+H SkullXBones.mra
+H Sky Kid (new version).mra
+H Sky Kid Deluxe (set 1).mra
+H Sky Robo [MD].mra
+H Sky Skipper.mra
+H Slap Shooter.mra
+H Slip Stream.mra
+H Snap Jack.mra
+H Snezhnaja Koroleva.mra
+H Sol Divide Sword Of Darkness.mra
+H Soldam [MD].mra
+H Solitary Fighter (World).mra
+H Solomon's Key.mra
+H SonSon.mra
+H Soukyugurentai - Terra Diver (JUET 960821 V1.000).mra
+H Space Ace.mra
+H Space Encounters.mra
+H Space Fury (revision C).mra
+H Space Harrier (Rev A, 8751 315-5163A).mra
+H Space Race [TTL].mra
+H Space Seeker.mra
+H Space Wars.mra
+H Space Zap.mra
+H Spatter (315-5xxx).mra
+H Spectar.mra
+H Spelunker II - 23 no Kagi (JP).mra
+H Spelunker.mra
+H Spider-Man - The Videogame.mra
+H Splat!.mra
+H Splatter House (World, new version (SH3)).mra
+H Sprint 1.mra
+H Sprint 2.mra
+H Squash (World, ver. 1.0, checksum 015aef61).mra
+H Squash.mra
+H Star Castle.mra
+H Star Guards.mra
+H Star Trek.mra
+H Star Wars (Rev 2).mra
+H Stargate.mra
+H Starhawk.mra
+H Steep Slope Sliders (JUET 981110 V1.000).mra
+H Strategy X.mra
+H Street Fighter (US, set 1).mra
+H Street Fighter Alpha 2 (Europe 960229).mra
+H Street Fighter Alpha 3 (Europe 980904).mra
+H Street Fighter Alpha Warriors' Dreams (Europe 950727).mra
+H Street Fighter II The World Warrior (World 910522).mra
+H Street Fighter II' Champion Edition (World 920513).mra
+H Street Fighter II' Champion Re-Edit (Hack, v0.29.7).mra
+H Street Fighter II' Hyper Fighting (World 921209).mra
+H Street Fighter II' Special Champion Edition (Sr Street hack).mra
+H Street Fighter III 2nd Impact Giant Attack (Asia 970930, NO CD).mra
+H Street Fighter III 3rd Strike Fight for the Future (Japan 990608, NO CD).mra
+H Street Fighter III New Generation (Asia 970204, NO CD, BIOS set 1).mra
+H Street Fighter Zero (CPS Changer, Japan 951020).mra
+H Street Fighter Zero 2 Alpha (Asia 960826).mra
+H Street Smart (US Version 2) [MD].mra
+H Strider (USA, B-Board 89624B-2).mra
+H Subs.mra
+H Suikoenbu - Outlaws of the Lost Dynasty (JUETL 950314 V2.001).mra
+H Sukeban Jansi Ryuko (set 2, System 16B, FD1089B 317-5021).mra
+H Sunset Riders (4 Players ver EAC).mra
+H Super Champion Baseball (US) [MD].mra
+H Super Don Quix-ote.mra
+H Super Gem Fighter Mini Mix (USA 970904).mra
+H Super Hang-On (sitdown-upright) (unprotected).mra
+H Super League (FD1094 317-0045).mra
+H Super Locomotive.mra
+H Super Major League (U 960108 V1.000).mra
+H Super Pang (World 900914).mra
+H Super Puzzle Fighter II Turbo (Europe 960529).mra
+H Super Spacefortress Macross II - Chou-Jikuu Yousai Macross II [MD].mra
+H Super Sprint (rev 4).mra
+H Super Street Fighter II The New Challengers (World 931005).mra
+H Super Street Fighter II Turbo (World 940223).mra
+H Super Visual Football - European Sega Cup.mra
+H Superior Soldiers (US).mra
+H Superman (World).mra
+H Surprise Attack (World ver. K).mra
+H Susume! Mile Smile - Go Go! Mile Smile (newer).mra
+H T-MEK (v5.1, The Warlords).mra
+H TARG.mra
+H Taisen Hot Gimmick (Japan).mra
+H Taisen Hot Gimmick 3 Digital Surfing (Japan).mra
+H Taisen Hot Gimmick 4 Ever (Japan).mra
+H Taisen Hot Gimmick Kairakuten (Japan).mra
+H Taisen Tanto-R Sashissu!! (J 980216 V1.000).mra
+H Tank Force (US, 2 Players).mra
+H Tank II.mra
+H Tank.mra
+H Tapper (Budweiser, 840127).mra
+H Tattoo Assassins (US prototype).mra
+H Tecmo World Cup '98 (JUET 980410 V1.000).mra
+H TeddyBoy Blues (315-5115, New Ver).mra
+H Teenage Mutant Ninja Turtles (World 4 Players, version X).mra
+H Teenage Mutant Ninja Turtles Turtles in Time (4 Players ver UAA).mra
+H Tehkan World Cup (set 1).mra
+H Tempest.mra
+H Tenchi wo Kurau II Sekiheki no Tatakai (CPS Changer, Japan 921031).mra
+H Tengai (World).mra
+H Terra Force [MD].mra
+H Tetris (Japan, System E).mra
+H Tetris (Set 4, Japan, S16A) [FD1094 317-0093].mra
+H Tetris The Absolute - The Grand Master 2.mra
+H Tetris.mra
+H Thayer's Quest.mra
+H The Adventures of Robby Roto!.mra
+H The Astyanax (EPROM version) [MD].mra
+H The Bounty.mra
+H The Cliffhanger - Edward Randy (World ver 3).mra
+H The FairyLand Story.mra
+H The Final Round (version M).mra
+H The Gladiator (ver. 107).mra
+H The J.League 1994.mra
+H The Killing Blade (ver. 109, Chinese Board).mra
+H The Killing Blade Plus (China, ver. 300).mra
+H The King of Dragons (World 910805).mra
+H The NewZealand Story (World, new version) (P0-043A PCB).mra
+H The Ninja Kids (World).mra
+H The Ninja Warriors (World).mra
+H The Punisher (World 930422).mra
+H The Return of Ishtar.mra
+H The Simpsons (4 Players World, set 1).mra
+H The Tin Star.mra
+H Three Wonders (World 910520).mra
+H Thunder Cross (set 1).mra
+H Thunder Cross II (World).mra
+H Thunder Fox (World, rev 1).mra
+H Thunder Heroes (set 1).mra
+H Thunder Hoop (ver. 1, checksum 02a09f7d).mra
+H Tiger Road (US).mra
+H Timber.mra
+H Time Tunnel.mra
+H Toki (World, set 1).mra
+H Tom Tom Magic [MD].mra
+H Toryumon.mra
+H Tough Turf (set 1, US) (8751 317-0099).mra
+H Touryuu Densetsu Elan-Doree - Elan Doree - Legend of Dragoon (JUET 980922 V1.006).mra
+H Track & Field.mra
+H Transformer.mra
+H Trio The Punch (World).mra
+H Trojan (US set 1).mra
+H Tropical Angel.mra
+H Turbo Out Run (Out Run upgrade) (FD1094 317-0118).mra
+H Turkey Shoot - The Day They Took Over.mra
+H Twin Action [MD].mra
+H Two Tigers (Tron Conversion).mra
+H U.N. Squadron (USA).mra
+H US AAF Mustang (25th May. 1990) [MD].mra
+H Ultra Tank.mra
+H Undercover Cops (World).mra
+H V'Ball (US).mra
+H Vampire Hunter 2 Darkstalkers Revenge (Japan 970929).mra
+H Vampire Savior 2 The Lord of Vampire (Japan 970913).mra
+H Vampire Savior The Lord of Vampire (Europe 970519).mra
+H Vendetta (World, 4 Players, ver. T).mra
+H Venture Revision 5.mra
+H Victorious Nine.mra
+H Victory (Exidy).mra
+H Vigilante (World, Rev E).mra
+H Vindicators Part II (rev 3).mra
+H Vindicators.mra
+H Virtua Fighter Kids (JUET 960319 V0.000).mra
+H Virtua Fighter Remix (JUETBKAL 950428 V1.000).mra
+H Virtual Mahjong 2 - My Fair Lady (J 980608 V1.000).mra
+H Vulcan Venture (new).mra
+H WWF Superstars (Europe).mra
+H Wacko.mra
+H Wally wo Sagase! (rev B, Japan, 2 players) (FD1094 317-0197B).mra
+H War of the Worlds.mra
+H Wardner (World).mra
+H Warrior Blade (Japan).mra
+H Warrior.mra
+H Warriors of Fate (World 921031).mra
+H Wild Fang - Tecmo Knight (World).mra
+H Willow (World).mra
+H Winter Heat (JUET 971012 V1.000).mra
+H Wizard of Wor.mra
+H Wonder Boy (Set 1, 315-5177).mra
+H Wonder Boy III - Monster Lair (set 6, World, System 16B) (8751 317-0098).mra
+H Wonder Momo.mra
+H X Multiply (Japan, M72 hardware).mra
+H X-Men (4 Players ver EBA).mra
+H X-Men Children of the Atom (Europe 950331).mra
+H X-Men Vs. Street Fighter (Europe 961004).mra
+H Xain'd Sleena (bootleg, bugfixed).mra
+H Xiyou Shi E Zhuan Super (ver. 103, China, Tencent) (unprotected).mra
+H Xybots.mra
+H Yie Ar Kung-Fu (version I).mra
+H Zektor (revision B).mra
+H Zen Nippon Pro-Wrestling Featuring Virtua (J 971123 V1.000).mra
+H Zoo Keeper.mra
+V 1941 Counter Attack (World 900227).mra
+V 1942 (Revision B).mra
+V 1943 Kai Midway Kaisen (Japan).mra
+V 1943 The Battle of Midway (Euro).mra
+V 1943 The Battle of Midway Mark II (US).mra
+V 19XX The War Against Destiny (Europe 960104).mra
+V APB - All Points Bulletin (rev 7).mra
+V ASO.mra
+V Ace Attacker (Japan, S16A) [FD1094 317-0060].mra
+V Acrobat Mission [MD].mra
+V Action Fighter (World, S16A) [FD1089A 317-0018].mra
+V Adventure Canoe.mra
+V Agent Super Bond (Super Cobra conversion, not encrypted).mra
+V Air Assault (World).mra
+V Air Attack (set 1) [MD].mra
+V Air Duel (World, M72 hardware).mra
+V Air Gallet (Europe).mra
+V Ajax.mra
+V Alcon (US).mra
+V Alcon Bootleg.mra
+V Ali Baba and 40 Thieves.mra
+V Alpine Ski.mra
+V Amidar (Scramble).mra
+V Angler Dangler (DECO).mra
+V Anteater.mra
+V Arabian.mra
+V Arbalester.mra
+V Arcadia (NMK) [MD].mra
+V Arkanoid (W).mra
+V Arkanoid - Revenge of DOH (World).mra
+V Armed F (Japan) [MD].mra
+V Armed Police Batrider (Europe) (Fri Feb 13 1998) [MD].mra
+V Armored Car.mra
+V Astro Fantasia (DECO).mra
+V Asuka & Asuka (World).mra
+V Avengers (US, rev. D).mra
+V Azurian Attack.mra
+V Bagman.mra
+V Balloon Bomber.mra
+V Baluba-louk no Densetsu (Japan).mra
+V Barrier.mra
+V Battle Bakraid - Unlimited Version (USA) (Tue Jun 8 1999) [MD].mra
+V Battle Garegga (Europe - USA - Japan - Asia) (Sat Feb 3 1996) [MD].mra
+V Battle of Atlantis.mra
+V Bells & Whistles (World, version L).mra
+V Bio Attack.mra
+V Birdiy.mra
+V Black Hole.mra
+V Blast Off (Japan).mra
+V Blazer (Japan).mra
+V Block Block (World 911219 Joystick).mra
+V Block Gal.mra
+V Blue Print.mra
+V Bomb Jack.mra
+V Bombjack Twin (set 1) [MD].mra
+V Botanic (English, Spanish, Set 1).mra
+V Boulder Dash (DECO).mra
+V Breakout (TTL).mra
+V Bronx (bootleg of Cycle Shooting).mra
+V Burger Time (DECO).mra
+V Burger Time (Set 1).mra
+V Burnin Rubber (DECO).mra
+V Burnin' Rubber.mra
+V Caliber 50 (Ver. 1.01).mra
+V Calipso.mra
+V Carnival.mra
+V Catacomb.mra
+V Cavelon.mra
+V Centipede (Rev 4).mra
+V Circus Charlie (level select, set 1).mra
+V Clean Sweep.mra
+V Cluster Buster (DECO).mra
+V Colony 7 (Set 1).mra
+V Combat Hawk.mra
+V Commando (World).mra
+V Complex X.mra
+V Congo Bongo.mra
+V Contra (US - Asia, set 1).mra
+V Cosmic Alien.mra
+V Cosmic Guerilla.mra
+V Cosmo Police Galivan (12-26-1985).mra
+V Cosmo.mra
+V Crazy Balloon.mra
+V Crazy Kong (Kyoei).mra
+V Crazy Kong Part II (Set 1).mra
+V Crush Roller (Set 2).mra
+V DECO Darksoft Multigame (DECO).mra
+V DECO Test Tape (DECO).mra
+V DECO Widel Multigame (DECO).mra
+V DS Telejan (DECO).mra
+V Dangerous Seed (Japan).mra
+V Desert Breaker (World) (FD1094 317-0196).mra
+V Devil Fish (Galaxian Hardware).mra
+V Devil Zone.mra
+V Dig Dug (Rev 2).mra
+V Dig Dug II (New Ver).mra
+V Dimahoo (Europe 000121).mra
+V DoDonPachi (World, 1997 2-5 Master Ver.).mra
+V DoDonPachi II - Bee Storm (World, ver. 102).mra
+V DoDonPachi III (World, 2002.05.15 Master Ver).mra
+V Dog Fight.mra
+V DonPachi (US).mra
+V Donkey Kong (US, Set 1).mra
+V Donkey Kong 3 (US).mra
+V Donkey Kong Junior (US, Set F-2).mra
+V Dorodon (Set 1).mra
+V Dr. Toppel's Adventure (World).mra
+V Dragon Blaze.mra
+V Dragon Spirit (new version (DS3)).mra
+V Dream Shopper.mra
+V Drift Out (Europe).mra
+V ESP Ra.De. (World, 1998 4-22 International Ver.).mra
+V Eeek! (Pac-Man Conversion).mra
+V Eggor.mra
+V Espgaluda (2003.10.15 Master Ver).mra
+V Exciting Soccer II.mra
+V Exciting Soccer.mra
+V Exed Exes.mra
+V Exerion (Taito).mra
+V Explorer (DECO).mra
+V Extermination (World).mra
+V Eyes (US, Set 1).mra
+V Fantasy.mra
+V Fast Lane.mra
+V Faster, Harder, More Challenging Q`Bert (prototype).mra
+V Fever SOS (World, 98-09-25 VER).mra
+V Fighting Ice Hockey (DECO).mra
+V Finalizer - Super Transformation (Set 1).mra
+V Flash Boy (DECO).mra
+V Flying Ball (DECO).mra
+V Flying Shark (World).mra
+V Freeze.mra
+V Frogger (Konami Bugfixed).mra
+V Front Line.mra
+V Funky Fish.mra
+V Future Spy (315-5061).mra
+V Galaga '88.mra
+V Galaga (Midway, Set 1).mra
+V Galaga 3 - Gaplus (GP2 Rev B).mra
+V Galaxian (Namco, Set 1).mra
+V Galaxy Wars (Universal, Set 1).mra
+V Galmedes (Japan).mra
+V Gals Panic (unprotected, ver. 2.0).mra
+V Gang Busters (set 1).mra
+V Gemini Wing.mra
+V Gorf.mra
+V Grasspin.mra
+V Grobda (W, New Ver.).mra
+V Gulf War II (set 1).mra
+V Gun & Frontier (World).mra
+V Gun.Smoke (World, 1985-11-15).mra
+V GunNail (28th May. 1992) [MD].mra
+V Gunbarich.mra
+V Gunbird (World).mra
+V Gunbird 2 (set 1).mra
+V Guwange (Japan, 1999 6-24 Master Ver 16-55).mra
+V Gyrodine.mra
+V Gyruss.mra
+V Hammer Away (Japan, prototype).mra
+V Heavy Barrel (World).mra
+V High Way Race.mra
+V Highway Chase (DECO).mra
+V Hotdog Storm (Korea).mra
+V Ikari Warriors.mra
+V Image Fight (World).mra
+V Jack the Giantkiller (set 1).mra
+V Jackal (W).mra
+V Jin.mra
+V Journey.mra
+V Joust 2 - Survival of the Fittest (revision 2).mra
+V Jr. Pac-Man.mra
+V Jump Shot.mra
+V Juno First.mra
+V Kageki (World).mra
+V Kangaroo.mra
+V Karate Champ (US).mra
+V Karate Champ Player Vs Player (US, set 1).mra
+V Ketsui - Kizuna Jigoku Tachi (2003.01.01. Master Ver.).mra
+V Kick.mra
+V Kicker.mra
+V Kid no Hore Hore Daisakusen [MD].mra
+V King and Balloon (US).mra
+V Kingdom Grandprix [MD].mra
+V Lady Bug.mra
+V Laguna Racer.mra
+V Legendary Wings (US, rev. C).mra
+V Legion - Spinner-87 (World ver 2.03) [MD].mra
+V Lethal Thunder (World).mra
+V Lightning Fighters (World).mra
+V Lizard Wizard.mra
+V Lock'n'Chase (DECO).mra
+V Lost Tomb.mra
+V Lucky Poker (DECO).mra
+V Lucky Today.mra
+V Lunar Rescue.mra
+V Lupin III (Set 2).mra
+V MX5000.mra
+V Mad Planets.mra
+V Magical Spot.mra
+V Major League (World, S16A) [No Protection].mra
+V Manhattan (Japan) (DECO).mra
+V Many Block [MD].mra
+V Mappy (US).mra
+V Mars.mra
+V Maze of Flott (Japan).mra
+V Mazinger Z (World).mra
+V Mega Zone (version L).mra
+V Megumi Rescue (Japan).mra
+V Mercs (World 900302).mra
+V Meta Fox.mra
+V Mighty Monkey (Scramble Hardware) [bl].mra
+V Mikie.mra
+V Minefield.mra
+V Mission-X (DECO).mra
+V Mister Viking (315-5041).mra
+V Mogu Chan.mra
+V Moon Cresta (Galaxian Hardware) [bl].mra
+V Moon Quasar.mra
+V Moon War.mra
+V Motos.mra
+V Mr. Do Nightmare.mra
+V Mr. Do!.mra
+V Mr. Jong.mra
+V Mr. TNT.mra
+V Ms. Pac-Man.mra
+V Naughty Boy (Jaleco).mra
+V Nebula (DECO).mra
+V Nibbler.mra
+V Night Star (DECO).mra
+V No Mans Land.mra
+V Number Crash.mra
+V Ocean To Ocean (DECO).mra
+V Omega Fighter.mra
+V Oozumou - Grand Sumo (DECO).mra
+V Orbitron.mra
+V Pac & Pal.mra
+V Pac-Man - Puck Man (JP, Set 1).mra
+V Pac-Man Club- Club Lambada (AR).mra
+V Pac-Man Plus.mra
+V Pac-Mania.mra
+V Pac-Manic Miner.mra
+V Paddle Mania [MD].mra
+V Passing Shot (World, 2 Players) (FD1094 317-0080).mra
+V Pengo (Set 1, Rev C).mra
+V Performan (Japan).mra
+V Peter Pepper's Ice Cream Factory (DECO).mra
+V Phoenix (Amstar, Set 1).mra
+V Pickin'.mra
+V Pioneer Balloon.mra
+V Pisces.mra
+V Planet Probe.mra
+V Playball (Prototype).mra
+V Pleiads (Tehkan).mra
+V Plus Alpha [MD].mra
+V Polaris.mra
+V Pooyan.mra
+V Pop Flamer (Bootleg conversion).mra
+V Port Man (bootleg on Moon Cresta hardware).mra
+V Pro Bowling (DECO).mra
+V Pro Soccer (DECO).mra
+V Pro Tennis (DECO).mra
+V Psychic 5 (World).mra
+V Pulsar.mra
+V Q'bert (US, Set 1).mra
+V QBert Qubes.mra
+V Qix II (Tournament).mra
+V Qix.mra
+V Quester (Japan).mra
+V Radar Scope (rev. D).mra
+V Rafflesia (315-5162).mra
+V Raiden (World).mra
+V Raiden DX (UK).mra
+V Raiden II (US, set 1).mra
+V Regulus (315-5033, Rev A).mra
+V Repulse.mra
+V Rescue.mra
+V Riddle of Pythagoras (Japan).mra
+V Ring King (US set 1).mra
+V Road Fighter (set 1).mra
+V Roc'n Rope.mra
+V Rompers (Japan, new version (Rev B)).mra
+V Rootin' Tootin' (DECO).mra
+V Rumba Lumber (rev 1).mra
+V S.S. Mission [MD].mra
+V SAR - Search And Rescue (World) [MD].mra
+V SRD Mission.mra
+V Samurai Aces (World).mra
+V Sasuke Vs. Commander.mra
+V Satan Of Saturn.mra
+V Satan's Hollow (Set 1).mra
+V Saturn.mra
+V Scooter Shooter.mra
+V Scramble (Stern, Set 1).mra
+V Scrum Try (DECO).mra
+V Shienryu (JUET 961226 V1.000).mra
+V Shot Rider (B-Board 89624B-1).mra
+V Shuffleboard.mra
+V Sinistar.mra
+V Skater (DECO).mra
+V Sky Adventure (World) [MD].mra
+V Sky Smasher.mra
+V Sky Soldiers (US) [MD].mra
+V Slither.mra
+V Solar Fox.mra
+V Soldier Girl Amazon [MD].mra
+V Sonic Boom (FD1094 317-0053).mra
+V Sorcer Striker [MD].mra
+V Space Bomber (ver. B).mra
+V Space Chaser.mra
+V Space Cruiser.mra
+V Space Demon.mra
+V Space Dungeon.mra
+V Space Firebird.mra
+V Space Invaders Part II (Taito, Bigger ROMs).mra
+V Space Invaders.mra
+V Space Panic.mra
+V Spectrum 2000 (vertical, Korea) [MD].mra
+V Speed Coin.mra
+V Spy Hunter.mra
+V Stagger I (Japan) [MD].mra
+V Star Force.mra
+V Star Jacker.mra
+V Strikers 1945 (World).mra
+V Strikers 1945 II.mra
+V Strikers 1945 III.mra
+V Super Astro Fighter (DECO).mra
+V Super Bagman.mra
+V Super Basketball (version I, encrypted).mra
+V Super Breakout (Rev 04).mra
+V Super Casino.mra
+V Super Cobra.mra
+V Super Contra (set 1).mra
+V Super Doubles Tennis (DECO).mra
+V Super Glob (Pac-Man, German) [bl].mra
+V Super Pac-Man.mra
+V Super Space Invaders '91 (World, revised code, Rev 1).mra
+V Super Spacefortress Macross - Chou-Jikuu Yousai Macross [MD].mra
+V Super Xevious.mra
+V Super Zaxxon (315-5013).mra
+V Swat (315-5048).mra
+V Sweet Heart (DECO).mra
+V TNKIII.mra
+V Tac-Scan.mra
+V Talbot.mra
+V Tank Battalion.mra
+V Task Force Harrier [MD].mra
+V Tazz-Mania (Set 1).mra
+V Terra Cresta (YM3526 set 1) [MD].mra
+V Terranean (DECO).mra
+V The Battle-Road.mra
+V The Electric Yo-Yo.mra
+V The End.mra
+V The Next Space [MD].mra
+V The Percussor.mra
+V The Speed Rumbler (set 1).mra
+V The Tower (DECO).mra
+V The Tower of Druaga.mra
+V Thunder Dragon (8th Jan. 1992, unprotected) [MD].mra
+V Thunder Dragon 2 (9th Nov. 1993) [MD].mra
+V Tiger Heli Bootleg.mra
+V Tiger-Heli (US).mra
+V Time Pilot '84 (Set 1).mra
+V Time Pilot.mra
+V Time Scanner (set 2, System 16B).mra
+V Time Soldiers (US Rev 3) [MD].mra
+V Tokio - Scramble Formation (newer).mra
+V Toobin.mra
+V Tornado (DECO).mra
+V Tournament Pro Golf (DECO).mra
+V Traverse USA- Zippy Race (US).mra
+V Treasure Island (DECO).mra
+V Tri-Pool (Casino Tech).mra
+V Trick Trap (World).mra
+V Tron.mra
+V Turbo (program 1513-1515).mra
+V Turbo Tag (Prototype).mra
+V Turtles.mra
+V Tutankham.mra
+V Twin Cobra (World).mra
+V Twin Hawk (World).mra
+V TwinBee (Bubble System).mra
+V TwinBee.mra
+V U.N. Defense Force - Earth Joker (US-Japan, set 1).mra
+V Ufo Robo Dangar (4-07-1987).mra
+V UniWar S.mra
+V Up'n Down.mra
+V Van-Van Car.mra
+V Vandyke (Japan) [MD].mra
+V Vanguard.mra
+V Vapor Trail - Hyper Offence Formation (World revision 1).mra
+V Varth Operation Thunderstorm (World 920714).mra
+V Vastar.mra
+V Victory Road.mra
+V Victory.mra
+V Volfied (World, rev 1).mra
+V Vortex.mra
+V Vulgus (set 1).mra
+V War of the Bugs.mra
+V Water Match (315-5064).mra
+V Water Ski.mra
+V Wild Western.mra
+V Wonder Planet (Japan).mra
+V Woodpecker (Set 1).mra
+V Wrestle War (set 3, World) (8751 317-0103).mra
+V XX Mission.mra
+V Xevious.mra
+V Youjyuden (JP).mra
+V Zaxxon (Set 1, Rev D).mra
+V Zeroize (DECO).mra
+V Zig Zag (Dig Dug Conversion) [bl].mra
+V Zodiack.mra
+V Zzyzzyxx (set 1).mra

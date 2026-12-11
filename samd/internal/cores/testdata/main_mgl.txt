@@ -1,0 +1,168 @@
+== atari2600 /media/fat/games/X/Tom & Jerry <"Best">.a26
+<mistergamedescription>
+    <rbf>_Console/ATARI7800</rbf>
+    <file delay="1" type="f" index="1" path="../../../../../media/fat/games/X/Tom &amp; Jerry &lt;&quot;Best&quot;&gt;.a26"/>
+</mistergamedescription>
+== atari5200 /media/fat/games/X/Tom & Jerry <"Best">.a52
+<mistergamedescription>
+    <rbf>_Console/ATARI5200</rbf>
+    <file delay="1" type="f" index="1" path="../../../../../media/fat/games/X/Tom &amp; Jerry &lt;&quot;Best&quot;&gt;.a52"/>
+</mistergamedescription>
+== atari7800 /media/fat/games/X/Tom & Jerry <"Best">.a78
+<mistergamedescription>
+    <rbf>_Console/ATARI7800</rbf>
+    <file delay="1" type="f" index="1" path="../../../../../media/fat/games/X/Tom &amp; Jerry &lt;&quot;Best&quot;&gt;.a78"/>
+</mistergamedescription>
+== atarilynx /media/fat/games/X/Tom & Jerry <"Best">.lnx
+<mistergamedescription>
+    <rbf>_Console/AtariLynx</rbf>
+    <file delay="1" type="f" index="0" path="../../../../../media/fat/games/X/Tom &amp; Jerry &lt;&quot;Best&quot;&gt;.lnx"/>
+</mistergamedescription>
+== c64 /media/fat/games/X/Tom & Jerry <"Best">.crt
+<mistergamedescription>
+    <rbf>_Computer/C64</rbf>
+    <file delay="1" type="f" index="1" path="../../../../../media/fat/games/X/Tom &amp; Jerry &lt;&quot;Best&quot;&gt;.crt"/>
+</mistergamedescription>
+== cdi /media/fat/games/X/Tom & Jerry <"Best">.chd
+<mistergamedescription>
+    <rbf>_Console/CDi</rbf>
+    <file delay="1" type="s" index="0" path="../../../../../media/fat/games/X/Tom &amp; Jerry &lt;&quot;Best&quot;&gt;.chd"/>
+</mistergamedescription>
+== coco2 /media/fat/games/X/Tom & Jerry <"Best">.ccc
+<mistergamedescription>
+    <rbf>_Computer/CoCo2</rbf>
+    <file delay="1" type="f" index="1" path="../../../../../media/fat/games/X/Tom &amp; Jerry &lt;&quot;Best&quot;&gt;.ccc"/>
+</mistergamedescription>
+== colecovision /media/fat/games/X/Tom & Jerry <"Best">.col
+<mistergamedescription>
+    <rbf>_Console/ColecoVision</rbf>
+    <file delay="1" type="f" index="1" path="../../../../../media/fat/games/X/Tom &amp; Jerry &lt;&quot;Best&quot;&gt;.col"/>
+</mistergamedescription>
+== fds /media/fat/games/X/Tom & Jerry <"Best">.fds
+<mistergamedescription>
+    <rbf>_Console/NES</rbf>
+    <file delay="2" type="f" index="0" path="../../../../../media/fat/games/X/Tom &amp; Jerry &lt;&quot;Best&quot;&gt;.fds"/>
+</mistergamedescription>
+== gb /media/fat/games/X/Tom & Jerry <"Best">.gb
+<mistergamedescription>
+    <rbf>_Console/GAMEBOY</rbf>
+    <file delay="2" type="f" index="1" path="../../../../../media/fat/games/X/Tom &amp; Jerry &lt;&quot;Best&quot;&gt;.gb"/>
+</mistergamedescription>
+== gba /media/fat/games/X/Tom & Jerry <"Best">.gba
+<mistergamedescription>
+    <rbf>_Console/GBA</rbf>
+    <file delay="2" type="f" index="0" path="../../../../../media/fat/games/X/Tom &amp; Jerry &lt;&quot;Best&quot;&gt;.gba"/>
+</mistergamedescription>
+== gbc /media/fat/games/X/Tom & Jerry <"Best">.gbc
+<mistergamedescription>
+    <rbf>_Console/GAMEBOY</rbf>
+    <setname>GBC</setname>
+    <file delay="2" type="f" index="1" path="../../../../../media/fat/games/X/Tom &amp; Jerry &lt;&quot;Best&quot;&gt;.gbc"/>
+</mistergamedescription>
+== genesis /media/fat/games/X/Tom & Jerry <"Best">.md
+<mistergamedescription>
+    <rbf>_Console/MegaDrive</rbf>
+    <file delay="1" type="f" index="1" path="../../../../../media/fat/games/X/Tom &amp; Jerry &lt;&quot;Best&quot;&gt;.md"/>
+</mistergamedescription>
+== gg /media/fat/games/X/Tom & Jerry <"Best">.gg
+<mistergamedescription>
+    <rbf>_Console/SMS</rbf>
+    <setname>GameGear</setname>
+    <file delay="1" type="f" index="2" path="../../../../../media/fat/games/X/Tom &amp; Jerry &lt;&quot;Best&quot;&gt;.gg"/>
+</mistergamedescription>
+== intellivision /media/fat/games/X/Tom & Jerry <"Best">.int
+<mistergamedescription>
+    <rbf>_Console/Intellivision</rbf>
+    <file delay="1" type="f" index="1" path="../../../../../media/fat/games/X/Tom &amp; Jerry &lt;&quot;Best&quot;&gt;.int"/>
+</mistergamedescription>
+== jaguar /media/fat/games/X/Tom & Jerry <"Best">.j64
+<mistergamedescription>
+    <rbf>_Console/Jaguar</rbf>
+    <file delay="1" type="f" index="1" path="../../../../../media/fat/games/X/Tom &amp; Jerry &lt;&quot;Best&quot;&gt;.j64"/>
+</mistergamedescription>
+== megacd /media/fat/games/X/Tom & Jerry <"Best">.chd
+<mistergamedescription>
+    <rbf>_Console/MegaCD</rbf>
+    <file delay="1" type="s" index="0" path="../../../../../media/fat/games/X/Tom &amp; Jerry &lt;&quot;Best&quot;&gt;.chd"/>
+</mistergamedescription>
+== n64 /media/fat/games/X/Tom & Jerry <"Best">.n64
+<mistergamedescription>
+    <rbf>_Console/N64</rbf>
+    <file delay="1" type="f" index="1" path="../../../../../media/fat/games/X/Tom &amp; Jerry &lt;&quot;Best&quot;&gt;.n64"/>
+</mistergamedescription>
+== neogeo /media/fat/games/X/Tom & Jerry <"Best">.neo
+<mistergamedescription>
+    <rbf>_Console/NEOGEO</rbf>
+    <file delay="1" type="f" index="1" path="../../../../../media/fat/games/X/Tom &amp; Jerry &lt;&quot;Best&quot;&gt;.neo"/>
+</mistergamedescription>
+== neogeocd /media/fat/games/X/Tom & Jerry <"Best">.cue
+<mistergamedescription>
+    <rbf>_Console/NEOGEO</rbf>
+    <file delay="1" type="s" index="1" path="../../../../../media/fat/games/X/Tom &amp; Jerry &lt;&quot;Best&quot;&gt;.cue"/>
+</mistergamedescription>
+== nes /media/fat/games/X/Tom & Jerry <"Best">.nes
+<mistergamedescription>
+    <rbf>_Console/NES</rbf>
+    <file delay="2" type="f" index="0" path="../../../../../media/fat/games/X/Tom &amp; Jerry &lt;&quot;Best&quot;&gt;.nes"/>
+</mistergamedescription>
+== psx /media/fat/games/X/Tom & Jerry <"Best">.chd
+<mistergamedescription>
+    <rbf>_Console/PSX</rbf>
+    <file delay="1" type="s" index="1" path="../../../../../media/fat/games/X/Tom &amp; Jerry &lt;&quot;Best&quot;&gt;.chd"/>
+</mistergamedescription>
+== s32x /media/fat/games/X/Tom & Jerry <"Best">.32x
+<mistergamedescription>
+    <rbf>_Console/S32X</rbf>
+    <file delay="1" type="f" index="0" path="../../../../../media/fat/games/X/Tom &amp; Jerry &lt;&quot;Best&quot;&gt;.32x"/>
+</mistergamedescription>
+== saturn /media/fat/games/X/Tom & Jerry <"Best">.cue
+<mistergamedescription>
+    <rbf>_Console/SATURN</rbf>
+    <file delay="1" type="s" index="0" path="../../../../../media/fat/games/X/Tom &amp; Jerry &lt;&quot;Best&quot;&gt;.cue"/>
+</mistergamedescription>
+== sgb /media/fat/games/X/Tom & Jerry <"Best">.gb
+<mistergamedescription>
+    <rbf>_Console/SGB</rbf>
+    <file delay="1" type="f" index="1" path="../../../../../media/fat/games/X/Tom &amp; Jerry &lt;&quot;Best&quot;&gt;.gb"/>
+</mistergamedescription>
+== sms /media/fat/games/X/Tom & Jerry <"Best">.sms
+<mistergamedescription>
+    <rbf>_Console/SMS</rbf>
+    <file delay="1" type="f" index="1" path="../../../../../media/fat/games/X/Tom &amp; Jerry &lt;&quot;Best&quot;&gt;.sms"/>
+</mistergamedescription>
+== snes /media/fat/games/X/Tom & Jerry <"Best">.sfc
+<mistergamedescription>
+    <rbf>_Console/SNES</rbf>
+    <file delay="2" type="f" index="1" path="../../../../../media/fat/games/X/Tom &amp; Jerry &lt;&quot;Best&quot;&gt;.sfc"/>
+</mistergamedescription>
+== tgfx16 /media/fat/games/X/Tom & Jerry <"Best">.pce
+<mistergamedescription>
+    <rbf>_Console/TurboGrafx16</rbf>
+    <file delay="1" type="f" index="0" path="../../../../../media/fat/games/X/Tom &amp; Jerry &lt;&quot;Best&quot;&gt;.pce"/>
+</mistergamedescription>
+== tgfx16 /media/usb0/games/X/a.zip/b.sgx
+<mistergamedescription>
+    <rbf>_Console/TurboGrafx16</rbf>
+    <file delay="1" type="f" index="1" path="../../../../../media/usb0/games/X/a.zip/b.sgx"/>
+</mistergamedescription>
+== tgfx16cd /media/fat/games/X/Tom & Jerry <"Best">.chd
+<mistergamedescription>
+    <rbf>_Console/TurboGrafx16</rbf>
+    <file delay="1" type="s" index="0" path="../../../../../media/fat/games/X/Tom &amp; Jerry &lt;&quot;Best&quot;&gt;.chd"/>
+</mistergamedescription>
+== vectrex /media/fat/games/X/Tom & Jerry <"Best">.bin
+<mistergamedescription>
+    <rbf>_Console/Vectrex</rbf>
+    <file delay="1" type="f" index="1" path="../../../../../media/fat/games/X/Tom &amp; Jerry &lt;&quot;Best&quot;&gt;.bin"/>
+</mistergamedescription>
+== wonderswan /media/fat/games/X/Tom & Jerry <"Best">.ws
+<mistergamedescription>
+    <rbf>_Console/WonderSwan</rbf>
+    <file delay="1" type="f" index="1" path="../../../../../media/fat/games/X/Tom &amp; Jerry &lt;&quot;Best&quot;&gt;.ws"/>
+</mistergamedescription>
+== wonderswancolor /media/fat/games/X/Tom & Jerry <"Best">.wsc
+<mistergamedescription>
+    <rbf>_Console/WonderSwan</rbf>
+    <setname>WonderSwanColor</setname>
+    <file delay="1" type="f" index="1" path="../../../../../media/fat/games/X/Tom &amp; Jerry &lt;&quot;Best&quot;&gt;.wsc"/>
+</mistergamedescription>

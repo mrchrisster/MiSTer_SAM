@@ -28,7 +28,7 @@ function menu_presets() {
              menu_preset_maturetgfx    "Play Games rated mature for TurboGrafx-CD." \
              menu_preset_kids          "All-Ages ESRB games only (Kids Safe)" \
              menu_preset_m82_mode      "Turn your MiSTer into a NES M82 unit." \
-             menu_preset_roulette      "Game Roulette (timed random games)" \
+             menu_preset_roulette_mode "Game Roulette (timed random games)" \
       2> "${sam_menu_file}"
 
     local rc=$? choice=$(<"${sam_menu_file}")
@@ -46,12 +46,25 @@ function menu_presets() {
 }
 
 
+# sam_menu_start starts SAM with what was just chosen and comes back to the
+# menu.
+function sam_menu_start() {
+  parse_cmd start
+  sleep 1
+}
+
 function menu_preset_standard() {
-  # Reset everything to defaults for this preset
+  # What the entry says: all cores, muted, normal mode. The preset keys
+  # (corelist, mute, BGM, rating, filters, kids) go to SAM's defaults; the
+  # rest of the user's settings stay (Christoph, 2026-12-11: "the setting
+  # in the menu is play all cores so that's what it should do").
   reset_ini
+  rm -f "${preset_saved}"
+  preset_base
+  samini_mod mode normal
 
   # Finally, start SAM
-  exec "$0" start 
+  sam_menu_start; return
 }
 
 function menu_preset_svc() {
@@ -64,59 +77,13 @@ function menu_preset_svc() {
          --msgbox "This mode will download commercials from archive.org, play them on your MiSTer,\nand then attempt to launch the advertised game.\n\nExperimental: results may vary!" \
          0 0
 
-  # 3) Choose video output
-  exec 3>&1
-  selection=$(dialog --clear --ascii-lines --no-cancel --backtitle "Super Attract Mode" \
-            --title "[ Video Output ]" \
-            --menu "Select your display device:" 0 0 0 \
-              1 "HDMI" \
-              2 "CRT" \
-            2>&1 1>&3)
-  exec 3>&-
-  (( $? != 0 )) && return  # cancelled
-
-  if [[ "$selection" == "1" ]]; then
-    samini_mod samvideo_output HDMI
-  else
-    samini_mod samvideo_output CRT
-  fi
-
-  # 4) Ask about keeping local copies
-  exec 3>&1
-  keep=$(dialog --clear --ascii-lines --no-cancel --backtitle "Super Attract Mode" \
-           --title "[ Local Copies ]" \
-           --menu "Keep local copies of commercials? (~4GB req’d)" 0 0 0 \
-             1 "Yes" \
-             2 "No" \
-           2>&1 1>&3)
-  exec 3>&-
-  (( $? != 0 )) && return
-
-  if [[ "$keep" == "1" ]]; then
-    samini_mod keep_local_copy Yes
-  else
-    samini_mod keep_local_copy No
-  fi
-
-  # 5) Core & BGM config for video mode
+  # The H264 core plays on HDMI and CRT alike: no output choice, no mplayer.
+  samini_mod mode commercials
   samini_mod corelist "arcade,atarilynx,gb,gbc,genesis,gg,megacd,n64,nes,psx,saturn,s32x,sgb,sms,snes,tgfx16,tgfx16cd"
-  samini_mod samvideo Yes
   samini_mod samvideo_source Archive
-  samini_mod samvideo_tvc Yes
-
-  # 6) Ensure the NES TV commercial list is present
-  if [[ ! -f "${gamelistpath}/nes_tvc.txt" ]]; then
-    get_samvideo
-  fi
-
-  # 7) Final confirmation
-  dialog --clear --ascii-lines --no-cancel \
-         --backtitle "Super Attract Mode" --title "[ All Set ]" \
-         --msgbox "Configuration saved. Press OK to start SAMVIDEO mode.\n\nIf commercials are slow to appear, give it a moment to download first." \
-         0 0
-
-  # 8) Launch it
-  exec "$0" start 
+  enable_samvideo || return
+  samini_mod mode commercials
+  sam_menu_start
 }
 
 # Function to process the GOAT list and create game list files
@@ -128,11 +95,11 @@ function menu_preset_goat_mode() {
          --msgbox "GOAT Attract Mode will only play games deemed to have the Greatest of All Time Attract Modes.\n\nPress OK to prepare the lists and return to the menu." \
          0 0
 		
-  samini_mod sam_goat_list yes
+  samini_mod mode goat
 
   # 4) Back to main menu
   tmp_reset
-  exec "$0" start 
+  sam_menu_start; return
 }
 
 function menu_preset_80s() {
@@ -140,7 +107,7 @@ function menu_preset_80s() {
 	samini_mod corelist "amiga,arcade,fds,genesis,megacd,n64,neogeo,nes,saturn,s32x,sms,snes,tgfx16,tgfx16cd,psx"
 	samini_mod arcadeorient horizontal
 	enablebgm
-	exec "$0" start 
+	sam_menu_start; return
 }
 
 function menu_preset_maturetgfx() {
@@ -159,20 +126,20 @@ function menu_preset_maturetgfx() {
   samini_mod corelist tgfx16cd
 
   # 4) Launch SAM
-  exec "$0" start 
+  sam_menu_start; return
 }
 
 
 menu_preset_kids() {
 	reset_ini
 	dialog --clear --no-cancel --ascii-lines \
-		--backtitle "Super Attract Mode" --title "[ MATURE TGFX ]" \
+		--backtitle "Super Attract Mode" --title "[ KIDS MODE ]" \
 		--msgbox "SAM uses ESRB rated games to only show games suitable for all ages.\n\nPlease feel free to contribute by editing the lists under .MiSTER_SAM/SAM_Rated folder." 0 0
 	samini_mod rating kids
 	corelist_value=$(printf "%s\n" "${RATED_FILES[@]}" | sed -E 's/_.+\.txt$//' | sort -u | paste -sd, -)
 	corelist_line="corelist=\"${corelist_value}\""
 	sed -i '/^corelist=/c\'"$corelist_line" $samini_file
-	exec "$0" start 
+	sam_menu_start; return
 }
 
 
@@ -181,9 +148,9 @@ menu_preset_m82_mode() {
 	reset_ini
 	dialog --clear --no-cancel --ascii-lines \
 		--backtitle "Super Attract Mode" --title "[ M82 MODE ]" \
-		--msgbox "SAM will act as an M82 unit for NES. To disable this, go to MiSTer_SAM.ini and find m82 option or change to another preset.\n\nPlease make sure you configure Gamepad in SAM's menu\n\nGame Timer is set to ${m82_game_timer}s per Game - Change m82_game_timer in SAM's ini\n\nMiSter will restart now. " 0 0
-		samini_mod m82 Yes
-		exec "$0" start 
+		--msgbox "SAM will act as an M82 unit for NES. To disable this, go to MiSTer_SAM.ini and set mode to normal or pick another preset.\n\nStart and Select on your pad are Start and Next, as defined in MiSTer's menu\n\nGame Timer is set to ${m82_game_timer}s per Game - Change m82_game_timer in SAM's ini" 0 0
+		samini_mod mode m82
+		sam_menu_start; return
 	
 
 }
@@ -244,7 +211,7 @@ function menu_preset_roulette_mode() {
     } >> /tmp/.SAM_tmp/gameroulette.ini
 
     # Launch SAM with the roulette INI
-    exec "$0" start 
+    sam_menu_start; return
     return
   done
 }
@@ -384,6 +351,11 @@ function menu_choose_cores() {
         # The loop will simply redraw the menu.
         (( ${#choices[@]} == 0 )) && continue
 
+        # Keep cores this list doesn't offer (a newer engine's) as they were.
+        local c
+        for c in "${corelist[@]}"; do
+          [[ " ${corelistall[*]} " == *" $c "* ]] || choices+=( "$c" )
+        done
         # Apply the new corelist to the INI file
         local corelistmod
         corelistmod=$(IFS=,; echo "${choices[*]}")
@@ -397,16 +369,20 @@ function menu_choose_cores() {
             --backtitle "Super Attract Mode" --title "[ CORE CONFIGURATION ]" \
             --msgbox "Changes saved! Your new list has ${#corelist[@]} cores." \
             0 0
+        break # back to the Cores menu
     done
 }
 
 function menu_singlecore() {
   while true; do
     # Build the menu entries dynamically
-    local menulist=()
-    for core in "${corelistall[@]}"; do
-      menulist+=( "${core^^}" "${CORE_PRETTY[$core]} games only" )
-    done
+    # Sorted by the system's name, as it is shown.
+    local menulist=() core pretty
+    while IFS=$'\t' read -r pretty core; do
+      menulist+=( "${core^^}" "${pretty} games only" )
+    done < <(for core in "${corelistall[@]}"; do
+               printf '%s\t%s\n' "${CORE_PRETTY[$core]:-$core}" "${core}"
+             done | sort -f)
 
     # Show the single‐system menu
     dialog --clear --ascii-lines --no-tags \
@@ -477,147 +453,6 @@ function menu_exitbehavior() {
   done
 }
 
-#-------------------------------------------------------------------------------
-# CONTROLLER CONFIGURATOR
-#-------------------------------------------------------------------------------
-function menu_controller() {
-    # 1) Gather all joystick devices
-    mapfile -t devices < <(ls /dev/input/js* 2>/dev/null)
-    total=${#devices[@]}
-
-    # 2) Build a parallel array of friendly names
-    names=()
-    for dev in "${devices[@]}"; do
-        js=$(basename "$dev")
-        model=$(udevadm info --query=property --name="$dev" 2>/dev/null \
-                | awk -F= '/^ID_MODEL=/{print $2}')
-        if [[ -z "$model" ]]; then
-            sysfs="/sys/class/input/$js/device/name"
-            [[ -r "$sysfs" ]] && model=$(cat "$sysfs")
-        fi
-        names+=( "$model" )
-    done
-
-    # 3) No controllers?
-    if (( total == 0 )); then
-        dialog --backtitle "Super Attract Mode" --title "[ CONTROLLER SETUP ]" \
-               --msgbox "No joysticks connected." 0 0
-        sam_exittask
-    fi
-
-	# 4) If more than one, prompt to pick by friendly name
-	if (( total > 1 )); then
-		menu=()
-		for i in "${!devices[@]}"; do
-			tag=$((i+1))
-			menu+=( "$tag" "${names[i]}" )
-		done
-	
-		# --- START: MODIFIED BLOCK ---
-	
-		# Create a temporary file to store the choice from the menu
-		CHOICE_TMP=$(mktemp)
-	
-		dialog --backtitle "Super Attract Mode" --title "[ CONTROLLER SETUP ]" \
-			   --menu "Multiple controllers detected.\nSelect one to configure:" \
-			   0 0 0 "${menu[@]}" 2> "$CHOICE_TMP"
-	
-		# Capture the dialog exit status
-		exit_status=$?
-	
-		# Check the exit status
-		if [[ $exit_status -ne 0 ]]; then
-			# If status is not 0, the user pressed Cancel or ESC.
-			rm -f "$CHOICE_TMP" # Clean up temp file
-			sam_exittask         # Call the exit function
-			return               # Exit the current function
-		fi
-	
-		# If we are here, the user pressed OK. Proceed to get the choice.
-		choice=$(< "$CHOICE_TMP")
-		rm -f "$CHOICE_TMP" # Clean up temp file
-	
-		# --- END: MODIFIED BLOCK ---
-	
-		sel=$((choice-1))
-		# Add a check to ensure the selection is valid
-		if [[ -z "$choice" || $sel -lt 0 || $sel -ge ${#devices[@]} ]]; then
-			dialog --msgbox "Invalid selection." 0 0
-			sam_exittask
-			return
-		fi
-		device="${devices[sel]}"
-		name="${names[sel]}"
-	else
-		device="${devices[0]}"
-		name="${names[0]}"
-	fi
-    # 5) Prompt & wait for START button
-    dialog --backtitle "Super Attract Mode" --title "[ CONTROLLER SETUP ]" \
-           --infobox "Using:\n  $name\n($device)\n\n⏳ Waiting for you to press the START button..." \
-           8 50
-
-    id="$(${mrsampath}/MiSTer_SAM_joy.py "$device" id)"
-    startbtn="$(${mrsampath}/MiSTer_SAM_joy.py "$device" button)"
-
-    dialog --clear
-    dialog --backtitle "Super Attract Mode" --title "[ CONTROLLER SETUP ]" \
-           --msgbox "Got it! START = button $startbtn" 6 50
-
-    # 6) Prompt & wait for NEXT button
-    dialog --backtitle "Super Attract Mode" --title "[ NEXT BUTTON SETUP ]" \
-           --infobox "Press the button you want to use for NEXT GAME (eg SELECT Button)...\n\n⏳ Waiting for NEXT button press..." \
-           6 50
-
-    nextbtn="$(${mrsampath}/MiSTer_SAM_joy.py "$device" button)"
-
-    dialog --clear
-    dialog --backtitle "Super Attract Mode" --title "[ NEXT BUTTON SETUP ]" \
-           --msgbox "Great! NEXT = button $nextbtn" 6 50
-
-    # 7) Save into JSON
-    c_json="${mrsampath}/sam_controllers.json"
-    c_custom_json="${mrsampath}/sam_controllers.custom.json"
-
-    if [[ "$startbtn" == *not\ exist* || "$nextbtn" == *not\ exist* ]]; then
-        dialog --backtitle "Super Attract Mode" --title "[ CONTROLLER SETUP ]" \
-               --msgbox "No joysticks connected." 0 0
-        sam_exittask
-    fi
-
-    # ensure custom file exists
-    if [[ ! -f "$c_custom_json" ]]; then
-        cp "$c_json" "$c_custom_json"
-    fi
-
-    # merge safely into custom
-    if jq --arg name  "$name" \
-          --arg id    "$id" \
-          --argjson start "$startbtn" \
-          --argjson next  "$nextbtn" \
-          '. + {($id): {"name": $name, "button": {"start": $start, "next": $next}, "axis": {}}}' \
-          "$c_custom_json" > /tmp/temp.json
-    then
-        mv /tmp/temp.json "$c_custom_json"
-    else
-        dialog --backtitle "Super Attract Mode" --title "[ ERROR ]" \
-               --msgbox "Failed to update controller JSON:\n$c_custom_json" 0 0
-        return 1
-    fi
-
-	# only prompt if needed
-	if ! grep -qEi '^[[:space:]]*playcurrentgame[[:space:]]*=[[:space:]]*"?[Nn][Oo]"?[[:space:]]*$' "$samini_file"; then
-		dialog --backtitle "Super Attract Mode" --yesno \
-		"Should we adjust settings so that only pushing START button will play the active game?\
-		\n(While SAM is running, push any button to return to Menu unless START or NEXT button are pressed.)" 0 0
-					…
-	fi
-	dialog --clear --ascii-lines --no-cancel \
-	--backtitle "Super Attract Mode" --title "[ GAME CONTROLLER ]" \
-	--msgbox "Changes saved./n/nIf it doesn't work right away, you might have to restart your MiSTer. " 0 0
-	sam_menu
-	tmp_reset
-}
 
 #-------------------------------------------------------------------------------
 # FILTERS
@@ -651,15 +486,19 @@ function menu_filters() {
         menu_cat_exclude   
         ;;
       arcadehoriz)
-        samini_mod arcadepathfilter _Horizontal
+        # The orientation table decides; a _Horizontal path filter only
+        # matched the arcade organizer's folders.
+        [[ "$(ini_get arcadepathfilter)" == _Horizontal ]] && samini_mod arcadepathfilter ""
         samini_mod arcadeorient horizontal
         menu_changes_saved
         ;;
       arcadevert)
+        [[ "$(ini_get arcadepathfilter)" == _Horizontal ]] && samini_mod arcadepathfilter ""
         samini_mod arcadeorient vertical
         menu_changes_saved
         ;;
       arcadedisable)
+        samini_mod arcadepathfilter ""
         samini_mod arcadeorient
         menu_changes_saved
         ;;
@@ -738,7 +577,7 @@ function menu_cat_include() {
            --msgbox "Now playing *only* '${categ^^}' games.\nReboot will reset to all games." \
            0 0
 
-    exec "$0" start
+    sam_menu_start; return
   done 
 }
 
@@ -841,33 +680,50 @@ function menu_cat_exclude() {
 #-------------------------------------------------------------------------------
 # $mrsampath/MiSTer_SAM_menu.sh
 
-function menu_addons() {
-  local rc choice
-
-  # Show intro only once (no change here)
-  if [[ -z $shown_bgmmenu ]]; then
-    dialog --clear --no-cancel --ascii-lines \
-           --backtitle "Super Attract Mode" --title "[ SAMVIDEO, BGM & TTY2OLED ]" \
-           --msgbox $'SAMVIDEO\n----------------\nVideo playback on MiSTer (toggles per core).\n\nBGM\n----------------\nPlay background music while SAM shuffles games.\n\nTTY2OLED\n----------------\nHardware display support (only if you have TTY2OLED).' 0 0
-    shown_bgmmenu=1
+# enable_samvideo turns SAM video on. Under samd it plays on the H264 core,
+# whose player is installed here if it is missing (no mplayer, no MiSTer.ini
+# changes).
+function enable_samvideo() {
+  # Zero setup: SAM fetches the H264 core and its player itself, as it
+  # used to fetch mplayer.
+  if [ ! -x "${h264_player}" ]; then
+    dialog --infobox "Setting up SAM video: downloading the H264 core and player..." 5 60
+    get_h264player >/dev/null 2>&1 || { dialog --msgbox "SAM video could not be set up: the H264 core did not download. Check the network and try again." 0 0; return 1; }
   fi
+  if [ ! -f "${gamelistpath}/nes_tvc.txt" ]; then
+    get_tvc_lists >/dev/null 2>&1
+  fi
+  samd_h264_player >/dev/null
+  # The mode decides: video, or commercials if already chosen.
+  if [[ "$(ini_get mode)" != commercials ]]; then
+    samini_mod mode video
+  fi
+}
 
+# menu_addons_samd is the add-ons menu under samd: one switch per feature.
+function menu_addons_samd() {
+  local rc choice
   while true; do
     dialog --clear --ascii-lines --no-tags \
            --backtitle "Super Attract Mode" --title "[ SAMVIDEO, BGM & TTY2OLED ]" \
            --ok-label "Select" --cancel-label "Back" \
            --menu "Pick an option:" 0 0 0 \
-             sv_header   "--- SAMVIDEO Settings ---" \
-             enablesv    "  Enable Video Playback" \
-             disablesv   "  Disable Video Playback" \
-             enablecrt   "  Force CRT Output" \
-             enablehdmi  "  Force HDMI Output" \
-             enableyt    "  Enable YouTube Playback" \
-             enablear    "  Enable Archive.org Playback" \
-             bgm_header  "--- BGM Settings ---" \
+             sv_header   "--- SAM video (H264 core) ---" \
+             enablesv    "  Video on (installs the H264 core if needed)" \
+             disablesv   "  Video off" \
+             tvcon       "  TV commercials, then the advertised game" \
+             tvcoff      "  Any video, no game after it" \
+             freqalt     "  A video between every game" \
+             freqcore    "  Videos as one more core in the rotation" \
+             freqonly    "  Only videos" \
+             enablear    "  Videos from archive.org" \
+             enablelocal "  Videos from ${samvideo_path:-/media/fat/video}" \
+             keepon      "  Keep downloaded videos on the SD card" \
+             keepoff     "  Keep downloads in RAM only (default)" \
+             bgm_header  "--- BGM ---" \
              enablebgm   "  Enable BGM" \
              disablebgm  "  Disable BGM" \
-             tty_header  "--- TTY2OLED Settings ---" \
+             tty_header  "--- TTY2OLED ---" \
              enabletty   "  Enable TTY2OLED" \
              disabletty  "  Disable TTY2OLED" \
       2> "${sam_menu_file}"
@@ -877,24 +733,27 @@ function menu_addons() {
     (( rc != 0 )) && return
 
     case "${choice,,}" in
-      # Add this to ignore header selections
       sv_header|bgm_header|tty_header) continue ;;
-
-      enablesv)   samini_mod samvideo Yes         ;;
-      disablesv)  samini_mod samvideo No          ;;
-      enablecrt)  samini_mod samvideo_output CRT   ;;
-      enablehdmi) samini_mod samvideo_output HDMI  ;;
-      enableyt)   samini_mod samvideo_source Youtube ;;
-      enablear)   samini_mod samvideo_source Archive ;;
-      enablebgm)  enablebgm ;;
+      enablesv)    enable_samvideo || continue ;;
+      disablesv)   samini_mod mode normal ;;
+      tvcon)       enable_samvideo && samini_mod mode commercials ;;
+      tvcoff)      [[ "$(ini_get mode)" == commercials ]] && samini_mod mode video ;;
+      freqalt)     samini_mod samvideo_freq alternate ;;
+      freqcore)    samini_mod samvideo_freq core ;;
+      freqonly)    samini_mod samvideo_freq only ;;
+      enablear)    samini_mod samvideo_source Archive ;;
+      enablelocal) samini_mod samvideo_source Local ;;
+      keepon)      samini_mod keep_local_copy Yes ;;
+      keepoff)     samini_mod keep_local_copy No ;;
+      enablebgm)   enablebgm ;;
       disablebgm)
-        bgm_stop
+        bgm_stop force
         rm -f /media/fat/Scripts/bgm.sh /media/fat/music/bgm.ini
         sed -i '/bgm.sh/d;/Startup BGM/d' "${userstartup}"
         samini_mod bgm No
         ;;
-      enabletty)  samini_mod ttyenable Yes        ;;
-      disabletty) samini_mod ttyenable No         ;;
+      enabletty)   samini_mod ttyenable Yes ;;
+      disabletty)  samini_mod ttyenable No ;;
       *)
         dialog --msgbox "Unknown selection: $choice" 0 0
         continue
@@ -903,8 +762,12 @@ function menu_addons() {
 
     dialog --clear --ascii-lines --no-cancel \
            --backtitle "Super Attract Mode" --title "[ SAMVIDEO, BGM & TTY2OLED ]" \
-           --msgbox "Changes saved!" 0 0
+           --msgbox "Changes saved! They apply the next time SAM starts." 0 0
   done
+}
+
+function menu_addons() {
+  menu_addons_samd
 }
 
 function enablebgm() {
@@ -936,7 +799,7 @@ function enablebgm() {
 		sleep 1
 	fi
 	#echo " All Done. Starting SAM now."
-	exec "$0" start
+	sam_menu_start; return
 }
 
 
@@ -988,19 +851,76 @@ function menu_inieditor() {
 #-------------------------------------------------------------------------------
 # SETTINGS
 #-------------------------------------------------------------------------------
+# Controls: everything about how input reaches SAM.
+function menu_controls() {
+  local rc choice
+  while true; do
+    dialog --clear --ascii-lines --no-tags --backtitle "Super Attract Mode" --title "[ Controls ]" \
+           --ok-label "Select" --cancel-label "Back" --menu "How you control SAM" 0 0 0 \
+             menu_exitbehavior "Exit behavior (what a button press does)" \
+             menu_listen       "Which devices stop SAM: pad, keyboard, mouse" \
+      2> "${sam_menu_file}"
+    rc=$? choice=$(<"${sam_menu_file}")
+    clear
+    (( rc != 0 )) && return
+    "$choice"
+  done
+}
+
+function menu_listen() {
+  local e
+  dialog --clear --ascii-lines --no-tags --backtitle "Super Attract Mode" --title "[ Devices ]" \
+         --checklist "Input on these devices stops SAM:" 0 0 0 \
+           listenjoy      "Gamepad"  "$([[ "$(ini_get listenjoy)" =~ ^[Nn] ]] && echo off || echo on)" \
+           listenkeyboard "Keyboard" "$([[ "$(ini_get listenkeyboard)" =~ ^[Nn] ]] && echo off || echo on)" \
+           listenmouse    "Mouse"    "$([[ "$(ini_get listenmouse)" =~ ^[Nn] ]] && echo off || echo on)" \
+    2> "${sam_menu_file}" || return
+  local on=$(<"${sam_menu_file}")
+  clear
+  for e in listenjoy listenkeyboard listenmouse; do
+    if [[ " ${on//\"/} " == *" $e "* ]]; then samini_mod "$e" Yes; else samini_mod "$e" No; fi
+  done
+}
+
+# Maintenance: updates, game lists, the ini file, reset and uninstall.
+function menu_maintenance() {
+  local rc choice
+  while true; do
+    dialog --clear --ascii-lines --no-tags --backtitle "Super Attract Mode" --title "[ Maintenance ]" \
+           --ok-label "Select" --cancel-label "Back" --menu "Keep SAM up to date and tidy" 0 0 0 \
+             update           "Update SAM (branch: ${branch:-main})" \
+             update_beta      "Update to Beta (test branch)" \
+             menu_reset       "Game lists, reset, reinstall, uninstall" \
+             menu_inieditor   "Edit MiSTer_SAM.ini by hand" \
+      2> "${sam_menu_file}"
+    rc=$? choice=$(<"${sam_menu_file}")
+    clear
+    (( rc != 0 )) && return
+    case "$choice" in
+      update) export SAM_RETURN_MENU=1; parse_cmd update; return ;;
+      update_beta)
+        if [[ "${branch:-main}" != main && "${branch}" != test ]]; then
+          dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ Update to Beta ]" \
+                 --yesno "You are on the ${branch} branch. Switching to test replaces it with the current beta.\n\nSwitch to test?" 0 0 || continue
+        fi
+        samini_mod branch test; branch="test"; export SAM_RETURN_MENU=1; sam_update; return ;;
+      *) "$choice" ;;
+    esac
+  done
+}
+
 function menu_settings() {
   while true; do
     dialog --clear --ascii-lines --no-tags \
            --ok-label "Select" --cancel-label "Back" \
            --backtitle "Super Attract Mode" --title "[ Settings ]" \
            --menu "Configure SAM behavior" 0 0 0 \
+             menu_allsettings           "All settings (every switch on one page)" \
              menu_sam_timer             "Select Timers: delay & duration" \
              menu_mute              	"Mute cores while SAM is on" \
              menu_autoplay              "Autoplay configuration" \
-             menu_enablekidssafe        "Enable Kids Safe Filter" \
-             menu_disablekidssafe       "Disable Kids Safe Filter" \
+             menu_rating                "Rating filter: ${rating:-no} (off, kids, mature)" \
              menu_advancedsettings 		"Advanced Settings" \
-             update_beta                "Update to Beta (test branch)" \
       2> "${sam_menu_file}"
 
     local rc=$? choice=$(<"${sam_menu_file}")
@@ -1009,11 +929,8 @@ function menu_settings() {
     (( rc != 0 )) && break
 
     case "${choice,,}" in
-      enablekidssafe)
-        enable_kids_safe
-        ;;
-      disablekidssafe)
-        disable_kids_safe
+      menu_rating)
+        menu_rating
         ;;
       update_beta)
         samini_mod branch test
@@ -1027,6 +944,168 @@ function menu_settings() {
   done
 }
 
+
+# menu_rating sets the one rating key (the Kids preset writes the same
+# key). kids_safe is the old name for rating=kids; it is cleared so the two
+# never disagree.
+function menu_rating() {
+  dialog --clear --ascii-lines --no-tags --backtitle "Super Attract Mode" --title "[ Rating filter ]" \
+         --ok-label "Select" --cancel-label "Back" \
+         --menu "Only play rated games (lists in .MiSTer_SAM/SAM_Rated). Now: ${rating:-no}" 0 0 0 \
+           no     "Off: every game" \
+           kids   "Kids: ESRB all-ages games only" \
+           mature "Mature: mature-rated games only" \
+    2> "${sam_menu_file}" || return
+  local choice=$(<"${sam_menu_file}")
+  clear
+  samini_mod rating "${choice}"
+  samini_mod kids_safe No
+  rating="${choice}" kids_safe="no"
+  dialog --clear --ascii-lines --no-cancel --backtitle "Super Attract Mode" --title "[ Rating filter ]" \
+         --msgbox "Rating filter: ${choice}. It applies the next time SAM starts." 0 0
+}
+
+#-------------------------------------------------------------------------------
+# ALL SETTINGS: one line per ini key, every menu feature as a switch or value
+#-------------------------------------------------------------------------------
+# key|kind|choices|label   kind: bool, num, choice (choices space separated)
+SAM_SETTINGS=(
+  "mode|choice|normal goat m82 video commercials|Game mode (video: SAM video; commercials: then their game)"
+  "samtimeout|num||Idle seconds before SAM starts"
+  "gametimer|num||Seconds per game"
+  "menuonly|bool||Start SAM only from the menu"
+  "playcurrentgame|bool||Any button keeps the game (else menu)"
+  "mute|choice|yes no global core|Mute games"
+  "listenjoy|bool||Controller stops SAM"
+  "listenkeyboard|bool||Keyboard stops SAM"
+  "listenmouse|bool||Mouse stops SAM"
+  "ignore_when_skip|bool||Skipping a game also ignores it"
+  "rating|choice|no kids mature|Rating filter"
+  "disable_blacklist|bool||Allow static-screen blacklisted games"
+  "arcadeorient|choice|all horizontal vertical|Arcade orientation"
+  "coreweight|bool||Weight cores by number of games"
+  "norepeat|bool||No repeats until the list is played"
+  "skipmessage|bool||Skip BIOS/start messages"
+  "disablebootrom|bool||Hide NES/FDS boot ROMs"
+  "m82_game_timer|num||M82: seconds per playable game"
+  "m82_muted|bool||M82: muted until a button"
+  "bgm|bool||Background music (BGM)"
+  "bgmstop|bool||Stop the music player when SAM stops"
+  "ttyenable|bool||tty2oled display"
+  "samvideo_freq|choice|alternate core only|Video: how often"
+  "samvideo_source|choice|archive local|Video: where from"
+  "keep_local_copy|bool||Video: keep downloads on the SD card"
+  "static_skip|bool||Skip games stuck on one screen"
+  "static_timeout|num||Advanced: static screen seconds (min 45)"
+  "static_blacklist|bool||Advanced: blacklist static games"
+)
+
+function ini_get() { # ini_get key
+  sed -n "s/^$1=\"\{0,1\}\([^\"]*\)\"\{0,1\}.*/\1/p" "${samini_file}" | head -1
+}
+
+# ini_load reads the whole ini once into INI[key] in bash itself: the All
+# settings page used to start ~450 processes (sed, head, subshells) for
+# each draw, several seconds on the MiSTer's ARM.
+declare -gA INI=()
+function ini_load() {
+  local line k v
+  INI=()
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    [[ "$line" =~ ^([A-Za-z0-9_]+)=(.*)$ ]] || continue
+    k=${BASH_REMATCH[1]}
+    [[ -n "${INI[$k]+x}" ]] && continue    # the first line wins, like ini_get
+    v=${BASH_REMATCH[2]}
+    v=${v#\"}; v=${v%%\"*}
+    INI[$k]=$v
+  done < "${samini_file}"
+}
+
+# setting_note sets NOTE when a mode or another setting overrides this
+# one, so the page never shows a value that isn't what SAM will do.
+function setting_note() { # setting_note key (after ini_load)
+  local m82v=no bgmv=${INI[bgm],,}
+  [[ "${INI[mode],,}" == m82 ]] && m82v=yes
+  NOTE=""
+  case "$1" in
+    gametimer) [[ "$m82v" == yes ]] && NOTE=" (M82 uses its own timers)" ;;
+    mute) [[ "$bgmv" == yes ]] && NOTE=" (BGM on: games always muted)"
+          [[ -z "$NOTE" && "$m82v" == yes ]] && NOTE=" (M82 uses m82_muted)" ;;
+    rating|arcadeorient|coreweight) [[ "$m82v" == yes ]] && NOTE=" (not used in M82)" ;;
+    samvideo*|keep_local_copy) [[ "$m82v" == yes ]] && NOTE=" (not used in M82)" ;;
+    static_*) [[ "$m82v" == yes ]] && NOTE=" (off in M82)" ;;
+  esac
+}
+
+function menu_allsettings() {
+  local e k kind ch label val items rc choice line last=""
+  while true; do
+    ini_load
+    items=()
+    for e in "${SAM_SETTINGS[@]}"; do
+      IFS='|' read -r k kind ch label <<< "$e"
+      val=${INI[$k]}
+      [[ "$k" == arcadeorient && -z "$val" ]] && val=all
+      setting_note "$k"
+      printf -v line '%-40s %s%s' "$label" "${val:-(default)}" "$NOTE"
+      items+=("$k" "$line")
+    done
+    dialog --clear --ascii-lines --no-tags --backtitle "Super Attract Mode" --title "[ All settings ]" \
+           --ok-label "Change" --cancel-label "Back" ${last:+--default-item "$last"} \
+           --menu "Every SAM setting. A running SAM picks up changes after the current game." 0 0 0 "${items[@]}" \
+      2> "${sam_menu_file}"
+    rc=$? choice=$(<"${sam_menu_file}")
+    clear
+    (( rc != 0 )) && return
+    last=$choice
+    edit_setting "$choice"
+  done
+}
+
+function edit_setting() { # edit_setting key
+  local e k kind ch label val new opts c
+  for e in "${SAM_SETTINGS[@]}"; do
+    IFS='|' read -r k kind ch label <<< "$e"
+    [[ "$k" == "$1" ]] && break
+  done
+  [[ "$k" == "$1" ]] || return
+  val=$(ini_get "$k")
+  case "$kind" in
+    bool)
+      if [[ "${val,,}" == yes ]]; then new=No; else new=Yes; fi
+      # Some switches need more than the key.
+      case "$k$new" in
+        bgmYes) dialog --yesno "Turn on BGM? This installs the music player if needed and starts SAM." 0 0 && enablebgm; return ;;
+        bgmNo) bgm_stop force ;;
+      esac
+      samini_mod "$k" "$new"
+      ;;
+    choice)
+      opts=()
+      for c in $ch; do opts+=("$c" "$c"); done
+      dialog --clear --ascii-lines --no-tags --title "[ $label ]" --default-item "${val:-${ch%% *}}" \
+             --menu "Now: ${val:-default}" 0 0 0 "${opts[@]}" 2> "${sam_menu_file}" || return
+      new=$(<"${sam_menu_file}")
+      [[ "$k" == arcadeorient && "$new" == all ]] && new=""
+      if [[ "$k" == mode && ( "$new" == video || "$new" == commercials ) ]]; then
+        enable_samvideo || return   # installs the H264 player if needed
+      fi
+      samini_mod "$k" "$new"
+      [[ "$k" == rating ]] && samini_mod kids_safe No
+      ;;
+    num)
+      dialog --clear --ascii-lines --title "[ $label ]" --inputbox "Seconds (now ${val:-default}):" 0 40 "$val" \
+        2> "${sam_menu_file}" || return
+      new=$(<"${sam_menu_file}")
+      if [[ ! "$new" =~ ^[0-9]+$ ]]; then
+        dialog --msgbox "Please enter a number." 0 0
+        return
+      fi
+      samini_mod "$k" "$new"
+      ;;
+  esac
+  clear
+}
 
 function menu_sam_timer() {
   local rc choice timemin secs
@@ -1048,6 +1127,7 @@ function menu_sam_timer() {
              samtimeout2  "Wait 2 minutes before showing games" \
              samtimeout3  "Wait 3 minutes before showing games" \
              samtimeout5  "Wait 5 minutes before showing games" \
+             gametimer0.5 "Show games for 30 seconds" \
              gametimer1   "Show games for 1 minute" \
              gametimer2   "Show games for 2 minutes" \
              gametimer3   "Show games for 3 minutes" \
@@ -1072,11 +1152,11 @@ function menu_sam_timer() {
         ;;
       gametimer* )
         timemin=${choice#gametimer}
-        secs=$(( timemin * 60 ))
+        if [[ "$timemin" == 0.5 ]]; then secs=30; else secs=$(( timemin * 60 )); fi
         samini_mod gametimer "$secs"
         dialog --clear --ascii-lines --no-cancel \
                --backtitle "Super Attract Mode" --title "[ GAME TIMER ]" \
-               --msgbox "Duration set: $timemin minute(s) ($secs seconds)." 0 0
+               --msgbox "Duration set: $secs seconds." 0 0
         ;;
       * )
         dialog --msgbox "Unknown selection: $choice" 0 0
@@ -1089,40 +1169,26 @@ function menu_sam_timer() {
 
 function menu_mute() {
   local rc choice
-
-  # Intro
-  dialog --clear --no-cancel --ascii-lines \
-         --backtitle "Super Attract Mode" --title "[ MUTE INFO ]" \
-         --msgbox $'SAM uses each core’s built-in mute (low volume alert still possible).\n\nGlobal mute works system-wide but is less tested.' \
-         0 0
-
   while true; do
     dialog --clear --ascii-lines --no-tags \
-           --backtitle "Super Attract Mode" --title "[ MUTE OPTIONS ]" \
+           --backtitle "Super Attract Mode" --title "[ MUTE ]" \
            --ok-label "Select" --cancel-label "Back" \
-           --menu "Choose mute mode:" 0 0 0 \
-             globalmute   "Global volume mute" \
-             disablemute  "Core-level unmute" \
+           --menu "Sound while SAM shows games (now: mute=${mute:-Yes}). Changes apply from the next game." 0 0 0 \
+             yes   "Mute: games play silently (sound comes back when you play)" \
+             core  "Mute each core's own volume (leaves the system volume alone)" \
+             no    "Don't mute: games play with sound" \
       2> "${sam_menu_file}"
-
     rc=$? choice=$(<"${sam_menu_file}")
     clear
-    # Back → return to Settings menu
     (( rc != 0 )) && return
-
-    case "${choice,,}" in
-      globalmute)
-        samini_mod mute Yes
-        dialog --msgbox "Global mute enabled." 0 0
-        ;;
-      disablemute)
-        samini_mod mute No
-        dialog --msgbox "Core mute disabled." 0 0
-        ;;
-      *)
-        dialog --msgbox "Unknown selection: $choice" 0 0
-        ;;
+    case "${choice}" in
+      yes)  samini_mod mute Yes;  mute=yes ;;
+      core) samini_mod mute Core; mute=core ;;
+      no)   samini_mod mute No;   mute=no ;;
     esac
+    dialog --clear --ascii-lines --no-cancel --backtitle "Super Attract Mode" --title "[ MUTE ]" \
+           --msgbox "Saved: mute=${mute^}." 0 0
+    return
   done
 }
 
@@ -1263,7 +1329,11 @@ function menu_reset() {
 
     case "${choice,,}" in
       menu_reset_gamelists) menu_reset_gamelists  ;;  # or call sam_gamelistmenu if you prefer
-      menu_resetini)       menu_resetini        ;;
+      menu_resetini)
+        dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ Reset ]" \
+               --yesno "Reset MiSTer_SAM.ini to SAM's defaults?\n\nYour current ini is kept as a .bak file beside it, and the update branch (${branch:-main}) stays." 0 0 || continue
+        menu_resetini
+        ;;
       menu_deleteall)      menu_deleteall       ;;
       menu_reinstall)      menu_reinstall       ;;
       *)                   dialog --msgbox "Unknown selection: $choice" 0 0; continue ;;
@@ -1278,6 +1348,18 @@ function menu_reset() {
   done
 }
 
+
+# menu_reinstall downloads every SAM file again from the current branch
+# (main, or test with "Update to Beta"). MiSTer_SAM.ini and the game lists
+# are kept.
+function menu_reinstall() {
+  dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ Reinstall ]" \
+         --yesno "Stop SAM and download all of SAM's files again (branch: ${branch:-main})?\n\nYour MiSTer_SAM.ini and game lists are kept." 0 0 || return
+  clear
+  parse_cmd stop
+  export SAM_RETURN_MENU=1
+  sam_update
+}
 
 function menu_reset_gamelists() {
   # Intro
@@ -1303,7 +1385,7 @@ function menu_reset_gamelists() {
     case "${choice,,}" in
       menu_creategl)
         dialog --infobox "Creating all game lists..." 5 40
-		${mrsampath}/samindex -o "${gamelistpath}"
+		samindex -o "${gamelistpath}"
 		
 		if [ ${inmenu} -eq 1 ]; then
 			sleep 1
@@ -1357,14 +1439,20 @@ function menu_resetini() {
   rm -rf "/tmp/.SAM_List" "/tmp/.SAM_tmp"
   sam_cleanup
 
-  # 2) No args → full INI reset
+  # 2) No args → full INI reset. The old ini is kept beside it, and the
+  # branch stays: a tester on test is not sent back to main.
   if (( $# == 0 )); then
+    local keep_branch
+    keep_branch=$(ini_get branch)
+    cp -f "${samini_file}" "${samini_file}.$(date +%Y%m%d-%H%M%S).bak" 2>/dev/null
     if [[ -f "${mrsampath}/MiSTer_SAM.default.ini" ]]; then
       cp "${mrsampath}/MiSTer_SAM.default.ini" "${samini_file}"
     else
       get_samstuff MiSTer_SAM.ini /tmp
       cp /tmp/MiSTer_SAM.ini "${samini_file}"
     fi
+    rm -f "${preset_saved}"
+    [[ -n "${keep_branch}" ]] && samini_mod branch "${keep_branch}"
     return
   fi
 
@@ -1376,11 +1464,10 @@ function menu_resetini() {
         samini_mod bgm No
         ;;
       samvideo)
-        samini_mod samvideo No
-        samini_mod samvideo_source ""   # clear any selected source
+        [[ "$(ini_get mode)" == video || "$(ini_get mode)" == commercials ]] && samini_mod mode normal
         ;;
       m82)
-        samini_mod m82 No
+        [[ "$(ini_get mode)" == m82 ]] && samini_mod mode normal
         ;;
       *)
         echo "Warning: unknown reset target '$key'" >&2
@@ -1393,12 +1480,22 @@ function menu_deleteall() {
   local timestamp=$(date +%Y%m%d-%H%M%S)
   local backup_dir="/media/fat/Scripts/.SAM_Backup/${timestamp}"
 
-  echo "→ Stopping any running SAM instances…"
+  dialog --clear --ascii-lines --defaultno --backtitle "Super Attract Mode" --title "[ Uninstall ]" \
+         --yesno "Completely uninstall SAM?\n\nThis removes SAM's scripts, samd, the game lists and MiSTer_SAM.ini (backed up to ${backup_dir}).\n\nThe H264 core and player stay." 0 0 || return
+  clear
+
+  echo "→ Stopping SAM…"
+  if [[ -x "${samd_bin}" ]]; then
+    # samd ends its session first: the sound and boot ROM binds go back.
+    samd_cmd stop &>/dev/null
+    killall -q samd 2>/dev/null
+  fi
   there_can_be_only_one
+  sam_cleanup &>/dev/null
 
   echo "→ Creating backup at ${backup_dir}"
   mkdir -p "${backup_dir}"
-  find "${mrsampath}/SAM_Gamelists" -name "*_excludelist.txt" -exec cp --parents '{}' "${backup_dir}" \; 2>/dev/null
+  find "${mrsampath}/SAM_Gamelists" \( -name "*_excludelist.txt" -o -name "*_blacklist_custom.txt" \) -exec cp --parents '{}' "${backup_dir}" \; 2>/dev/null
   cp --parents "${samini_file}" "${backup_dir}/" 2>/dev/null
 
   # A helper to remount /
@@ -1412,17 +1509,17 @@ function menu_deleteall() {
   echo "→ Deleting MiSTer_SAM directory…"
   [[ -d "${mrsampath}" ]] && rm -rf "${mrsampath}"
 
-  echo "→ Removing INI file…"
-  [[ -f "${samini_file}" ]] && { cp "${samini_file}" "${samini_file}".bak; rm "${samini_file}"; }
+  echo "→ Removing INI file (a copy is in the backup)…"
+  rm -f "${samini_file}"
 
-  echo "→ Removing MiSTer_SAM_off.sh…"
-  [[ -f "/media/fat/Scripts/MiSTer_SAM_off.sh" ]] && rm /media/fat/Scripts/MiSTer_SAM_off.sh
+  echo "→ Removing SAM's scripts…"
+  rm -f /media/fat/Scripts/MiSTer_SAM_off.sh /media/fat/Scripts/MiSTer_SAM_on.sh /media/fat/Scripts/MiSTer_SAM_start.sh
 
   echo "→ Cleaning up temporary lists…"
   rm -rf "/tmp/.SAM_List" "/tmp/.SAM_tmp"
 
-  echo "→ Removing keyboard mapping files…"
-  ls "${configpath}/inputs"*"_input_1234_5678_v3.map" &>/dev/null && rm "${configpath}/inputs"*"_input_1234_5678_v3.map"
+  # The *_input_1234_5678_v3.map files are left alone: 1234:5678 is the
+  # virtual input device Zaparoo and other scripts use too.
 
   echo "→ Deleting auto‐boot daemon…"
   with_rw_root rm -f /etc/init.d/S93mistersam /etc/init.d/_S93mistersam
@@ -1432,14 +1529,10 @@ function menu_deleteall() {
 
   echo
   echo "All SAM files removed. Backups are in ${backup_dir}."
-
-  if (( inmenu == 1 )); then
-    sleep 1
-    sam_resetmenu
-  else
-    sleep 1
-    parse_cmd stop
-  fi
+  sync
+  # Nothing of SAM is left to go back to (no menu, no samd).
+  sleep 2
+  exit 0
 }
 
 
@@ -1455,27 +1548,59 @@ function menu_changes_saved() {
          --msgbox "Changes saved!" 0 0
 }
 
+# Presets only change what their mode needs. The first preset after the
+# user's own setup keeps a copy of the keys presets touch; "Default" puts
+# them back, so GOAT or Kids and then Default returns the user's corelist,
+# mute, BGM, video and filter choices.
+PRESET_KEYS=(corelist mute bgm rating coreweight arcadeorient arcadepathfilter disable_blacklist dupe_mode kids_safe)
+preset_saved="/media/fat/Scripts/.MiSTer_SAM/preset_saved.ini"
+
 function reset_ini() { # args ${nextcore}
-	# Build a comma-separated list of every core
-	corelistall=$(printf "%s\n" "${!CORE_PRETTY[@]}" | sort | paste -sd "," -)
-	
-	#Reset gamelists
+	local k
 	[[ -d /tmp/.SAM_List ]] && rm -rf /tmp/.SAM_List
 	mkdir -p "${gamelistpathtmp}"
 	mkdir -p /tmp/.SAM_tmp
-	
-	# Mute cores, use every core, horizontal arcade by default
-	samini_mod mute Yes
-	samini_mod corelist "$corelistall"
-	samini_mod arcadeorient horizontal
-	samini_mod bgm No
-	samini_mod samvideo No
-	samini_mod samvideo_tvc No
-	samini_mod rating No
-	samini_mod coreweight no
-	samini_mod m82 no
-	samini_mod sam_goat_list No
-	samini_mod disable_blacklist No
-	samini_mod dupe_mode normal
-	
+	# Keep the user's own choices once, before the first preset changes them.
+	if [[ ! -f "${preset_saved}" ]]; then
+		ini_load
+		for k in "${PRESET_KEYS[@]}"; do
+			[[ -n "${INI[$k]+x}" ]] && printf '%s="%s"\n' "$k" "${INI[$k]}"
+		done > "${preset_saved}"
+	fi
+	# Each preset starts from the user's own setup, not from the last
+	# preset: the saved keys back, the rest of PRESET_KEYS at SAM's defaults
+	# (a GOAT preset's bgm or a Kids rating does not stay behind).
+	preset_base
+	# Leave every mode: each preset then turns on its own.
+	samini_mod mode normal
+}
+
+function preset_base() {
+	local k line v def="${mrsampath}/MiSTer_SAM.default.ini"
+	declare -A saved=()
+	[[ -f "${preset_saved}" ]] && while IFS= read -r line; do
+		[[ "$line" =~ ^([A-Za-z0-9_]+)=\"(.*)\"$ ]] && saved[${BASH_REMATCH[1]}]=${BASH_REMATCH[2]}
+	done < "${preset_saved}"
+	for k in "${PRESET_KEYS[@]}"; do
+		if [[ -n "${saved[$k]+x}" ]]; then
+			v=${saved[$k]}
+		elif [[ -f "${def}" ]] && grep -q "^${k}=" "${def}"; then
+			v=$(sed -n "s/^${k}=\"\{0,1\}\([^\"]*\)\"\{0,1\}.*/\1/p" "${def}" | head -1)
+		else
+			continue
+		fi
+		[[ "$(ini_get "$k")" == "$v" ]] || samini_mod "$k" "$v"
+	done
+}
+
+# preset_restore puts back what reset_ini kept (the Default preset).
+function preset_restore() {
+	local line k v
+	[[ -f "${preset_saved}" ]] || return 0
+	while IFS= read -r line; do
+		[[ "$line" =~ ^([A-Za-z0-9_]+)=\"(.*)\"$ ]] || continue
+		k=${BASH_REMATCH[1]} v=${BASH_REMATCH[2]}
+		samini_mod "$k" "$v"
+	done < "${preset_saved}"
+	rm -f "${preset_saved}"
 }

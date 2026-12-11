@@ -67,6 +67,13 @@ function start() {
 }
 
 function stop() {
+    if [ -x "${mrsampath}/samd" ]; then
+        echo -n " Stopping SAM's engine..."
+        # SIGTERM: samd ends its session and gives the sound back first.
+        killall -q samd 2>/dev/null
+        for _ in 1 2 3 4 5 6 7 8 9 10; do pidof samd >/dev/null || break; sleep 0.5; done
+        echo " Done!"
+    fi
     echo -n " Stopping SAM MCP..."
     pids=$(pidof MiSTer_SAM_MCP)
     if [ -n "${pids}" ]; then
