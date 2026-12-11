@@ -31,7 +31,7 @@ import (
 // playback mode) is ever touched: SAM used to, and broke users' BGM.
 type Music struct {
 	Dir      string // /media/fat/music
-	Playlist string // "": the folder's own files (every subfolder when it has none); "all"; or a subfolder
+	Playlist string // "": the folder's own files (every subfolder when it has none); "all"; a subfolder; or one file (a .pls station)
 	// Loop plays one random track over and over (bgm.sh's playback =
 	// loop); otherwise a new random track each time (random).
 	Loop    bool
@@ -96,6 +96,14 @@ func (m *Music) Tracks() []string {
 			return nil
 		})
 		return out
+	}
+	if IsTrack(m.Playlist) {
+		// One file: a radio station (.pls) or a track, played on its own.
+		p := filepath.Join(m.Dir, filepath.Base(m.Playlist))
+		if _, err := os.Stat(p); err != nil {
+			return nil
+		}
+		return []string{p}
 	}
 	switch m.Playlist {
 	case "", "none":

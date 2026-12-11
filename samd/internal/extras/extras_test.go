@@ -211,6 +211,14 @@ func TestMusicTracks(t *testing.T) {
 	if got := names(m.Tracks()); got != "a.mp3 b.OGG c.vgm.gz d.vgz r.mp3" {
 		t.Errorf("all: %s", got)
 	}
+	m.Playlist = "80s.pls"
+	if got := names(m.Tracks()); got != "80s.pls" {
+		t.Errorf("one station: %s", got)
+	}
+	m.Playlist = "gone.pls"
+	if got := names(m.Tracks()); got != "" {
+		t.Errorf("a missing station: %s", got)
+	}
 	m.Playlist = "chip"
 	if got := names(m.Tracks()); got != "d.vgz" {
 		t.Errorf("chip: %s", got)

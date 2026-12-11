@@ -110,7 +110,11 @@ func (d *Daemon) extras(v ini.Values, bgmOn bool) *sessionExtras {
 		if strings.EqualFold(playlist, "none") {
 			playlist = ""
 		}
-		e.bgm = d.music(playlist, strings.EqualFold(bgmSetting(wizzo, "playback"), "loop"))
+		loop := strings.EqualFold(bgmSetting(wizzo, "playback"), "loop")
+		if _, ok := v["music_loop"]; ok && v["music_loop"] != "" {
+			loop = v.Bool("music_loop", false)
+		}
+		e.bgm = d.music(playlist, loop)
 	}
 	if v.Bool("ttyenable", false) {
 		e.tty = &extras.TTY{

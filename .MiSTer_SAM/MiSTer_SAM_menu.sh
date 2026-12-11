@@ -722,6 +722,7 @@ function menu_addons_samd() {
              bgm_header  "--- Music ---" \
              enablebgm   "  Music on (plays /media/fat/music)" \
              disablebgm  "  Music off" \
+             musicopts   "  Music: what to play, and loop" \
              tty_header  "--- TTY2OLED ---" \
              enabletty   "  Enable TTY2OLED" \
              disabletty  "  Disable TTY2OLED" \
@@ -746,6 +747,7 @@ function menu_addons_samd() {
       keepoff)     samini_mod keep_local_copy No ;;
       enablebgm)   enablemusic; continue ;;
       disablebgm)  music_set No ;;
+      musicopts)   menu_music_options; continue ;;
       enabletty)   samini_mod ttyenable Yes ;;
       disabletty)  samini_mod ttyenable No ;;
       *)
@@ -786,6 +788,48 @@ function music_migrate() {
 	fi
 	[[ -f "${preset_saved}" ]] && sed -i 's/^bgm=/music=/' "${preset_saved}"
 	return 0
+}
+
+# menu_music_options picks what SAM's music plays (music_playlist: the
+# folder, every subfolder, one subfolder, or one .pls station) and whether
+# it loops one track (music_loop). Empty settings follow bgm.sh's bgm.ini.
+function menu_music_options() {
+	local dir=/media/fat/music rc choice f n
+	local items=(folder "The files in ${dir}" all "Everything, subfolders too (no radio)")
+	mkdir -p "${dir}"
+	for f in "${dir}"/*/; do
+		[[ -d "$f" ]] || continue
+		n=${f%/}; n=${n##*/}
+		[[ "${n,,}" == boot ]] && continue
+		items+=("d:${n}" "Folder: ${n}")
+	done
+	for f in "${dir}"/*.pls "${dir}"/*.PLS; do
+		[[ -f "$f" ]] || continue
+		items+=("p:${f##*/}" "Station: ${f##*/}")
+	done
+	dialog --clear --ascii-lines --no-tags \
+	       --backtitle "Super Attract Mode" --title "[ MUSIC ]" \
+	       --ok-label "Select" --cancel-label "Back" \
+	       --menu "What should SAM play? (now: $(ini_get music_playlist))" 0 0 0 "${items[@]}" \
+	       2> "${sam_menu_file}"
+	rc=$? choice=$(<"${sam_menu_file}")
+	clear
+	(( rc != 0 )) && return
+	case "$choice" in
+		folder) samini_mod music_playlist "" ;;
+		all)    samini_mod music_playlist all ;;
+		d:*|p:*) samini_mod music_playlist "${choice#?:}" ;;
+	esac
+	if dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ MUSIC ]" \
+	          --yes-label "Loop" --no-label "Shuffle" \
+	          --yesno "Loop one random track, or shuffle a new track each time?" 0 0; then
+		samini_mod music_loop Yes
+	else
+		samini_mod music_loop No
+	fi
+	clear
+	dialog --clear --ascii-lines --no-cancel --backtitle "Super Attract Mode" --title "[ MUSIC ]" \
+	       --msgbox "Saved. SAM plays it from the next game." 0 0
 }
 
 # enablemusic turns SAM's music on, with an 80s radio station when the

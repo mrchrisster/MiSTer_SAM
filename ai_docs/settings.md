@@ -115,7 +115,8 @@ Gamepad Start / Next buttons are not ini keys: they are in
 | Key | Shipped | If missing | Read by | Meaning |
 |---|---|---|---|---|
 | `music` | `No` | no | samd, menu | Music: samd plays `/media/fat/music` itself. Drops n64 and psx from the corelist, mutes games per core (`mute` ignored). The older `bgm` is read when `music` is absent |
-| `music_playlist` | empty | yes | samd | Empty: the music folder's own files (its subfolders when it has none); `all`; or a subfolder's name |
+| `music_playlist` | empty | yes | samd, menu | Empty: the music folder's own files (its subfolders when it has none), or bgm.ini's playlist; `all` (no .pls); a subfolder's name; or one file (`80s.pls`) |
+| `music_loop` | empty | yes | samd, menu | `Yes`: one random track over and over; `No`: shuffle. Empty: bgm.ini's playback |
 | `ttyenable` | `No` | no | samd | Start the tty2oled helper and send it each game |
 | `ttyname_cleanup` | `no` | no | samd | Drop a trailing `(...)` from names on the display |
 | `ttyupdate_pause` | | 10 | samd | Passed to the helper |
