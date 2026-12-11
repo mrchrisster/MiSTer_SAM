@@ -1096,6 +1096,12 @@ function init_data_cores() {
 
 # Read INI
 function read_samini() {
+	# update_all ships SAM's defaults (.MiSTer_SAM/MiSTer_SAM.default.ini,
+	# the same file) but not MiSTer_SAM.ini: a first run starts from them,
+	# offline too, and downloads the ini only when they are missing.
+	if [ ! -f "${samini_file}" ] && [ -s "${samini_update_file}" ]; then
+		cp "${samini_update_file}" "${samini_file}"
+	fi
 	if [ ! -f "${samini_file}" ]; then
 		echo "Error: MiSTer_SAM.ini not found. Attempting to update now..."
 		get_samstuff MiSTer_SAM.ini /media/fat/Scripts
@@ -1343,8 +1349,8 @@ function samd_monitor() {
 
 
 function parse_cmd() {
-  # 1) No args ⇒ the menu (its first item starts SAM; MiSTer_SAM_start.sh
-  #    in Scripts starts SAM in one click). With no terminal (MiSTer runs
+  # 1) No args ⇒ the menu (its first item starts SAM;
+  #    Super_Attract_Mode_Start.sh in Scripts starts SAM in one click). With no terminal (MiSTer runs
   #    the script where no console can be shown, as on a CRT without the
   #    scaler) there is no menu to use: start SAM, as the old pre-menu
   #    did when its key read failed.
@@ -1561,7 +1567,7 @@ function sam_menu_status() {
     auto="\Zb\Z2AUTOPLAY ON\Zn  starts after ${samtimeout:-60} s idle"
     [[ "${menuonly,,}" == y* ]] && auto+=" on the menu"
   else
-    auto="\Zb\Z1AUTOPLAY OFF\Zn  SAM starts only from here or MiSTer_SAM_start.sh"
+    auto="\Zb\Z1AUTOPLAY OFF\Zn  SAM starts only from here or Super_Attract_Mode_Start.sh"
   fi
   local info="\ZbMode:\Zn ${mode:-normal}    \ZbGame time:\Zn ${gametimer:-180} s    \ZbMute:\Zn ${mute:-yes}"
   # No engine socket, no engine: skip starting samd just to hear so.
@@ -3569,7 +3575,12 @@ function sam_update() { # sam_update (next command)
 		done
 		get_ratedlist
 		get_samstuff MiSTer_SAM_off.sh /media/fat/Scripts
-		get_samstuff MiSTer_SAM_start.sh /media/fat/Scripts
+		# Super_Attract_Mode_Setup.sh and _Start.sh replaced MiSTer_SAM_start.sh
+		# (2026-12): names new users find in Scripts. update_all drops the
+		# old file with its database; Update SAM drops it here.
+		get_samstuff Super_Attract_Mode_Setup.sh /media/fat/Scripts
+		get_samstuff Super_Attract_Mode_Start.sh /media/fat/Scripts
+		rm -f /media/fat/Scripts/MiSTer_SAM_start.sh
 		
 
 		if [ -f "${samini_file}" ]; then
