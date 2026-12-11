@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"sync"
 	"time"
 
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/extras"
@@ -17,6 +18,25 @@ type sessionExtras struct {
 	log func(format string, a ...any)
 
 	ttyErr string // last tty2oled error logged; repeats stay quiet
+
+	// release takes SAM's bgm.ini copy away when this session has no
+	// music (a reload that turned BGM off).
+	release func() error
+
+	mu      sync.Mutex // the controller's music line, asked at most every 2 s
+	music   string
+	musicAt time.Time
+}
+
+// bgmIni is the player's settings file and SAM's RAM copy of it.
+func (d *Daemon) bgmIni() (real, copy string) {
+	return d.j(Mister + "/music/bgm.ini"), d.j(TmpDir + "/bgm.ini")
+}
+
+// releaseBGMIni takes away a bgm.ini copy a session left bound.
+func (d *Daemon) releaseBGMIni() error {
+	real, copy := d.bgmIni()
+	return extras.BGM{Ini: real, IniCopy: copy, Mount: d.o.Mount}.Release()
 }
 
 // ttyResult logs a tty2oled failure once, not on every game, and says
@@ -33,9 +53,13 @@ func (e *sessionExtras) ttyResult(err error) {
 }
 
 func (d *Daemon) extras(v ini.Values, bgmOn bool) *sessionExtras {
-	e := &sessionExtras{log: d.o.Log}
+	e := &sessionExtras{log: d.o.Log, release: d.releaseBGMIni}
 	if bgmOn {
+		real, copy := d.bgmIni()
 		e.bgm = &extras.BGM{
+			Ini:     real,
+			IniCopy: copy,
+			Mount:   d.o.Mount,
 			Script:  d.j(Mister + "/Scripts/bgm.sh"),
 			Socket:  d.j("/tmp/bgm.sock"),
 			LogFile: d.j("/tmp/bgm.log"),
@@ -61,6 +85,10 @@ func (e *sessionExtras) start() {
 		if err := e.bgm.Start(); err != nil {
 			e.log("BGM: %v", err)
 		}
+	} else if e.release != nil {
+		if err := e.release(); err != nil {
+			e.log("BGM: %v", err)
+		}
 	}
 	if e.tty != nil {
 		e.ttyResult(e.tty.Start())
@@ -80,6 +108,24 @@ func (e *sessionExtras) show(g launch.Game, timer time.Duration) {
 		core = g.Core
 	}
 	e.ttyResult(e.tty.Show(g.Pretty, g.Name, core, timer, title))
+}
+
+// musicNow is the controller's music line: "" without BGM, else what
+// plays, or "on" when the player names nothing (paused for a video, or
+// between tracks).
+func (e *sessionExtras) musicNow() string {
+	if e.bgm == nil {
+		return ""
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if time.Since(e.musicAt) >= 2*time.Second {
+		e.music, e.musicAt = e.bgm.Playing(), time.Now()
+	}
+	if e.music == "" {
+		return "on"
+	}
+	return e.music
 }
 
 func (e *sessionExtras) pause() {

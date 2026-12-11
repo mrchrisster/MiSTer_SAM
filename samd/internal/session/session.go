@@ -99,6 +99,9 @@ type Config struct {
 	// the controller.
 	Corelist []string
 	Cores    func() []string
+	// Music, when set, is the background music's state for the controller:
+	// what plays, or "on" when the player names nothing.
+	Music func() string
 
 	ListenJoy, ListenKeyboard, ListenMouse bool
 	PlayCurrent                            bool // ini playcurrentgame: any input keeps the game
@@ -248,6 +251,14 @@ func (s *Session) Status() Status {
 // Mode and Rating are the session's mode and rating filter, as built.
 func (s *Session) Mode() string   { return s.cfg.Mode }
 func (s *Session) Rating() string { return s.cfg.Rating }
+
+// Music is the background music's state, "" when the session has none.
+func (s *Session) Music() string {
+	if s.cfg.Music == nil {
+		return ""
+	}
+	return s.cfg.Music()
+}
 
 // Cores is the session's corelist and the cores of it still in play.
 func (s *Session) Cores() (corelist, active []string) {

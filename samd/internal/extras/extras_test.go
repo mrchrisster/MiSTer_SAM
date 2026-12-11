@@ -246,3 +246,16 @@ func waitFor(t *testing.T, ok func() bool) {
 	}
 	t.Fatal("timed out")
 }
+
+func TestPlayInCore(t *testing.T) {
+	for in, want := range map[string]string{
+		"[bgm]\nplayback = random\nplayincore = no\ndebug = yes\n": "[bgm]\nplayback = random\nplayincore = yes\ndebug = yes\n",
+		"[bgm]\nplayback = random\n":                               "[bgm]\nplayincore = yes\nplayback = random\n",
+		"[other]\nplayincore = no\n[bgm]\nPlayInCore: no":          "[other]\nplayincore = no\n[bgm]\nplayincore = yes\n",
+		"": "[bgm]\nplayincore = yes\n",
+	} {
+		if got := playInCore(in); got != want {
+			t.Errorf("playInCore(%q)\n got %q\nwant %q", in, got, want)
+		}
+	}
+}

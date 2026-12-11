@@ -193,6 +193,9 @@ func (d *Daemon) repair() {
 	if err := d.bootROMs().Show(); err != nil {
 		d.o.Log("repairing boot ROMs: %v", err)
 	}
+	if err := d.releaseBGMIni(); err != nil {
+		d.o.Log("repairing bgm.ini: %v", err)
+	}
 }
 
 // samMounts lists mount points SAM could have made: config files and boot
@@ -484,6 +487,7 @@ func (d *Daemon) build() (*session.Session, error) {
 		Takeover: d.o.LaunchVerify > 0,
 		Picker:   sp, Launcher: l, Cmd: d.o.Cmd, Extend: extend, GameTimer: gameTimer, Mode: mode,
 		Rating:   picker.Rating(v),
+		Music:    ext.musicNow,
 		Corelist: sessionCores(mode, pk.Active()),
 		Cores: func() []string {
 			if mode == "m82" {
@@ -706,6 +710,10 @@ type StatusData struct {
 	// Both are absent in M82 mode.
 	Corelist []string `json:"corelist,omitempty"`
 	Cores    []string `json:"cores,omitempty"`
+	// Music is the background music (bgm=yes): what plays, or "on" when
+	// the player names nothing; absent without BGM. While no session
+	// runs, "on" when the ini turns BGM on.
+	Music string `json:"music,omitempty"`
 }
 
 func (d *Daemon) status() StatusData {
@@ -715,6 +723,9 @@ func (d *Daemon) status() StatusData {
 	out := StatusData{Version: d.o.Version}
 	if s == nil {
 		out.Mode, out.Rating, out.Corelist = d.iniMode()
+		if v, err := ini.Load(d.j(IniPath)); err == nil && v.Bool("bgm", false) {
+			out.Music = "on"
+		}
 		d.wmu.Lock()
 		w := d.watcher
 		d.wmu.Unlock()
@@ -728,7 +739,7 @@ func (d *Daemon) status() StatusData {
 	}
 	st := s.Status()
 	out.Active = true
-	out.Mode, out.Rating = s.Mode(), s.Rating()
+	out.Mode, out.Rating, out.Music = s.Mode(), s.Rating(), s.Music()
 	out.Corelist, out.Cores = s.Cores()
 	if out.Rating == "no" {
 		out.Rating = ""

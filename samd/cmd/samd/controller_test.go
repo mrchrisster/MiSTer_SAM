@@ -314,6 +314,26 @@ func TestControllerModeCorner(t *testing.T) {
 	}
 }
 
+// Background music is a third corner line: the track while one plays.
+func TestControllerMusicCorner(t *testing.T) {
+	st := map[string]any{"active": true, "core": "nes", "game": "Zelda", "mode": "normal", "music": "Take On Me"}
+	c := &ctrl{call: func(r control.Request) (control.Reply, error) { return control.OK(st), nil }, color: true}
+	c.refresh()
+	var b strings.Builder
+	c.render(&b, 24, 80, nil)
+	ls := strings.Split(ansi.ReplaceAllString(strings.TrimPrefix(b.String(), "\x1b[H\x1b[2J"), ""), "\r\n")
+	if !strings.HasSuffix(ls[1], "Music Take On Me") {
+		t.Errorf("corner %q / %q", ls[0], ls[1])
+	}
+	st = map[string]any{"active": false, "mode": "normal", "music": "on"}
+	c.refresh()
+	b.Reset()
+	c.render(&b, 12, 60, nil)
+	if top := ansi.ReplaceAllString(strings.Split(b.String(), "\r\n")[0], ""); !strings.HasSuffix(top, "Mode Normal  Music On") {
+		t.Errorf("top line %q", top)
+	}
+}
+
 // The cores are a section at the bottom, like Input and Earlier: while
 // SAM plays, those that dropped out are marked; while it waits, the
 // corelist. A long list wraps onto two lines and is cut after them.

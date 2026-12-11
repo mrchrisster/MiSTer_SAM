@@ -18,7 +18,14 @@ type sockLog struct {
 func (s *sockLog) all() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return strings.Join(s.cmds, ",")
+	// The controller's "status" questions are left out: they change nothing.
+	var out []string
+	for _, c := range s.cmds {
+		if c != "status" {
+			out = append(out, c)
+		}
+	}
+	return strings.Join(out, ",")
 }
 
 func fakeBGM(t *testing.T, path string) *sockLog {
@@ -57,6 +64,7 @@ ttyenable="Yes"
 skipmessage="No"
 `, func(root string) {
 		bgm = fakeBGM(t, root+"/tmp/bgm.sock")
+		put(t, root, Mister+"/music/bgm.ini", "[bgm]\nplayback = random\nplayincore = no\n")
 		put(t, root, "/media/fat/games/PSX/Game.chd", "x")
 		// A tty2oled helper stand-in that makes its pipe and logs commands.
 		put(t, root, SamDir+"/MiSTer_SAM_tty2oled", `pipe="`+root+TmpDir+`/TTY_cmd_pipe"
@@ -74,6 +82,21 @@ while read line < "$pipe"; do echo "$line" >> "`+root+`/ttylog"; [ "$line" = sto
 	}
 	if got := bgm.all(); got != "set playincore yes,set playback random,play" {
 		t.Fatalf("bgm got %q", got)
+	}
+	// bgm.sh takes playincore from its ini at every core change: SAM's
+	// RAM copy says yes while it runs, and the user's file is untouched.
+	iniReal, iniCopy := r.root+Mister+"/music/bgm.ini", r.root+TmpDir+"/bgm.ini"
+	if !r.m.Owned(iniReal, iniCopy) {
+		t.Fatal("bgm.ini not bound", r.m.Binds)
+	}
+	if b, _ := os.ReadFile(iniCopy); !strings.Contains(string(b), "playincore = yes") {
+		t.Fatalf("bgm.ini copy %q", b)
+	}
+	if b, _ := os.ReadFile(iniReal); strings.Contains(string(b), "playincore = yes") && !r.m.Mounted(iniReal) {
+		t.Fatal("bgm.ini written")
+	}
+	if m := r.status(t).Music; m == "" {
+		t.Fatal("no music in the status")
 	}
 	if _, err := os.Stat(r.root + "/tmp/tty2oled_sleep"); err != nil {
 		t.Fatal("tty2oled sleep file not made")
@@ -97,6 +120,9 @@ while read line < "$pipe"; do echo "$line" >> "`+root+`/ttylog"; [ "$line" = sto
 	r.call(t, "stop", "")
 	r.waitFor(t, "the end", func() bool { return !r.status(t).Active })
 	r.waitFor(t, "bgm stop", func() bool { return strings.HasSuffix(bgm.all(), "set playincore no,stop") })
+	if r.m.Mounted(iniReal) {
+		t.Fatal("bgm.ini still bound after SAM stopped")
+	}
 	r.waitFor(t, "tty2oled stop", func() bool {
 		b, _ := os.ReadFile(r.root + "/ttylog")
 		return string(b) == "display_info\nstop\n"

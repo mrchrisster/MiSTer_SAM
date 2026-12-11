@@ -368,8 +368,9 @@ var modeNames = map[string]string{
 // the value's colour. A value too long for the room left is cut with "...".
 type cornerItem struct{ label, value, code string }
 
-// corner is what the top right corner shows: the mode, and the rating
-// filter when one is on.
+// corner is what the top right corner shows: the mode, the rating filter
+// when one is on, and the background music when BGM is on (the track while
+// SAM plays one).
 func (c *ctrl) corner() []cornerItem {
 	if !c.running || c.status.Mode == "" {
 		return nil
@@ -384,6 +385,13 @@ func (c *ctrl) corner() []cornerItem {
 		out = append(out, cornerItem{"Rating", "Kids", "32"})
 	case "mature":
 		out = append(out, cornerItem{"Rating", "Mature", "1;31"})
+	}
+	switch c.status.Music {
+	case "":
+	case "on":
+		out = append(out, cornerItem{"Music", "On", "36"})
+	default:
+		out = append(out, cornerItem{"Music", c.status.Music, "36"})
 	}
 	return out
 }
