@@ -462,16 +462,18 @@ func (d *Daemon) build() (*session.Session, error) {
 
 	muteMode := audio.ParseMode(v["mute"])
 	if bgmOn {
-		// As main: with music the games are always muted per core, the
-		// music never. A core with the audio filter (most) gets its volume
-		// apart from the global one (UIO_SET_AFILTER) and attenuates only
-		// its own sound before Linux's is mixed in (sys_top's acx_att);
-		// Main allows 6 steps, about -36 dB. The global mute would silence
-		// the music too. (The menu's music switch sets mute=No, so mute
-		// can't decide this.)
+		// With music the games are always muted per core, the music never:
+		// the global mute would silence the music too. (The menu's music
+		// switch sets mute=No, so mute can't decide this.)
 		muteMode = audio.Core
 	}
 	a := d.audio()
+	// With music, through the silent filter alone (Main applies it to the
+	// core's audio only, before Linux's is mixed in). Not the volume byte:
+	// a core without filter support folds its volume into the global one,
+	// and the music went quiet for that game. Such a core (rare, old)
+	// plays its own sound under the music instead.
+	a.FilterOnly = bgmOn
 	br := d.bootROMs()
 	l := &launch.Launcher{
 		Root: root, StateDir: "/tmp", Cmd: d.o.Cmd, Audio: a, Mute: muteMode, Keys: d.o.Keys,

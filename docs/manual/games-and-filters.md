@@ -74,8 +74,8 @@ it, and you can remove a line to give a game another chance. Turn the feature of
 
 The mute never writes to your SD card, and if the power goes out mid-session your sound
 is restored the next time SAM starts. With music on, games are always muted per core
-(silenced through the core's audio filter, or on older cores without one, their own
-volume turned all the way down), so the music plays over them. Your own filter and
+(silenced through the core's audio filter), so the music plays over them. A few old
+cores have no audio filter: their game sound plays under the music. Your own filter and
 volume are back as soon as you keep a game. Game Roulette
 plays with sound.
 

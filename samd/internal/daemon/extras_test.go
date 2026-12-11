@@ -121,8 +121,10 @@ while read line < "$pipe"; do echo "$line" >> "`+root+`/ttylog"; [ "$line" = sto
 	if r.m.Mounted(r.root + ConfigDir + "/Volume.dat") {
 		t.Fatal("global mute with music on")
 	}
-	if !r.m.Mounted(r.root + ConfigDir + "/NES_volume.cfg") {
-		t.Fatal("game not muted under music", r.m.Binds)
+	// Through the silent filter alone: the core volume would take the
+	// music down too on a core without filter support.
+	if !r.m.Mounted(r.root+ConfigDir+"/NES_afilter.cfg") || r.m.Mounted(r.root+ConfigDir+"/NES_volume.cfg") {
+		t.Fatal("game not muted by its filter under music", r.m.Binds)
 	}
 	r.call(t, "stop", "")
 	r.waitFor(t, "the end", func() bool { return !r.status(t).Active })
@@ -246,7 +248,7 @@ func TestMuteKeyCore(t *testing.T) {
 	r.waitFor(t, "a game", func() bool { return r.status(t).Core != "" })
 	cfg := func() bool {
 		for _, dst := range r.m.Targets() {
-			if strings.HasSuffix(dst, "_volume.cfg") {
+			if strings.HasSuffix(dst, "_afilter.cfg") {
 				return true
 			}
 		}

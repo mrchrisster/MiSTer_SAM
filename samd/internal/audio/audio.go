@@ -96,6 +96,10 @@ type Audio struct {
 	TmpDir        string // /tmp/.SAM_tmp
 	Cmd           mister.Commander
 	Mount         mounts.Mounter
+	// FilterOnly mutes a core through the silent filter alone, never its
+	// volume byte (music): on a core without filter support Main folds
+	// the core volume into the global one, which took the music down too.
+	FilterOnly bool
 }
 
 func (a *Audio) real() string   { return filepath.Join(a.ConfigDir, "Volume.dat") }
@@ -395,6 +399,15 @@ func (a *Audio) MuteCore(core string) error {
 	}
 	if err := os.MkdirAll(a.coreSrcDir(), 0o755); err != nil {
 		return err
+	}
+	if a.FilterOnly {
+		// A volume bind from a session without music goes.
+		for i := 0; i < 4 && a.Mount.Owned(target, src); i++ {
+			if err := a.Mount.Unmount(target); err != nil {
+				return err
+			}
+		}
+		return a.muteFilter(core)
 	}
 	if err := a.bindCore(target, src, []byte{coreMute}); err != nil {
 		return err

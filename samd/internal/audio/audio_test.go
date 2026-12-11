@@ -334,3 +334,29 @@ func TestParseMode(t *testing.T) {
 		}
 	}
 }
+
+// With music: the silent filter alone, and a volume bind left from a
+// session without music goes, so the music is never turned down with it.
+func TestCoreMuteFilterOnly(t *testing.T) {
+	r := newRig(t)
+	vol := filepath.Join(r.cfg, "NES_volume.cfg")
+	if err := r.a.MuteCore("NES"); err != nil || !r.m.Mounted(vol) {
+		t.Fatal(err, r.m.Binds)
+	}
+	r.a.FilterOnly = true
+	if err := r.a.MuteCore("NES"); err != nil {
+		t.Fatal(err)
+	}
+	if r.m.Mounted(vol) || !r.m.Mounted(filepath.Join(r.cfg, "NES_afilter.cfg")) || len(r.m.Binds) != 1 {
+		t.Fatal(r.m.Binds)
+	}
+	if !r.a.CoreMuted() {
+		t.Fatal("not reported muted")
+	}
+	if err := r.a.MuteCore("SNES"); err != nil || len(r.m.Binds) != 1 || !r.m.Mounted(filepath.Join(r.cfg, "SNES_afilter.cfg")) {
+		t.Fatal(err, r.m.Binds)
+	}
+	if err := r.a.Restore(); err != nil || len(r.m.Binds) != 0 {
+		t.Fatal(err, r.m.Binds)
+	}
+}

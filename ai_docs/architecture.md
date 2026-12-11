@@ -266,7 +266,10 @@ Details worth knowing:
   (`filters_audio/.SAM_silent.txt`, v1, gain 0, written once; the dot hides it
   in the OSD). Main applies the filter to the core's audio only, before the mix,
   so the game is silent and Linux audio (music) still plays. A core without
-  filter support ignores the filter and falls back to the volume byte. Main
+  filter support ignores the filter and falls back to the volume byte. With
+  music (`Audio.FilterOnly`) only the filter is bound: on such a core Main
+  folds the core volume into the global one, which quieted the music for
+  that game, so that core plays its sound under the music instead. Main
   reads both files only when a core loads: keeping the game reloads it so the
   core reads its real volume and filter. Both binds go on every way out
   (`Restore`, `Settle`, repair at start; a reboot drops them).
