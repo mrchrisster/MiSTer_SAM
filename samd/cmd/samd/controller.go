@@ -534,6 +534,24 @@ func (it cornerItem) text(room int, col func(code, s string) string) string {
 	return col("36", it.label+" ") + col(it.code, string(v))
 }
 
+// wrap breaks s at spaces into lines of at most n columns (a word longer
+// than n is left whole, for the line's clip to cut).
+func wrap(s string, n int) []string {
+	var out []string
+	cur := ""
+	for _, w := range strings.Fields(s) {
+		if cur != "" && len([]rune(cur))+1+len([]rune(w)) > n {
+			out = append(out, cur)
+			cur = ""
+		}
+		if cur != "" {
+			cur += " "
+		}
+		cur += w
+	}
+	return append(out, cur)
+}
+
 // width is s's width on screen, without its ANSI escapes.
 func width(s string) int {
 	n, esc := 0, false
@@ -589,6 +607,8 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 			state, sc = "paused", "33"
 		case c.status.Active:
 			state, sc = "running", "32"
+		case c.status.StoppedError != "":
+			state, sc = "stopped on an error", "1;31"
 		}
 		corner := c.corner()
 		// room is what is left of a line for the corner, a gap of four
@@ -713,9 +733,21 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 			label := func(l string) string { return col("36", fmt.Sprintf("%-14s", l)) }
 			if c.status.IdleNote != "" {
 				mid = append(mid, label("SAM starts")+col("33", c.status.IdleNote))
+			} else if c.status.StoppedError != "" {
+				mid = append(mid, label("Next try in")+col("32", clock(*c.status.IdleIn))+" without input")
 			} else {
 				mid = append(mid, label("SAM starts in")+col("32", clock(*c.status.IdleIn))+" without input")
 			}
+		}
+		if c.running && !c.status.Active && c.status.StoppedError != "" {
+			// Why SAM stopped, above the countdown: a start that can't
+			// launch anything would otherwise only say "waiting".
+			lines := wrap(c.status.StoppedError, cols-1-3-14)
+			stop := []string{col("36", fmt.Sprintf("%-14s", "SAM stopped")) + col("1;31", lines[0])}
+			for _, l := range lines[1:] {
+				stop = append(stop, strings.Repeat(" ", 14)+col("1;31", l))
+			}
+			mid = append(append(stop, ""), mid...)
 		}
 		if len(inputs) > 0 {
 			bottom = append(bottom, "", "   "+col("1;35", "Input"))

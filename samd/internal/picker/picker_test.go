@@ -2,6 +2,7 @@ package picker
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/cores"
@@ -166,8 +167,15 @@ func TestChecks(t *testing.T) {
 
 func TestNoGames(t *testing.T) {
 	p := testPicker(Config{Corelist: []string{"nes", "bogus"}, Store: MemStore{}})
-	if _, err := p.Next(); err != ErrNoGames {
+	// The error says why each core dropped out.
+	if _, err := p.Next(); !errors.Is(err, ErrNoGames) || err.Error() != "no core has a playable game (nes: no games found)" {
 		t.Fatalf("got %v", err)
+	}
+	// Games that the filters all take out say so.
+	p = testPicker(Config{Corelist: []string{"nes"}, Store: MemStore{"nes": games("nes", 3, ".nes")},
+		Filters: func(string) lists.Filters { return lists.Filters{Exclude: []string{"gamea", "gameb", "gamec"}} }})
+	if _, err := p.Next(); err == nil || !strings.Contains(err.Error(), "nes: no games left after the filters") {
+		t.Fatalf("filtered: %v", err)
 	}
 }
 
@@ -543,7 +551,7 @@ func TestFirstPickNoGamesAnywhere(t *testing.T) {
 	p := testPicker(Config{Corelist: []string{"arcade", "nes"},
 		Build: func(string) ([]string, error) { return nil, nil },
 		Quick: func(string) []string { return nil }})
-	if _, err := p.Next(); err != ErrNoGames {
+	if _, err := p.Next(); !errors.Is(err, ErrNoGames) {
 		t.Fatalf("got %v", err)
 	}
 }

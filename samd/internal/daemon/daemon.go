@@ -85,12 +85,16 @@ type Options struct {
 type Daemon struct {
 	o Options
 
-	mu     sync.Mutex
-	cur    *session.Session
-	done   chan struct{} // closed when cur has ended and cleaned up
-	events chan session.Event
-	wg     sync.WaitGroup
-	ctx    context.Context
+	mu  sync.Mutex
+	cur *session.Session
+	// failed is why the last session ended on an error, until a game
+	// launches again; failedAt when (status: stopped_error).
+	failed   string
+	failedAt time.Time
+	done     chan struct{} // closed when cur has ended and cleaned up
+	events   chan session.Event
+	wg       sync.WaitGroup
+	ctx      context.Context
 
 	catalog *search.Catalog
 
@@ -375,6 +379,9 @@ func (d *Daemon) startGame(core, path string, idle bool) error {
 		}
 		d.mu.Lock()
 		d.cur = nil
+		if err != nil && d.ctx.Err() == nil {
+			d.failed, d.failedAt = err.Error(), time.Now()
+		}
 		d.mu.Unlock()
 	}()
 	return nil
@@ -595,6 +602,9 @@ func (d *Daemon) build() (*session.Session, error) {
 		ClearActivity: d.clearActivity,
 		Ignore:        d.ignore,
 		OnLaunch: func(g launch.Game) {
+			d.mu.Lock()
+			d.failed = ""
+			d.mu.Unlock()
 			if err := state.Playing(mode, gameTimer, time.Now(), g, g.TTYCore); err != nil {
 				d.o.Log("SAM_state: %v", err)
 			}
@@ -802,21 +812,30 @@ type StatusData struct {
 	// game plays in commercials mode, the next commercial once it is
 	// downloaded ("commercial", NextGame the game it advertises). Absent
 	// otherwise.
-	Next       string `json:"next,omitempty"`
-	NextCore   string `json:"next_core,omitempty"`
-	NextSystem string `json:"next_system,omitempty"`
-	NextGame   string `json:"next_game,omitempty"`
+	// StoppedError: why SAM last stopped on an error (no game could be
+	// launched, say), with StoppedAt (Unix seconds), while no session runs
+	// and until a game launches again.
+	StoppedError string `json:"stopped_error,omitempty"`
+	StoppedAt    int64  `json:"stopped_at,omitempty"`
+	Next         string `json:"next,omitempty"`
+	NextCore     string `json:"next_core,omitempty"`
+	NextSystem   string `json:"next_system,omitempty"`
+	NextGame     string `json:"next_game,omitempty"`
 }
 
 func (d *Daemon) status() StatusData {
 	d.mu.Lock()
 	s := d.cur
+	failed, failedAt := d.failed, d.failedAt
 	d.mu.Unlock()
 	out := StatusData{Version: d.o.Version}
 	if v, off, ok := d.volumeState(); ok {
 		out.Volume, out.VolumeOff = &v, off
 	}
 	if s == nil {
+		if failed != "" {
+			out.StoppedError, out.StoppedAt = failed, failedAt.Unix()
+		}
 		out.Mode, out.Rating, out.Corelist = d.iniMode()
 		if v, err := ini.Load(d.j(IniPath)); err == nil && musicOn(v) {
 			out.Music = "on"
