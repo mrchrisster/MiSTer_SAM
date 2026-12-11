@@ -427,3 +427,37 @@ func TestControllerCores(t *testing.T) {
 		t.Errorf("idle:\n%s", all)
 	}
 }
+
+// The last key's result shows just under the state at the top, not on the
+// key line (which keeps it only in debug).
+func TestControllerNoteUnderState(t *testing.T) {
+	var sent []control.Request
+	c := &ctrl{call: fakeDaemon(&sent), color: true}
+	c.refresh()
+	c.key("n")
+	for _, size := range [][2]int{{24, 80}, {12, 60}} {
+		var b strings.Builder
+		c.render(&b, size[0], size[1], nil)
+		ls := strings.Split(ansi.ReplaceAllString(strings.TrimPrefix(b.String(), "\x1b[H\x1b[2J"), ""), "\r\n")
+		at := 4
+		if size[0] < 20 {
+			at = 0
+		}
+		if !strings.Contains(ls[at], "[next: ok]") || strings.Contains(ls[len(ls)-1], "[next") {
+			t.Errorf("%v: note at %q, key line %q", size, ls[at], ls[len(ls)-1])
+		}
+		for _, l := range ls {
+			if n := len([]rune(l)); n > size[1] {
+				t.Errorf("%d columns at width %d: %q", n, size[1], l)
+			}
+		}
+	}
+	c.note = strings.Repeat("a very long result ", 10)
+	var b strings.Builder
+	c.render(&b, 24, 80, nil)
+	for _, l := range strings.Split(ansi.ReplaceAllString(b.String(), ""), "\r\n") {
+		if n := len([]rune(l)); n > 80 {
+			t.Errorf("long note: %d columns: %q", n, l)
+		}
+	}
+}

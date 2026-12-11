@@ -574,14 +574,32 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 			side := []string{"", col("1", "Super Attract Mode"), "", col(sc, "* "+state), ""}
 			for i, l := range banner {
 				left := " " + col(bannerColors[i], l) + "    " + side[i]
+				var r string
 				if i < len(corner) {
-					left = right(left, corner[i].text(room(left), col), cols)
+					r = corner[i].text(room(left), col)
+				}
+				if i == 4 && c.note != "" {
+					// The last key's result, just under the state; the
+					// corner keeps its room.
+					n := cols - 1 - width(left) - width(r)
+					if r != "" {
+						n -= 2
+					}
+					if n > 0 {
+						left += clip(col("33", "["+c.note+"]"), n)
+					}
+				}
+				if r != "" {
+					left = right(left, r, cols)
 				}
 				line(left)
 			}
 			used += len(banner) - 1
 		} else {
 			left := " " + col("1;35", "Super Attract Mode") + "   " + col(sc, state)
+			if c.note != "" {
+				left += "  " + col("33", "["+c.note+"]")
+			}
 			var parts []string
 			for _, it := range corner {
 				parts = append(parts, it.text(1000, col))
@@ -782,7 +800,8 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 			mute = "unmute"
 		}
 		help := keys("n", "next", "b", "back", "p", "play", "space", "pause", "i", "ignore", "s", "search", "m", mute, "+/-", "volume", "x", startStop, "d", "debug", "q", "quit")
-		if c.note != "" {
+		if c.note != "" && c.debug {
+			// Outside debug the result shows under the state at the top.
 			help += "  " + col("33", "["+c.note+"]")
 		}
 		b.WriteString(clip(help, cols))
