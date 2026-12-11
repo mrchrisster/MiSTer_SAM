@@ -3005,34 +3005,6 @@ function sam_help() { # sam_help
 	exit 2
 }
 
-# ======== BACKGROUND MUSIC PLAYER FUNCTIONS ========
-
-function bgm_stop() {
-
-	if [ "${bgm}" == "yes" ] || [ "$1" == "force" ]; then
-		echo -n "Stopping Background Music Player... "
-		echo -n "set playincore no" | socat - UNIX-CONNECT:/tmp/bgm.sock &>/dev/null
-		echo -n "stop" | socat - UNIX-CONNECT:/tmp/bgm.sock 2>/dev/null
-		sleep 0.2
-		if [ "${bgmstop}" == "yes" ]; then
-			echo -n "stop" | socat - UNIX-CONNECT:/tmp/bgm.sock 2>/dev/null
-			sleep 0.2
-			echo -n "set playback disabled" | socat - UNIX-CONNECT:/tmp/bgm.sock 2>/dev/null
-			kill -9 "$(ps -o pid,args | grep '[b]gm.sh' | awk '{print $1}' | head -1)" 2>/dev/null
-			kill -9 "$(ps -o pid,args | grep 'mpg123' | awk '{print $1}' | head -1)" 2>/dev/null
-			rm /tmp/bgm.sock 2>/dev/null
-			if [ "${gvoladjust}" -ne 0 ]; then
-				#local oldvol=$((7 - $currentvol + $gvoladjust))
-				#samdebug "Changing global volume back to $oldvol"
-				#echo "volume ${oldvol}" > /dev/MiSTer_cmd &
-				echo -e "\00$currentvol\c" >"${configpath}/Volume.dat"
-			fi
-		fi
-		echo "Done."
-	fi
-
-}
-
 # ======== tty2oled FUNCTIONS ========
 
 # --- Function to restore MiSTer.ini from backup ---
