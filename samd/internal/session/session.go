@@ -517,7 +517,12 @@ func (s *Session) launchNext(ctx context.Context, core, path string, events <-ch
 		}
 		s.cfg.Log("%s: launching %s: %v", pick.Core, pick.Path, err)
 		if errors.Is(err, launch.ErrUnavailable) {
-			s.cfg.Picker.Drop(pick.Core)
+			// The picker keeps why, for the error when no core is left.
+			if d, ok := s.cfg.Picker.(interface{ DropBecause(string, error) }); ok {
+				d.DropBecause(pick.Core, err)
+			} else {
+				s.cfg.Picker.Drop(pick.Core)
+			}
 			continue
 		}
 		if errors.Is(err, launch.ErrMainHung) {
