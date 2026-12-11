@@ -635,6 +635,10 @@ func TestUnavailableGameExcluded(t *testing.T) {
 	}
 	if len(r.p.excluded) != 1 || len(r.p.dropped) != 0 {
 		t.Fatal(r.p.excluded, r.p.dropped)
+	}
+	r.events <- Event{Kind: CmdStop}
+	r.finish(t, done)
+}
 
 // A mode's input hook (M82) sees Start and a press made while the game
 // loaded, so neither ends the session; Next tells the mode it skipped.
