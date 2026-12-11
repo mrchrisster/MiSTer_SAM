@@ -461,3 +461,31 @@ func TestControllerNoteUnderState(t *testing.T) {
 		}
 	}
 }
+
+// Up next shows under the timer when samd knows it, and not otherwise.
+func TestControllerUpNext(t *testing.T) {
+	st := map[string]any{"active": true, "core": "nes", "game": "Zelda", "remaining": 41, "playing": "game",
+		"next": "commercial", "next_core": "snes", "next_system": "Super Nintendo", "next_game": "Super Metroid"}
+	c := &ctrl{call: func(r control.Request) (control.Reply, error) { return control.OK(st), nil }}
+	c.refresh()
+	var b strings.Builder
+	c.render(&b, 24, 80, nil)
+	if !strings.Contains(b.String(), "Up next       a commercial for Super Nintendo - Super Metroid") {
+		t.Errorf("commercial:\n%s", b.String())
+	}
+	st = map[string]any{"active": true, "core": "nes", "game": "Mario", "remaining": 3, "playing": "commercial",
+		"next": "game", "next_core": "nes", "next_system": "NES", "next_game": "Super Mario Bros"}
+	c.refresh()
+	b.Reset()
+	c.render(&b, 24, 80, nil)
+	if !strings.Contains(b.String(), "Up next       NES - Super Mario Bros") {
+		t.Errorf("game:\n%s", b.String())
+	}
+	st = map[string]any{"active": true, "core": "nes", "game": "Mario", "remaining": 3}
+	c.refresh()
+	b.Reset()
+	c.render(&b, 24, 80, nil)
+	if strings.Contains(b.String(), "Up next") {
+		t.Errorf("nothing known:\n%s", b.String())
+	}
+}

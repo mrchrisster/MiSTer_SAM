@@ -190,6 +190,9 @@ type Status struct {
 	// AdGame the game it advertises, from the commercial lists.
 	Playing string
 	AdGame  string
+	// NextCore / NextPath: while a commercial plays, the game that plays
+	// after it (absent for a video on its own).
+	NextCore, NextPath string
 }
 
 // Session runs one attract session.
@@ -296,6 +299,16 @@ func (s *Session) Music() string {
 		return ""
 	}
 	return s.cfg.Music()
+}
+
+// Upcoming is what the picker already knows comes next, when it does: in
+// commercials mode, the next commercial once it is downloaded. Nothing is
+// picked ahead for this.
+func (s *Session) Upcoming() (picker.Pick, bool) {
+	if u, ok := s.cfg.Picker.(interface{ Upcoming() (picker.Pick, bool) }); ok {
+		return u.Upcoming()
+	}
+	return picker.Pick{}, false
 }
 
 // Cores is the session's corelist and the cores of it still in play.
@@ -898,6 +911,7 @@ func VideoStatus(pick picker.Pick, length func(string) (time.Duration, bool)) St
 	if pick.VideoCore != "" || label != "Video" {
 		st.Playing = "commercial"
 	}
+	st.NextCore, st.NextPath = pick.Core, pick.Path
 	if c, ok := cores.Get(pick.VideoCore); ok {
 		st.Game.Pretty = c.Pretty
 	} else if sys, ok := strings.CutSuffix(label, " commercial"); ok {

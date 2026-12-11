@@ -446,6 +446,24 @@ func (p *Picker) commercial() (picker.Pick, tvcState) {
 	return picker.Pick{Core: q.Core, Path: game, Video: file, VideoCore: q.Core, VideoGame: q.Title}, tvcPicked
 }
 
+// Upcoming is the commercial the next pick plays, when that is certain:
+// commercials alternating with games, the queued one downloaded. (Its
+// pick also launches its game after it.)
+func (p *Picker) Upcoming() (picker.Pick, bool) {
+	p.mu.Lock()
+	q := p.queued
+	alt := p.TVC && p.Freq == "alternate" && len(p.Commercials) > 0
+	p.mu.Unlock()
+	if !alt || q == nil || p.Cached == nil {
+		return picker.Pick{}, false
+	}
+	file, ok := p.Cached(q.Video)
+	if !ok {
+		return picker.Pick{}, false
+	}
+	return picker.Pick{Video: file, VideoCore: q.Core, VideoGame: q.Title}, true
+}
+
 // cachedOther is a commercial already downloaded whose game the session
 // may play, not the one shown last; one of a system this round has not had
 // first, else the one shown longest ago.

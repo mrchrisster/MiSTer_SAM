@@ -422,6 +422,30 @@ func (c *ctrl) corner() []cornerItem {
 	return out
 }
 
+// upNext is what plays next, when samd already knows it: a commercial's
+// game, or the next commercial (and the game it advertises).
+func (c *ctrl) upNext() string {
+	st := c.status
+	if st.Next == "" {
+		return ""
+	}
+	sys := st.NextSystem
+	if sys == "" {
+		sys = strings.ToUpper(st.NextCore)
+	}
+	what := sys
+	if st.NextGame != "" {
+		what += " - " + st.NextGame
+	}
+	if st.Next == "commercial" {
+		if what == "" {
+			return "a commercial"
+		}
+		return "a commercial for " + what
+	}
+	return what
+}
+
 // coreSection is the Cores section at the bottom: the cores SAM plays
 // from, wrapped onto at most two lines and cut with "..." past them. While
 // SAM plays, a core that dropped out (no playable game, after the filters)
@@ -676,6 +700,9 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 				mid = append(mid, label("Paused")+col("33", clock(c.status.Remaining))+" left (space resumes)")
 			} else {
 				mid = append(mid, label("Next game in")+col("32", clock(c.status.Remaining)))
+			}
+			if l := c.upNext(); l != "" {
+				mid = append(mid, label("Up next")+l)
 			}
 			if len(games) > 0 {
 				games = games[:len(games)-1] // the current game

@@ -795,6 +795,15 @@ type StatusData struct {
 	// CoreMuted: the session holds each game's own (core) volume at its
 	// minimum (mute=core, music on, or the controller's m key).
 	CoreMuted bool `json:"core_muted,omitempty"`
+	// Next is what plays next, when SAM already knows (nothing is picked
+	// ahead for it): while a commercial plays, its game ("game"); while a
+	// game plays in commercials mode, the next commercial once it is
+	// downloaded ("commercial", NextGame the game it advertises). Absent
+	// otherwise.
+	Next       string `json:"next,omitempty"`
+	NextCore   string `json:"next_core,omitempty"`
+	NextSystem string `json:"next_system,omitempty"`
+	NextGame   string `json:"next_game,omitempty"`
 }
 
 func (d *Daemon) status() StatusData {
@@ -844,6 +853,18 @@ func (d *Daemon) status() StatusData {
 		}
 		if p, ok := d.history.Previous(); ok {
 			out.PrevGame, out.PrevCore = p.Name, p.Core
+		}
+		switch {
+		case st.Playing != "game" && st.NextCore != "":
+			out.Next, out.NextCore = "game", st.NextCore
+			out.NextGame = strings.TrimSuffix(filepath.Base(st.NextPath), filepath.Ext(st.NextPath))
+		case st.Playing == "game":
+			if pk, ok := s.Upcoming(); ok {
+				out.Next, out.NextCore, out.NextGame = "commercial", pk.VideoCore, pk.VideoGame
+			}
+		}
+		if c, ok := cores.Get(out.NextCore); ok {
+			out.NextSystem = c.Pretty
 		}
 	}
 	return out
