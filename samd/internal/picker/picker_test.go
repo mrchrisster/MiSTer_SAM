@@ -13,7 +13,9 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/index"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/lists"
@@ -553,5 +555,59 @@ func TestFirstPickNoGamesAnywhere(t *testing.T) {
 		Quick: func(string) []string { return nil }})
 	if _, err := p.Next(); !errors.Is(err, ErrNoGames) {
 		t.Fatalf("got %v", err)
+	}
+}
+
+// syncStore is a MemStore safe for the background builds.
+type syncStore struct {
+	mu sync.Mutex
+	m  MemStore
+}
+
+func (s *syncStore) Load(core string) ([]string, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.m.Load(core)
+}
+
+func (s *syncStore) Save(core string, games []string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.m.Save(core, games)
+}
+
+// While the background builds run, a pick never waits for a core's scan
+// when another core is ready (office MiSTer: a pick came 32 s late).
+func TestPicksDontWaitForTheBackgroundBuild(t *testing.T) {
+	release := make(chan struct{})
+	defer close(release)
+	store := &syncStore{m: MemStore{"snes": games("snes", 20, ".sfc"), "gb": games("gb", 20, ".gb")}}
+	p := testPicker(Config{Corelist: []string{"nes", "snes", "gb"}, Store: store, Background: true,
+		Build: func(core string) ([]string, error) {
+			<-release // the scan of nes takes "minutes"
+			return games(core, 5, ".nes"), nil
+		}})
+	done := make(chan []string)
+	go func() {
+		var got []string
+		for i := 0; i < 12; i++ {
+			pk, err := p.Next()
+			if err != nil {
+				got = append(got, err.Error())
+				break
+			}
+			got = append(got, pk.Core)
+		}
+		done <- got
+	}()
+	select {
+	case got := <-done:
+		for _, c := range got {
+			if c != "snes" && c != "gb" {
+				t.Fatalf("picked %v while nes was scanning", got)
+			}
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("a pick waited for the nes scan")
 	}
 }
