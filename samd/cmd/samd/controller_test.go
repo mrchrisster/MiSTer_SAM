@@ -334,6 +334,35 @@ func TestControllerMusicCorner(t *testing.T) {
 	}
 }
 
+// m mutes or unmutes the session's games; a mute shows in the corner.
+func TestControllerMuteKey(t *testing.T) {
+	var sent []control.Request
+	st := map[string]any{"active": true, "core": "nes", "game": "Zelda", "mode": "normal", "muted": true}
+	c := &ctrl{call: func(r control.Request) (control.Reply, error) {
+		sent = append(sent, r)
+		return control.OK(st), nil
+	}, color: true}
+	c.refresh()
+	c.key("m")
+	if sent[len(sent)-1].Cmd != "sound" {
+		t.Fatalf("m sent %q", sent[len(sent)-1].Cmd)
+	}
+	var b strings.Builder
+	c.render(&b, 24, 120, nil)
+	out := ansi.ReplaceAllString(b.String(), "")
+	if !strings.Contains(out, "Sound Muted") || !strings.Contains(out, "m unmute") {
+		t.Fatalf("muted not shown:\n%s", out)
+	}
+	st["muted"] = false
+	c.refresh()
+	b.Reset()
+	c.render(&b, 24, 120, nil)
+	out = ansi.ReplaceAllString(b.String(), "")
+	if strings.Contains(out, "Sound Muted") || !strings.Contains(out, "m mute") {
+		t.Fatalf("sound on shown as muted:\n%s", out)
+	}
+}
+
 // The cores are a section at the bottom, like Input and Earlier: while
 // SAM plays, those that dropped out are marked; while it waits, the
 // corelist. A long list wraps onto two lines and is cut after them.

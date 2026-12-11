@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 type sockLog struct {
@@ -101,7 +102,7 @@ while read line < "$pipe"; do echo "$line" >> "`+root+`/ttylog"; [ "$line" = sto
 	if got := bgm.all(); got != "status" {
 		t.Fatalf("sent to bgm.sh: %q", got)
 	}
-	if len(r.m.Binds) > 0 && r.m.Mounted(root+Mister+"/music/bgm.ini") {
+	if r.m.Mounted(root + Mister + "/music/bgm.ini") {
 		t.Fatal("bgm.ini bound")
 	}
 	if _, err := os.Stat(r.root + "/tmp/tty2oled_sleep"); err != nil {
@@ -194,4 +195,74 @@ func TestMusicKey(t *testing.T) {
 			t.Errorf("%q: %v", in, got)
 		}
 	}
+}
+
+// The controller's mute key: global mute flips at once; a core-muted game
+// is loaded again with its sound; the session keeps the choice, the ini is
+// never changed.
+func TestMuteKey(t *testing.T) {
+	r := newRig(t, baseIni)
+	defer r.shutdown(t)
+	if rep := r.call(t, "sound", ""); rep.OK {
+		t.Fatal("sound with no session")
+	}
+	r.call(t, "start", "")
+	r.waitFor(t, "a game", func() bool { return r.status(t).Core != "" })
+	vol := r.root + ConfigDir + "/Volume.dat"
+	r.waitFor(t, "muted", func() bool { return r.status(t).Muted && r.m.Mounted(vol) })
+	if rep := r.call(t, "sound", ""); !rep.OK {
+		t.Fatal(rep.Error)
+	}
+	r.waitFor(t, "sound on", func() bool { return !r.status(t).Muted && !r.m.Mounted(vol) })
+	// The next game keeps its sound.
+	r.call(t, "next", "")
+	r.waitFor(t, "a second game", func() bool {
+		n := 0
+		for _, c := range r.cmd.all() {
+			if strings.HasPrefix(c, "load_core") {
+				n++
+			}
+		}
+		return n >= 2
+	})
+	time.Sleep(200 * time.Millisecond)
+	if r.m.Mounted(vol) || r.status(t).Muted {
+		t.Fatal("muted again on the next game")
+	}
+	r.call(t, "mute", "")
+	r.waitFor(t, "muted again", func() bool { return r.status(t).Muted && r.m.Mounted(vol) })
+	if b, _ := os.ReadFile(r.root + IniPath); !strings.Contains(string(b), `mute="Yes"`) {
+		t.Fatal("ini changed")
+	}
+}
+
+func TestMuteKeyCore(t *testing.T) {
+	var root string
+	r := newRigWith(t, baseIni+`music="Yes"
+`, func(dir string) { root = dir; put(t, root, Mister+"/music/a.mp3", "x") },
+		func(o *Options) { musicLog(root)(o) })
+	defer r.shutdown(t)
+	r.call(t, "start", "")
+	r.waitFor(t, "a game", func() bool { return r.status(t).Core != "" })
+	cfg := func() bool {
+		for _, dst := range r.m.Targets() {
+			if strings.HasSuffix(dst, "_volume.cfg") {
+				return true
+			}
+		}
+		return false
+	}
+	r.waitFor(t, "core muted", func() bool { return r.status(t).Muted && cfg() })
+	loads := func() int {
+		n := 0
+		for _, c := range r.cmd.all() {
+			if strings.HasPrefix(c, "load_core") {
+				n++
+			}
+		}
+		return n
+	}
+	before := loads()
+	r.call(t, "unmute", "")
+	r.waitFor(t, "sound on, game reloaded", func() bool { return !r.status(t).Muted && !cfg() && loads() == before+1 })
 }

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 )
 
@@ -151,11 +152,14 @@ type Fake struct {
 	FailBind   bool
 	FailUmount bool
 	Log        []string
+	mu         sync.Mutex // the methods may run beside a test's checks
 }
 
 func NewFake() *Fake { return &Fake{Binds: map[string]string{}} }
 
 func (f *Fake) Bind(src, dst string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.Log = append(f.Log, "bind "+dst)
 	if f.FailBind {
 		return syscall.EPERM
@@ -169,6 +173,8 @@ func (f *Fake) Bind(src, dst string) error {
 }
 
 func (f *Fake) Unmount(dst string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.Log = append(f.Log, "umount "+dst)
 	if f.FailUmount {
 		return syscall.EBUSY
@@ -186,14 +192,29 @@ func (f *Fake) Unmount(dst string) error {
 	return nil
 }
 
-func (f *Fake) Mounted(dst string) bool { _, ok := f.Binds[dst]; return ok }
+func (f *Fake) Mounted(dst string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	_, ok := f.Binds[dst]
+	return ok
+}
 
-func (f *Fake) Owned(dst, src string) bool { return f.Binds[dst] == src && src != "" }
+func (f *Fake) Owned(dst, src string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.Binds[dst] == src && src != ""
+}
 
-func (f *Fake) Targets() []string { return append([]string(nil), f.Order...) }
+func (f *Fake) Targets() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.Order...)
+}
 
 // Resolve returns the file a reader of p would see.
 func (f *Fake) Resolve(p string) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if s, ok := f.Binds[p]; ok {
 		return s
 	}

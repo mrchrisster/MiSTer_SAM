@@ -100,6 +100,7 @@ type Launcher struct {
 	ReadyWait time.Duration
 	lastIno   uint64 // the FIFO the last load_core went into; 0: Main ready
 	readyMu   sync.Mutex
+	muteMu    sync.Mutex
 
 	wg sync.WaitGroup
 }
@@ -255,6 +256,20 @@ func NeoGeoTitle(path string) string {
 	return neoGeoTitles[best]
 }
 
+// MuteMode is the mute the next launch applies; SetMute changes it while
+// a session runs (the controller's mute key).
+func (l *Launcher) MuteMode() audio.Mode {
+	l.muteMu.Lock()
+	defer l.muteMu.Unlock()
+	return l.Mute
+}
+
+func (l *Launcher) SetMute(m audio.Mode) {
+	l.muteMu.Lock()
+	l.Mute = m
+	l.muteMu.Unlock()
+}
+
 // Launch starts the game. Background key presses stop when ctx ends; call
 // Wait before exiting.
 func (l *Launcher) Launch(ctx context.Context, core, path string) (Game, error) {
@@ -265,8 +280,8 @@ func (l *Launcher) Launch(ctx context.Context, core, path string) (Game, error) 
 	if err := l.stage(g); err != nil {
 		return g, err
 	}
-	if l.Audio != nil && l.Mute != audio.Off && g.MuteTarget != "" {
-		if err := l.Audio.Mute(l.Mute, g.MuteTarget); err != nil {
+	if mode := l.MuteMode(); l.Audio != nil && mode != audio.Off && g.MuteTarget != "" {
+		if err := l.Audio.Mute(mode, g.MuteTarget); err != nil {
 			l.logf("mute %s: %v", g.MuteTarget, err)
 		}
 	}

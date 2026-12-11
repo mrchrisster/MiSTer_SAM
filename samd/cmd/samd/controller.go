@@ -144,6 +144,8 @@ func (c *ctrl) key(k string) {
 		c.do("play")
 	case "i":
 		c.do("ignore")
+	case "m":
+		c.do("sound")
 	case "x":
 		// x stops SAM, or starts it when it isn't running (s is search).
 		if c.running && c.status.Active {
@@ -393,6 +395,9 @@ func (c *ctrl) corner() []cornerItem {
 	default:
 		out = append(out, cornerItem{"Music", c.status.Music, "36"})
 	}
+	if c.status.Active && c.status.Muted {
+		out = append(out, cornerItem{"Sound", "Muted", "33"})
+	}
 	return out
 }
 
@@ -559,6 +564,10 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 			var parts []string
 			for _, it := range corner {
 				parts = append(parts, it.text(1000, col))
+			}
+			// The last items go first when the line is too short for all.
+			for len(parts) > 1 && width(left)+4+width(strings.Join(parts, "  ")) > cols-1 {
+				parts = parts[:len(parts)-1]
 			}
 			if len(parts) > 0 {
 				left = right(left, strings.Join(parts, "  "), cols)
@@ -747,7 +756,11 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 		if !c.running || !c.status.Active {
 			startStop = "start"
 		}
-		help := keys("n", "next", "b", "back", "p", "play", "space", "pause", "i", "ignore", "s", "search", "x", startStop, "d", "debug", "q", "quit")
+		mute := "mute"
+		if c.status.Muted {
+			mute = "unmute"
+		}
+		help := keys("n", "next", "b", "back", "p", "play", "space", "pause", "i", "ignore", "s", "search", "m", mute, "x", startStop, "d", "debug", "q", "quit")
 		if c.note != "" {
 			help += "  " + col("33", "["+c.note+"]")
 		}

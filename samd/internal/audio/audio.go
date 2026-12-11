@@ -411,6 +411,17 @@ func (a *Audio) releaseCores(keep string) error {
 	return errors.Join(errs...)
 }
 
+// CoreMuted reports whether SAM holds a core's volume muted.
+func (a *Audio) CoreMuted() bool {
+	for _, t := range a.Mount.Targets() {
+		if strings.HasSuffix(t, "_volume.cfg") && filepath.Dir(t) == filepath.Clean(a.coreDir()) &&
+			a.Mount.Owned(t, filepath.Join(a.coreSrcDir(), filepath.Base(t))) {
+			return true
+		}
+	}
+	return false
+}
+
 // Restore puts all sound back: core binds and the global mute.
 func (a *Audio) Restore() error {
 	return errors.Join(a.releaseCores(""), a.RestoreGlobal())

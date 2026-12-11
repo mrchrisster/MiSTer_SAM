@@ -374,6 +374,28 @@ func (d *Daemon) startGame(core, path string, idle bool) error {
 	return nil
 }
 
+// applySound puts the sound setting the mute key chose on the game
+// showing: the global mute flips at once; a core reads its own volume only
+// as it loads, so a core muted or unmuted is loaded again.
+func (d *Daemon) applySound(l *launch.Launcher, a *audio.Audio, g launch.Game) {
+	mode := l.MuteMode()
+	reload := a.CoreMuted() || mode == audio.Core
+	var err error
+	if mode == audio.Off {
+		err = a.Restore()
+	} else if g.MuteTarget != "" {
+		err = a.Mute(mode, g.MuteTarget)
+	}
+	if err != nil {
+		d.o.Log("sound: %v", err)
+	}
+	if reload && g.Cmd != "" {
+		if err := l.Relaunch(g); err != nil {
+			d.o.Log("reloading %s for its sound: %v", g.Name, err)
+		}
+	}
+}
+
 // musicOn is the ini's music setting: music=, or the older bgm=.
 func musicOn(v ini.Values) bool {
 	if _, ok := v["music"]; ok {
@@ -496,6 +518,10 @@ func (d *Daemon) build() (*session.Session, error) {
 			}
 		}
 	}
+	mutedMode := muteMode
+	if mutedMode == audio.Off {
+		mutedMode = audio.Global
+	}
 	hideBoot := v.Bool("disablebootrom", true)
 	ext := d.extras(v, bgmOn)
 	static := d.staticWatch(v, mode, gameTimer)
@@ -525,6 +551,18 @@ func (d *Daemon) build() (*session.Session, error) {
 		PlayCurrent:    v.Bool("playcurrentgame", false),
 		IgnoreWhenSkip: v.Bool("ignore_when_skip", false),
 		MuteCore:       muteMode == audio.Core,
+		// The controller's mute key: sound on, or this session's mute (the
+		// global one when the ini has none), until the session ends.
+		CoreMuted: func() bool { return l.MuteMode() == audio.Core },
+		SoundOn:   func() bool { return l.MuteMode() == audio.Off },
+		SetSound: func(on bool) {
+			if on {
+				l.SetMute(audio.Off)
+			} else {
+				l.SetMute(mutedMode)
+			}
+		},
+		Sound: func(g launch.Game) { d.applySound(l, a, g) },
 		Prepare: func() error {
 			ext.start()
 			// After a reload the old settings' mute and boot ROM binds are
@@ -731,6 +769,9 @@ type StatusData struct {
 	// the player names nothing; absent without BGM. While no session
 	// runs, "on" when the ini turns BGM on.
 	Music string `json:"music,omitempty"`
+	// Muted: games play muted now (the ini's mute, or the controller's
+	// mute key), while a session runs.
+	Muted bool `json:"muted,omitempty"`
 }
 
 func (d *Daemon) status() StatusData {
@@ -757,6 +798,7 @@ func (d *Daemon) status() StatusData {
 	st := s.Status()
 	out.Active = true
 	out.Mode, out.Rating, out.Music = s.Mode(), s.Rating(), s.Music()
+	out.Muted = !s.SoundOn()
 	out.Corelist, out.Cores = s.Cores()
 	if out.Rating == "no" {
 		out.Rating = ""
@@ -853,6 +895,22 @@ func (d *Daemon) handle(r control.Request) control.Reply {
 			return control.Fail("SAM is not running")
 		}
 		return control.OK(nil)
+	case "mute", "unmute", "sound":
+		// The controller's mute key: "sound" toggles. The session keeps it
+		// until it ends; the ini's mute is never changed.
+		d.mu.Lock()
+		s := d.cur
+		d.mu.Unlock()
+		if s == nil {
+			return control.Fail("SAM is not running")
+		}
+		on := r.Cmd == "unmute" || r.Cmd == "sound" && !s.SoundOn()
+		if !s.SetSound(on) {
+			return control.Fail("no sound setting to change")
+		}
+		d.o.Log("sound %s (the controller)", map[bool]string{true: "on", false: "muted"}[on])
+		d.deliver(session.Event{Kind: session.CmdSound})
+		return control.OK(map[string]bool{"muted": !on})
 	case "next", "skip", "play", "playcurrent", "ignore", "pause":
 		kind := map[string]session.EventKind{"next": session.CmdNext, "skip": session.CmdNext,
 			"play": session.CmdPlay, "playcurrent": session.CmdPlay, "ignore": session.CmdIgnore,

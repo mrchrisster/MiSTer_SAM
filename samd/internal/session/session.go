@@ -45,6 +45,7 @@ const (
 	CmdIgnore // never show this game again, then skip
 	CmdPause  // stop or restart the game timer (the controller's space)
 	CmdPrev   // go back to the game before this one
+	CmdSound  // the controller's mute key: apply the sound setting to the game showing
 	// CoreChanged: something other than SAM loaded a core (the user from
 	// the OSD, a script, MiSTer Remote). SAM steps aside and leaves it.
 	CoreChanged
@@ -52,7 +53,7 @@ const (
 
 func (k EventKind) String() string {
 	return [...]string{"start button", "next button", "controller", "keyboard", "mouse", "zaparoo", "prev button",
-		"next", "play", "stop", "ignore", "pause", "previous game", "core loaded by something else"}[k]
+		"next", "play", "stop", "ignore", "pause", "previous game", "sound", "core loaded by something else"}[k]
 }
 
 // Ending says how a session ended.
@@ -107,6 +108,16 @@ type Config struct {
 	PlayCurrent                            bool // ini playcurrentgame: any input keeps the game
 	IgnoreWhenSkip                         bool // ini ignore_when_skip
 	MuteCore                               bool // mute=core: a kept game is reloaded to get its sound back
+	// CoreMuted, when set, replaces MuteCore (the controller's mute key
+	// changes it during a session).
+	CoreMuted func() bool
+	// Sound applies the sound setting, which the mute key just changed, to
+	// the game showing (CmdSound).
+	Sound func(g launch.Game)
+	// SoundOn and SetSound read and change the sound setting (the mute
+	// key); the next launch follows it, CmdSound applies it at once.
+	SoundOn  func() bool
+	SetSound func(on bool)
 
 	Prepare       func() error              // before the first game: boot ROMs, crash repair
 	Restore       func() error              // sound and boot ROMs back; must be safe to repeat
@@ -251,6 +262,24 @@ func (s *Session) Status() Status {
 // Mode and Rating are the session's mode and rating filter, as built.
 func (s *Session) Mode() string   { return s.cfg.Mode }
 func (s *Session) Rating() string { return s.cfg.Rating }
+
+// SoundOn reports whether games play with sound now.
+func (s *Session) SoundOn() bool {
+	if s.cfg.SoundOn == nil {
+		return true
+	}
+	return s.cfg.SoundOn()
+}
+
+// SetSound changes the sound setting for the rest of the session; it
+// reports false when the session has none to change.
+func (s *Session) SetSound(on bool) bool {
+	if s.cfg.SetSound == nil {
+		return false
+	}
+	s.cfg.SetSound(on)
+	return true
+}
 
 // Music is the background music's state, "" when the session has none.
 func (s *Session) Music() string {
@@ -518,7 +547,7 @@ wait:
 			break wait
 		case e := <-events:
 			// Pause and "previous game" mean nothing to a video.
-			if s.listening(e.Kind) && e.Kind != CmdPause && !e.Kind.prev() {
+			if s.listening(e.Kind) && !e.Kind.local() && !e.Kind.prev() {
 				ev, ok = e, true
 				break wait
 			}
@@ -580,6 +609,12 @@ func (s *Session) countdown(ctx context.Context, events <-chan Event, g launch.G
 			}
 		case ev := <-events:
 			if !s.listening(ev.Kind) || !s.usable(ev) {
+				continue
+			}
+			if ev.Kind == CmdSound {
+				if s.cfg.Sound != nil {
+					s.cfg.Sound(g)
+				}
 				continue
 			}
 			if ev.Kind == CmdPause {
@@ -678,6 +713,10 @@ func (s *Session) react(ev Event, g launch.Game) (Ending, string, string) {
 
 func (k EventKind) prev() bool { return k == InputPrev || k == CmdPrev }
 
+// local events change the game showing, never which game: the timer
+// (pause) and the sound.
+func (k EventKind) local() bool { return k == CmdPause || k == CmdSound }
+
 // usable drops a "previous game" with no game to go back to: the game on
 // screen keeps playing, as if nothing was pressed.
 func (s *Session) usable(ev Event) bool {
@@ -719,7 +758,11 @@ func (s *Session) finish(end Ending, g launch.Game) {
 	switch end {
 	case EndPlay:
 		restore()
-		if s.cfg.MuteCore && g.Cmd != "" {
+		muteCore := s.cfg.MuteCore
+		if s.cfg.CoreMuted != nil {
+			muteCore = s.cfg.CoreMuted()
+		}
+		if muteCore && g.Cmd != "" {
 			// The core read its muted volume.cfg at load: load it again.
 			if err := s.cfg.Launcher.Relaunch(g); err != nil {
 				s.cfg.Log("reloading %s: %v", g.Name, err)
@@ -814,7 +857,7 @@ func (s *Session) firstEvent(events <-chan Event) (Event, bool) {
 	for {
 		select {
 		case ev := <-events:
-			if ev.Kind != CmdPause && s.listening(ev.Kind) && s.usable(ev) {
+			if !ev.Kind.local() && s.listening(ev.Kind) && s.usable(ev) {
 				return ev, true
 			}
 		default:
@@ -828,7 +871,7 @@ func (s *Session) dropInput(events <-chan Event) (Event, bool) {
 		select {
 		case ev := <-events:
 			// Commands and a Zaparoo tap are never stale.
-			if ev.Kind >= CmdNext && ev.Kind != CmdPause && s.usable(ev) || ev.Kind == InputZaparoo {
+			if ev.Kind >= CmdNext && !ev.Kind.local() && s.usable(ev) || ev.Kind == InputZaparoo {
 				return ev, true
 			}
 		default:
