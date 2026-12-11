@@ -284,6 +284,83 @@ function init_data() {
         ["mgls"]="Custom MGL"
 	)
 
+	declare -glA SV_TVC=(
+		["arcade"]="arcade"
+		["atari2600"]="atari vcs"
+		["atari5200"]="atari 5200"
+		["atari7800"]="atari 7800"
+		["atarilynx"]="atari lynx"
+		["gb"]="gb\|game boy"
+		["gbc"]="gb\|game boy"
+		["genesis"]="genesis"
+		["gg"]="sega game"
+		["megacd"]="megacd"
+		["n64"]="n64-\|n64"
+		["nes"]="^nes-\| nes"
+		["psx"]="psx\|playstation"
+		["s32x"]="sega 32x"
+		["saturn"]="sega saturn"
+		["sgb"]="super game boy\|gb-super game boy\|snes-super game boy"
+		["sms"]="sega master"
+		["snes"]="snes"
+		["tgfx16"]="turboduo\|turbografx-16"
+		["tgfx16cd"]="turboduo"
+	)
+
+	RATED_FILES=(
+		amiga_rated.txt
+		ao486_rated.txt
+		arcade_rated.txt
+		fds_rated.txt
+		gb_rated.txt
+		gba_rated.txt
+		gbc_rated.txt
+		genesis_rated.txt
+		gg_rated.txt
+		megacd_rated.txt
+		n64_mature.txt
+		n64_rated.txt
+		neogeo_rated.txt
+		nes_rated.txt
+		psx_rated.txt
+		saturn_mature.txt
+		saturn_rated.txt
+		sms_rated.txt
+		snes_rated.txt
+		tgfx16_rated.txt
+		tgfx16cd_mature.txt
+		tgfx16cd_rated.txt
+	)
+
+	BLACKLIST_FILES=(
+		amiga_blacklist.txt
+		arcade_blacklist.txt
+		fds_blacklist.txt
+		gba_blacklist.txt
+		genesis_blacklist.txt
+		megacd_blacklist.txt
+		n64_blacklist.txt
+		neogeo_blacklist.txt
+		nes_blacklist.txt
+		psx_blacklist.txt
+		s32x_blacklist.txt
+		sms_blacklist.txt
+		snes_blacklist.txt
+		tgfx16_blacklist.txt
+		tgfx16cd_blacklist.txt
+	)
+
+}
+
+# init_data_cores: the per-core tables the menu never reads (file
+# extensions, path filters, launch paths, MGL details, NeoGeo titles, ...),
+# for the commands and the tools that source this script. Kept out of the
+# menu's start: defining ~700 table entries was a quarter of this
+# script's own start-up time.
+declare -gi SAM_DATA_CORES=0
+function init_data_cores() {
+	(( SAM_DATA_CORES )) && return 0
+	SAM_DATA_CORES=1
 	# Core to file extension mappings
 	declare -glA CORE_EXT=(
 		["amigacd32"]="chd,cue" 
@@ -1011,72 +1088,6 @@ function init_data() {
 		["zupapa"]="Zupapa!"
 	)
 	
-	declare -glA SV_TVC=(
-		["arcade"]="arcade"
-		["atari2600"]="atari vcs"
-		["atari5200"]="atari 5200"
-		["atari7800"]="atari 7800"
-		["atarilynx"]="atari lynx"
-		["gb"]="gb\|game boy"
-		["gbc"]="gb\|game boy"
-		["genesis"]="genesis"
-		["gg"]="sega game"
-		["megacd"]="megacd"
-		["n64"]="n64-\|n64"
-		["nes"]="^nes-\| nes"
-		["psx"]="psx\|playstation"
-		["s32x"]="sega 32x"
-		["saturn"]="sega saturn"
-		["sgb"]="super game boy\|gb-super game boy\|snes-super game boy"
-		["sms"]="sega master"
-		["snes"]="snes"
-		["tgfx16"]="turboduo\|turbografx-16"
-		["tgfx16cd"]="turboduo"
-	)
-
-	RATED_FILES=(
-		amiga_rated.txt
-		ao486_rated.txt
-		arcade_rated.txt
-		fds_rated.txt
-		gb_rated.txt
-		gba_rated.txt
-		gbc_rated.txt
-		genesis_rated.txt
-		gg_rated.txt
-		megacd_rated.txt
-		n64_mature.txt
-		n64_rated.txt
-		neogeo_rated.txt
-		nes_rated.txt
-		psx_rated.txt
-		saturn_mature.txt
-		saturn_rated.txt
-		sms_rated.txt
-		snes_rated.txt
-		tgfx16_rated.txt
-		tgfx16cd_mature.txt
-		tgfx16cd_rated.txt
-	)
-
-	BLACKLIST_FILES=(
-		amiga_blacklist.txt
-		arcade_blacklist.txt
-		fds_blacklist.txt
-		gba_blacklist.txt
-		genesis_blacklist.txt
-		megacd_blacklist.txt
-		n64_blacklist.txt
-		neogeo_blacklist.txt
-		nes_blacklist.txt
-		psx_blacklist.txt
-		s32x_blacklist.txt
-		sms_blacklist.txt
-		snes_blacklist.txt
-		tgfx16_blacklist.txt
-		tgfx16cd_blacklist.txt
-	)
-
 }
 
 
@@ -1346,6 +1357,11 @@ function parse_cmd() {
   # 2) Normalize
   local first="${1,,}"
   shift
+  # The menu needs only init_data's tables; any other command gets them all.
+  case "${first}" in
+    menu|back|menu_*) ;;
+    *) init_data_cores ;;
+  esac
 
   # 3) Single core shorthand
   if [[ -n ${CORE_PRETTY[$first]} ]]; then
@@ -3607,9 +3623,12 @@ init_paths
 init_data
 
 if [[ "$update_gamelists_during_play" == "Yes" ]]; then
+        init_data_cores
         schedule_gamelist_updates
 fi
 
 if [ "${1,,}" != "--source-only" ]; then
 	parse_cmd "${@}" # Parse command line parameters for input
+else
+	init_data_cores # tools that source this script use every table
 fi
