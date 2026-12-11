@@ -80,6 +80,9 @@ type Picker struct {
 	started  bool
 	why      map[string]string // why each dropped core dropped out
 
+	building atomic.Bool // the background builds have not finished
+	loaded   sync.Map    // core -> true: master returned its games this session
+
 	playMu   sync.Mutex
 	playable map[string][]string // Playable's lists, built once a session
 
@@ -146,7 +149,9 @@ func (p *Picker) next(want string) (Pick, error) {
 		p.started = true
 		pick, ok := p.first()
 		if p.cfg.Background {
+			p.building.Store(true)
 			go func() {
+				defer p.building.Store(false)
 				time.Sleep(p.cfg.BackgroundDelay)
 				p.buildMissing()
 			}()
@@ -163,6 +168,15 @@ func (p *Picker) next(want string) (Pick, error) {
 				return Pick{}, p.noGames()
 			}
 			core = p.pickCore()
+			if p.building.Load() && !p.loadedCore(core) {
+				// While the background builds run, a core whose list
+				// isn't built yet would wait for its scan (on the office
+				// MiSTer a pick came 32 s late): play a core that is
+				// ready instead, if there is one.
+				if alt := p.readyCore(); alt != "" {
+					core = alt
+				}
+			}
 		}
 		pick, err := p.pickGame(core)
 		if err == nil {
@@ -241,6 +255,14 @@ func (p *Picker) weighted(from []string) string {
 }
 
 func (p *Picker) master(core string) []string {
+	games := p.loadOrBuild(core)
+	if len(games) > 0 {
+		p.loaded.Store(core, true)
+	}
+	return games
+}
+
+func (p *Picker) loadOrBuild(core string) []string {
 	if games, ok := p.cfg.Store.Load(core); ok && len(games) > 0 {
 		return games
 	}
@@ -252,6 +274,33 @@ func (p *Picker) master(core string) []string {
 		return games
 	}
 	return p.rebuild(core)
+}
+
+// loadedCore reports a core whose games are at hand without a scan: a
+// session source, or a list master returned this session.
+func (p *Picker) loadedCore(core string) bool {
+	if _, ok := p.cfg.Sources[core]; ok {
+		return true
+	}
+	_, ok := p.loaded.Load(core)
+	return ok
+}
+
+// readyCore is a random loaded core, from this round's rotation if one
+// is there, else from the active cores; "" when none is loaded.
+func (p *Picker) readyCore() string {
+	for _, from := range [][]string{p.rotation, p.active} {
+		var ready []string
+		for _, c := range from {
+			if c != p.last && p.loadedCore(c) {
+				ready = append(ready, c)
+			}
+		}
+		if len(ready) > 0 {
+			return ready[p.cfg.Rand.IntN(len(ready))]
+		}
+	}
+	return ""
 }
 
 // building holds one lock per core, shared by every session's picker, so
@@ -271,7 +320,11 @@ func (p *Picker) ready(core string) bool {
 		return true
 	}
 	games, ok := p.cfg.Store.Load(core)
-	return ok && len(games) > 0
+	if ok && len(games) > 0 {
+		p.loaded.Store(core, true)
+		return true
+	}
+	return false
 }
 
 // first is the session's first game, picked so the start does not wait
