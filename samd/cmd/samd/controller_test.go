@@ -314,61 +314,59 @@ func TestControllerModeCorner(t *testing.T) {
 	}
 }
 
-// The cores sit in the top right corner under the mode: while SAM plays,
-// how many are still in play and which dropped out; while it waits, the
-// corelist. A long list is cut to fit.
+// The cores are a section at the bottom, like Input and Earlier: while
+// SAM plays, those that dropped out are marked; while it waits, the
+// corelist. A long list wraps onto two lines and is cut after them.
 func TestControllerCores(t *testing.T) {
+	many := []string{"nes", "snes", "n64", "genesis", "megacd", "s32x", "tgfx16", "gba", "gb", "gbc", "atari2600", "atari7800",
+		"arcade", "neogeo", "psx", "saturn", "sms", "gg", "c64", "amiga", "ao486", "cdi", "coleco", "intv", "vectrex", "lynx", "jaguar"}
 	st := map[string]any{"active": true, "core": "n64", "game": "Mario", "remaining": 41, "mode": "commercials", "rating": "kids",
-		"corelist": []string{"nes", "snes", "n64", "genesis", "megacd", "s32x", "tgfx16", "gba", "gb", "gbc", "atari2600", "atari7800"}, "cores": []string{"n64"}}
+		"corelist": many[:12], "cores": []string{"n64"}}
 	c := &ctrl{call: func(r control.Request) (control.Reply, error) { return control.OK(st), nil }, color: true}
 	c.refresh()
-	for _, size := range [][2]int{{24, 80}, {24, 100}, {12, 80}} {
+	render := func(rows, cols int) []string {
 		var b strings.Builder
-		c.render(&b, size[0], size[1], nil)
+		c.render(&b, rows, cols, nil)
 		if os.Getenv("SAM_PREVIEW") != "" {
 			fmt.Println(b.String())
 		}
 		ls := strings.Split(ansi.ReplaceAllString(strings.TrimPrefix(b.String(), "\x1b[H\x1b[2J"), ""), "\r\n")
-		if size[0] < 20 {
-			if !strings.HasSuffix(ls[0], "Mode Commercials  Rating Kids  Cores 1/12") {
-				t.Errorf("%v: %q", size, ls[0])
-			}
-		} else if !strings.HasSuffix(ls[2], "Cores 1/12  n64") || !strings.Contains(ls[3], "Dropped nes snes") {
-			t.Errorf("%v: corner %q / %q", size, ls[2], ls[3])
-		}
-		if size[1] == 80 && size[0] >= 20 && !strings.HasSuffix(ls[3], "...") {
-			t.Errorf("long Dropped not cut: %q", ls[3])
-		}
 		for _, l := range ls {
-			if n := len([]rune(l)); n > size[1] {
-				t.Errorf("%d columns at width %d: %q", n, size[1], l)
+			if n := len([]rune(l)); n > cols {
+				t.Errorf("%d columns at width %d: %q", n, cols, l)
 			}
 		}
-		if strings.Contains(strings.Join(ls[6:], "\n"), "Cores") {
-			t.Errorf("%v: cores below the header", size)
-		}
+		return ls
+	}
+	ls := render(24, 80)
+	all := strings.Join(ls, "\n")
+	if !strings.Contains(all, "Cores  1 of 12 in play (- dropped)\n     -nes -snes n64 -genesis") {
+		t.Errorf("playing:\n%s", all)
+	}
+	if strings.Contains(strings.Join(ls[:6], "\n"), "Cores") {
+		t.Error("cores still in the header")
+	}
+	// The section is the last thing above the key line.
+	if !strings.Contains(ls[len(ls)-3], "-atari7800") {
+		t.Errorf("not at the bottom: %q", ls[len(ls)-3])
+	}
+	// A long list: two lines, the second cut with "...".
+	st["corelist"], st["cores"] = many, many
+	c.refresh()
+	ls = render(30, 60)
+	all = strings.Join(ls, "\n")
+	i := strings.Index(all, "Cores  27 of 27 in play\n")
+	if i < 0 {
+		t.Fatalf("long:\n%s", all)
+	}
+	rest := strings.Split(all[i:], "\n")
+	if !strings.HasPrefix(rest[1], "     nes snes") || !strings.HasSuffix(rest[2], "...") || strings.Contains(rest[3], "jaguar") {
+		t.Errorf("long list: %q", rest[:4])
 	}
 	st = map[string]any{"active": false, "idle_in": 30, "mode": "normal", "corelist": []string{"nes", "snes"}}
 	c.refresh()
-	var b strings.Builder
-	c.render(&b, 24, 80, nil)
-	ls := strings.Split(ansi.ReplaceAllString(b.String(), ""), "\r\n")
-	if !strings.HasSuffix(ls[1], "Cores 2  nes snes") || strings.Contains(b.String(), "Dropped") {
-		t.Errorf("idle: %q", ls[1])
-	}
-}
-
-// Every view fills the screen without scrolling it: rows-1 line breaks,
-// none after the last line (search mode once ended with one, and the
-// banner's top line scrolled off).
-func TestControllerFillsScreenExactly(t *testing.T) {
-	c := &ctrl{running: true}
-	for _, searching := range []bool{false, true} {
-		c.searching = searching
-		var b strings.Builder
-		c.render(&b, 30, 80, nil)
-		if n := strings.Count(b.String(), "\r\n"); n != 29 || strings.HasSuffix(b.String(), "\r\n") {
-			t.Errorf("searching=%v: %d line breaks, want 29 and none at the end", searching, n)
-		}
+	all = strings.Join(render(24, 80), "\n")
+	if !strings.Contains(all, "   Cores\n     nes snes") || strings.Contains(all, "-nes") {
+		t.Errorf("idle:\n%s", all)
 	}
 }

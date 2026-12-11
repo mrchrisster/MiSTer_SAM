@@ -361,11 +361,8 @@ var modeNames = map[string]string{
 // the value's colour. A value too long for the room left is cut with "...".
 type cornerItem struct{ label, value, code string }
 
-// corner is what the top right corner shows: the mode, the rating filter
-// when one is on, and the cores SAM plays from. While SAM plays, "Cores"
-// counts those still in play of the corelist and names them, and
-// "Dropped" names those that dropped out (no playable game, after the
-// filters); while it waits, the corelist the next session will use.
+// corner is what the top right corner shows: the mode, and the rating
+// filter when one is on.
 func (c *ctrl) corner() []cornerItem {
 	if !c.running || c.status.Mode == "" {
 		return nil
@@ -381,26 +378,79 @@ func (c *ctrl) corner() []cornerItem {
 	case "mature":
 		out = append(out, cornerItem{"Rating", "Mature", "1;31"})
 	}
-	list, in := c.status.Corelist, c.status.Cores
-	switch {
-	case len(list) == 0:
-	case !c.status.Active:
-		out = append(out, cornerItem{"Cores", strconv.Itoa(len(list)) + "  " + strings.Join(list, " "), "1;97"})
-	default:
-		keep := map[string]bool{}
-		for _, x := range in {
-			keep[x] = true
+	return out
+}
+
+// coreSection is the Cores section at the bottom: the cores SAM plays
+// from, wrapped onto at most two lines and cut with "..." past them. While
+// SAM plays, a core that dropped out (no playable game, after the filters)
+// is shown red with a "-" before it, and the heading counts those still in
+// play; while it waits, the corelist the next session will use.
+func (c *ctrl) coreSection(cols int, col func(code, s string) string) []string {
+	list := c.status.Corelist
+	if !c.running || len(list) == 0 {
+		return nil
+	}
+	head := "   " + col("1;95", "Cores")
+	keep := map[string]bool{}
+	for _, x := range c.status.Cores {
+		keep[x] = true
+	}
+	type word struct{ text, code string }
+	var words []word
+	for _, x := range list {
+		if c.status.Active && !keep[x] {
+			words = append(words, word{"-" + x, "1;31"})
+		} else {
+			words = append(words, word{x, ""})
 		}
-		var dropped []string
-		for _, x := range list {
-			if !keep[x] {
-				dropped = append(dropped, x)
+	}
+	if c.status.Active {
+		note := fmt.Sprintf("%d of %d in play", len(c.status.Cores), len(list))
+		if len(c.status.Cores) < len(list) {
+			note += " (- dropped)"
+		}
+		head += "  " + col("2", note)
+	}
+	const indent = "     "
+	room := cols - 1 - len(indent)
+	var lines [][]word
+	var cur []word
+	n := 0
+	for _, w := range words {
+		if n > 0 && n+1+len(w.text) > room {
+			lines = append(lines, cur)
+			cur, n = nil, 0
+			if len(lines) == 2 {
+				// Out of room: end the second line with "..." for the rest.
+				last, used := lines[1], 0
+				for _, x := range last {
+					used += len(x.text) + 1
+				}
+				for len(last) > 1 && used+3 > room {
+					used -= len(last[len(last)-1].text) + 1
+					last = last[:len(last)-1]
+				}
+				lines[1] = append(last, word{"...", ""})
+				break
 			}
 		}
-		out = append(out, cornerItem{"Cores", fmt.Sprintf("%d/%d  %s", len(in), len(list), strings.Join(in, " ")), "1;97"})
-		if len(dropped) > 0 {
-			out = append(out, cornerItem{"Dropped", strings.Join(dropped, " "), "1;31"})
+		if n > 0 {
+			n++
 		}
+		cur = append(cur, w)
+		n += len(w.text)
+	}
+	if len(lines) < 2 && len(cur) > 0 {
+		lines = append(lines, cur)
+	}
+	out := []string{"", head}
+	for _, l := range lines {
+		var parts []string
+		for _, w := range l {
+			parts = append(parts, col(w.code, w.text))
+		}
+		out = append(out, indent+strings.Join(parts, " "))
 	}
 	return out
 }
@@ -493,12 +543,6 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 			left := " " + col("1;95", "Super Attract Mode") + "   " + col(sc, state)
 			var parts []string
 			for _, it := range corner {
-				if it.label == "Dropped" {
-					continue // the count in Cores says there are some
-				}
-				if it.label == "Cores" {
-					it.value, _, _ = strings.Cut(it.value, "  ")
-				}
 				parts = append(parts, it.text(1000, col))
 			}
 			if len(parts) > 0 {
@@ -623,6 +667,7 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 				bottom = append(bottom, l)
 			}
 		}
+		bottom = append(bottom, c.coreSection(cols, col)...)
 		if len(mid) > 0 {
 			indent := 3 // on the left, in the middle of the screen
 			free := rows - 2 - used - len(bottom)
