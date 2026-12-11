@@ -135,6 +135,15 @@ To change settings, run `MiSTer_SAM_on.sh` from the Scripts menu: it opens the
 [SAM menu](docs/manual/menu.md). On a CRT the menu needs a small
 [MiSTer.ini change](docs/manual/menu.md#the-menu-on-a-crt).
 
+## M82 mode
+
+![A Nintendo M82 store demo unit: a grey cabinet with twelve numbered game slots, two NES controllers and a Game Select button](docs/images/m82_unit.png)
+
+Turn your MiSTer into a **Nintendo M82**, the demo unit that sat in toy stores in the
+1980s. SAM plays the M82 menu, then each kiosk game in turn; press a button and that
+game is yours to play for a few minutes, just like in the store. You need an NES ROM
+whose name contains "M82 Game". **[Read more](docs/manual/game-modes.md#m82-kiosk)**
+
 ## Features
 
 - **Autoplay**: SAM starts by itself when the MiSTer is idle on the menu, or also

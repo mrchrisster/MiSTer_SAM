@@ -42,6 +42,8 @@ turned off.
 
 ## M82 kiosk
 
+![A Nintendo M82 store demo unit: a grey cabinet with twelve numbered game slots, two NES controllers and a Game Select button](../images/m82_unit.png)
+
 `mode="m82"`. Turns your MiSTer into a **Nintendo M82** store display unit: the M82
 menu, then one game from the kiosk list, then the menu again, in order, 21 seconds each.
 Press a button during a game to play it, for `m82_game_timer` seconds (180 by default).
