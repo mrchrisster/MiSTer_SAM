@@ -33,6 +33,27 @@ trap '' SIGHUP
 
 # ======== INI VARIABLES ========
 # Change these in the INI file
+# ini_subfolder VAR KEY: VAR is "/media/fat/config/" plus the first KEY=
+# value in MiSTer.ini (quotes removed, // made /, spaces trimmed), or empty.
+function ini_subfolder() {
+	local -n out="${1}"
+	local key="${2}" line v
+	out=""
+	[ -r "${ini_file}" ] || return 0
+	while IFS= read -r line || [ -n "${line}" ]; do
+		[[ "${line}" =~ ^${key}[[:space:]]*= ]] || continue
+		v="${line#*=}"
+		v="${v%%=*}"
+		v="/media/fat/config/${v}"
+		v="${v//\"/}"
+		v="${v//\/\//\/}"
+		v="${v#"${v%%[![:space:]]*}"}"
+		v="${v%"${v##*[![:space:]]}"}"
+		out="${v}"
+		return 0
+	done < "${ini_file}"
+}
+
 function init_vars() {
 	declare -g mrsampath="/media/fat/Scripts/.MiSTer_SAM"
 	declare -g misterpath="/media/fat"
@@ -40,7 +61,7 @@ function init_vars() {
 	# Save our PID and process
 	declare -g sampid="${$}"
 	declare -g samprocess
-	samprocess="$(basename -- "${0}")"
+	samprocess="${0##*/}"
 	declare -g menuonly="Yes"
 	declare -g key_activity_file="/tmp/.SAM_tmp/SAM_Keyboard_Activity"
 	declare -g joy_activity_file="/tmp/.SAM_tmp/SAM_Joy_Activity"
@@ -147,7 +168,6 @@ function init_vars() {
 	declare -g samvideo_displaywait="2"
 	declare -g tmpvideo="/tmp/SAMvideo.mp4"
 	declare -g ini_file="/media/fat/MiSTer.ini"
-	declare -g ini_contents=$(cat "$ini_file")
 	declare -g sv_ini_temp_file="/tmp/MiSTer.ini.samvideo"
 	declare -g sv_core="/tmp/.SAM_tmp/sv_core"
 	declare -g sv_gametimer_file="/tmp/.SAM_tmp/sv_gametimer"
@@ -204,35 +224,11 @@ function init_vars() {
 	
 	special_cores=(amiga ao486 x68k) #amigacd32 uses normal gamelists since it's chd files
 	
-	# ======= MiSTer.ini AITORGOMEZ FORK =======  
-	declare -g cfgcore_configpath=$(
-		awk -F '=' '
-			BEGIN { found = 0 }
-			/^cfgcore_subfolder[[:space:]]*=/ {
-				if (!found) {
-					print "/media/fat/config/" $2;
-					found = 1
-				}
-			}
-			END {
-				if (!found) print ""
-			}
-		' "$ini_file" | tr -d '"' | sed -e 's|//|/|g' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'
-	)
-	declare -g cfgarcade_configpath=$(
-		awk -F '=' '
-			BEGIN { found = 0 }
-			/^cfgarcade_subfolder[[:space:]]*=/ {
-				if (!found) {
-					print "/media/fat/config/" $2;
-					found = 1
-				}
-			}
-			END {
-				if (!found) print ""
-			}
-		' "$ini_file" | tr -d '"' | sed -e 's|//|/|g' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'
-	)
+	# ======= MiSTer.ini AITORGOMEZ FORK =======
+	# In bash, not two awk | tr | sed pipelines: six forks the menu waited
+	# for on every open.
+	ini_subfolder cfgcore_configpath cfgcore_subfolder
+	ini_subfolder cfgarcade_configpath cfgarcade_subfolder
 
 	if [[ -n "$cfgcore_configpath" ]]; then
 		declare -g configpath="$cfgcore_configpath"
@@ -1102,10 +1098,10 @@ function read_samini() {
 	declare -g raw_base="https://raw.githubusercontent.com/mrchrisster/MiSTer_SAM/${branch}"
 
 	
-	# Remove trailing slash from paths
-	grep "^[^#;]" < "${samini_file}" | grep "pathfilter=" | cut -f1 -d"=" | while IFS= read -r var; do
-		declare -g "${var}"="${!var%/}"
-	done
+	# (A grep | cut | while loop here meant to drop a trailing / from the
+	# *pathfilter values; it ran in a pipeline's subshell, so it never
+	# changed one, and cost three forks on every menu open. samd applies
+	# the path filters itself.)
 	
 	#corelist=("$(echo "${corelist[@]}" | tr ',' ' ' | tr -s ' ')")
 	IFS=',' read -ra corelist <<< "${corelist}"
@@ -1419,11 +1415,18 @@ function sam_menu_single() {
     line=${line##*) }; set -- ${line}; pid=$2
   done
   local -a stale=()
+  # Builtins only in this loop: it visits every process, and a readlink /
+  # tr / grep per process was most of the menu's opening time on the
+  # MiSTer's ARM (three forks for each of ~100 processes). The command line
+  # is read first (few processes are SAM's), then the terminal compared by
+  # device and inode (-ef) instead of by name.
+  local -a args
   for d in /proc/[0-9]*; do
     pid=${d#/proc/}
     [ -n "${keep[${pid}]}" ] && continue
-    [ "$(readlink "${d}/fd/0" 2>/dev/null)" == "${tty}" ] || continue
-    tr '\0' ' ' < "${d}/cmdline" 2>/dev/null | grep -q 'MiSTer_SAM_on\.sh' || continue
+    mapfile -d '' -t args 2>/dev/null < "${d}/cmdline" || continue
+    [[ "${args[*]}" == *MiSTer_SAM_on.sh* ]] || continue
+    [[ "${d}/fd/0" -ef "${tty}" ]] || continue
     # A subshell of this menu shares its command line: skip our children.
     read -r line < "${d}/stat" 2>/dev/null || continue
     line=${line##*) }; set -- ${line}; ppid=$2
@@ -1517,18 +1520,21 @@ function sam_menu_status() {
   local st line auto
   # The old pre-menu's facts, in colour at the top (dialog --colors:
   # \Zb bold, \Z2 green, \Z1 red, \Z3 yellow, \Zn back to normal).
-  if grep -iq "mister_sam" "${userstartup}" 2>/dev/null; then
+  local us=""
+  [ -r "${userstartup}" ] && us=$(<"${userstartup}")
+  if [[ "${us,,}" == *mister_sam* ]]; then
     auto="\Zb\Z2AUTOPLAY ON\Zn  starts after ${samtimeout:-60} s idle"
     [[ "${menuonly,,}" == y* ]] && auto+=" on the menu"
   else
     auto="\Zb\Z1AUTOPLAY OFF\Zn  SAM starts only from here or MiSTer_SAM_start.sh"
   fi
   local info="\ZbMode:\Zn ${mode:-normal}    \ZbGame time:\Zn ${gametimer:-180} s    \ZbMute:\Zn ${mute:-yes}"
-  if st=$("${samd_bin}" status 2>/dev/null); then
+  # No engine socket, no engine: skip starting samd just to hear so.
+  if [ -S /tmp/.SAM_tmp/samd.sock ] && st=$("${samd_bin}" status 2>/dev/null); then
     if [[ "${st}" == *'"active":true'* ]]; then
       local game core
-      game=$(sed -n 's/.*"game":"\([^"]*\)".*/\1/p' <<<"${st}")
-      core=$(sed -n 's/.*"core":"\([^"]*\)".*/\1/p' <<<"${st}")
+      [[ "${st}" =~ \"game\":\"([^\"]*)\" ]] && game=${BASH_REMATCH[1]}
+      [[ "${st}" =~ \"core\":\"([^\"]*)\" ]] && core=${BASH_REMATCH[1]}
       game=${game//\\Z/Z}   # a game name must not carry dialog colour codes
       if [ -z "${core}" ]; then
         line="\Zb\Z3SAM IS STARTING\Zn  picking and loading a game..."
@@ -2419,13 +2425,11 @@ function tmp_reset() {
 
 function init_paths() {
 	# Create folders if they don't exist
-	mkdir -p "${mrsampath}/SAM_Gamelists"
-	#[ -d "/tmp/.SAM_List" ] && rm -rf /tmp/.SAM_List
-	mkdir -p /tmp/.SAM_List
-	[ -e "${tmpfile}" ] && { rm "${tmpfile}"; }
-	[ -e "${tmpfile2}" ] && { rm "${tmpfile2}"; }
-	touch "${tmpfile}"
-	touch "${tmpfile2}"
+	# Builtins where they do: this runs before every menu open.
+	[ -d "${mrsampath}/SAM_Gamelists" ] || mkdir -p "${mrsampath}/SAM_Gamelists"
+	[ -d /tmp/.SAM_List ] || mkdir -p /tmp/.SAM_List
+	: > "${tmpfile}"
+	: > "${tmpfile2}"
 }
 
 function sam_cleanup() {
