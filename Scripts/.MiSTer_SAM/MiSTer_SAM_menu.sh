@@ -221,25 +221,45 @@ function menu_preset_roulette_mode() {
 #-------------------------------------------------------------------------------
 # CORE LIST CONFIGURATOR
 #-------------------------------------------------------------------------------
-function menu_coreconfig() {
-  # Show intro only once
-  if [[ -z $shown_coreconfig ]]; then
-    dialog --clear --no-cancel --ascii-lines \
-           --backtitle "Super Attract Mode" --title "[ CORE CONFIG ]" \
-           --msgbox "Current corelist:\n\n${corelist[*]}" 0 0
-    shown_coreconfig=1
+# coreconfig_status is the Cores menu's text: the cores SAM picks from now,
+# read again for each draw (a preset or the checklist just changed them),
+# wrapped to fit the screen. A one-session list (one core, a category or
+# GOAT) is said first, as samd uses it instead of the ini's.
+function coreconfig_status() {
+  # _sam_wrap: words of $2 after the label $1, lines up to 60 characters (in
+  # bash: no fold on every MiSTer).
+  _sam_wrap() {
+    local out="\\Zb$1\\Zn" len=$(( ${#1} )) w
+    for w in $2; do
+      if (( len + ${#w} + 1 > 60 )); then out+=$'\n'"$w"; len=${#w}
+      else out+=" $w"; len=$(( len + ${#w} + 1 )); fi
+    done
+    printf '%s' "${out}"
+  }
+  local list single session
+  list=$(ini_get corelist)
+  list=${list//,/, }
+  single=$(head -1 "${corelistfile}.single" 2>/dev/null)
+  [[ -s "${corelistfile}" ]] && session=$(grep -v '^[[:space:]]*$' "${corelistfile}" | paste -sd, - | sed 's/,/, /g')
+  if [[ -n "${single}" ]]; then
+    printf '\\ZbNow playing only:\\Zn %s (until reboot)\n\n' "${single}"
+  elif [[ -n "${session}" ]]; then
+    _sam_wrap "This session:" "${session}"; printf '\n\n'
   fi
+  _sam_wrap "Active cores:" "${list:-every core}"
+}
 
+function menu_coreconfig() {
   local opts=(
     menu_corelist_preset   "Presets for Core List"
     menu_choose_cores      "Enable/Disable cores (keyboard only)"
     menu_singlecore        "Only play games from one core (until reboot)"
   )
 
-  while dialog --clear --ascii-lines --no-tags \
+  while dialog --clear --ascii-lines --no-tags --colors \
                --backtitle "Super Attract Mode" --title "[ CORE CONFIG ]" \
                --ok-label "Select" --cancel-label "Back" \
-               --menu "Select an option:" 0 0 0 \
+               --menu "$(coreconfig_status)" 0 0 0 \
                "${opts[@]}" 2>"${sam_menu_file}"; do
 
     clear
