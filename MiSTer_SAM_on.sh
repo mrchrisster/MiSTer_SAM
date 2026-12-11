@@ -1174,17 +1174,16 @@ function samd_playing() {
 # out from the old switches (m82, sam_goat_list, samvideo), once, with a
 # backup of the ini first.
 # music_upgrade carries a BGM setup over to SAM's own music player: the
-# 80s station SAM installed with BGM went off the air (2026-12), and its
-# first replacement (181.fm alone) has ads. An 80s.pls that SAM wrote
-# (it names one of those) gets the current one: RADIO fresh80s, with
-# 181.fm as the backup. A file the user wrote is left alone; safe on
-# every start.
+# 80s station SAM installed with BGM went off the air (2026-12), so an
+# 80s.pls that still names it gets the current one: 181.fm Awesome 80s,
+# with RADIO fresh80s as the backup. Any other 80s.pls (a later one of
+# SAM's, or the user's own) is left alone; safe on every start.
 function music_upgrade() {
 	local pls=/media/fat/music/80s.pls
-	if grep -qs 'radio-streams.net\|181-awesome80s' "${pls}" && ! grep -qs 'derstream.net' "${pls}"; then
+	if grep -qs 'radio-streams.net' "${pls}"; then
 		printf '%s\n' '[playlist]' 'NumberOfEntries=2' \
-			'File1=http://s37.derstream.net:80/128.mp3' 'Title1=RADIO fresh80s' 'Length1=-1' \
-			'File2=http://listen.181fm.com/181-awesome80s_128k.mp3' 'Title2=181.fm Awesome 80s' 'Length2=-1' > "${pls}"
+			'File1=http://listen.181fm.com/181-awesome80s_128k.mp3' 'Title1=181.fm Awesome 80s' 'Length1=-1' \
+			'File2=http://s37.derstream.net:80/128.mp3' 'Title2=RADIO fresh80s' 'Length2=-1' > "${pls}"
 		sync
 	fi
 	return 0
