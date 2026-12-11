@@ -128,6 +128,36 @@ func SessionSources(sessionDir string, corelist []string) map[string][]string {
 	return out
 }
 
+// CustomSuffix names a user's own list beside a core's full list:
+// SAM_Gamelists/<core>_gamelist_custom.txt. SAM never writes it.
+const CustomSuffix = "_gamelist_custom.txt"
+
+// CustomSources reads the user's own per-core lists. A core with one plays
+// only those games (still through the session's filters); its full list is
+// left as it is and kept up to date for search and the menus. A list the
+// menu prepared for this session (in sources) wins. Lines are game paths
+// as in the full list (titles for amiga); blank lines and lines starting
+// with # are skipped. It returns the cores it set.
+func CustomSources(gamelistDir string, corelist []string, sources map[string][]string) []string {
+	var set []string
+	for _, c := range corelist {
+		if _, ok := sources[c]; ok {
+			continue
+		}
+		var l []string
+		for _, s := range lists.ReadLines(filepath.Join(gamelistDir, c+CustomSuffix)) {
+			if s = strings.TrimSpace(s); s != "" && !strings.HasPrefix(s, "#") {
+				l = append(l, s)
+			}
+		}
+		if len(l) > 0 {
+			sources[c] = l
+			set = append(set, c)
+		}
+	}
+	return set
+}
+
 func nonEmpty(in []string) []string {
 	var out []string
 	for _, s := range in {

@@ -64,6 +64,25 @@ blacklist, so SAM never goes dark.
 **Include single category** (**Filters** menu) does the opposite: only USA games, only
 shoot 'em ups, only RPGs and so on, until SAM stops.
 
+## Your own game list (favourites)
+
+Want a system to show only the games you pick? Make a text file
+`SAM_Gamelists/<core>_gamelist_custom.txt` (in `/media/fat/Scripts/.MiSTer_SAM/`), for
+example `snes_gamelist_custom.txt`, with one game per line, written exactly as in that
+system's `<core>_gamelist.txt` (the full path). The easiest way: copy
+`snes_gamelist.txt` to `snes_gamelist_custom.txt` and delete the lines you don't want.
+Lines starting with `#` are notes.
+
+While the file is there, SAM plays only those games on that system; the filters above
+still apply. SAM never changes or replaces it, and **Delete all Game Lists** and
+**Update SAM** leave it alone. A game in it that is no longer on your card is skipped.
+New games you add later are not put in it: add their lines yourself. Delete the file to
+go back to every game. GOAT mode and **Include single category** use their own lists
+instead while they are on.
+
+Don't edit `<core>_gamelist.txt` itself: that is SAM's own list of everything you own,
+and it is rebuilt whenever your games change.
+
 ## Static screen detection
 
 On by default. SAM watches the picture, and a game that shows the same screen for 60
@@ -113,7 +132,9 @@ plays with sound.
 SAM finds games on the SD card, USB drives (`usb0` to `usb5`), network mounts and CIFS
 shares. It keeps a list per system and **notices new games by itself**: each time it uses
 a list it checks the folders' fingerprints and rescans only a system whose games changed.
-A USB drive or share plugged in later is picked up too. To rebuild everything anyway:
+A USB drive or share plugged in later is picked up too. These lists are SAM's: an edit
+to one is lost at the next rebuild, so put your picks in a
+[custom list](#your-own-game-list-favourites) instead. To rebuild everything anyway:
 **Maintenance → Game lists → Delete all Game Lists**.
 
 ---

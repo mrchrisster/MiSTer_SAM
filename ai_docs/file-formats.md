@@ -24,6 +24,20 @@ Rejected on read (and rebuilt) when empty, not ending in `\n`, or holding a NUL
 byte. Generic (non-arcade) lists are sorted and de-duplicated; CD cores have no
 zip entries.
 
+### `<core>_gamelist_custom.txt`
+
+The user's own list (favourites), one game per line in the full list's format
+(paths; titles for `amiga`). Blank lines and lines starting with `#` are skipped;
+CRLF and a missing final newline are fine. Never written, rebuilt or deleted by
+SAM (*Delete all Game Lists* removes only `*_gamelist.txt`; uninstall backs it
+up). When it has an entry, `picker.CustomSources` makes it the core's session
+source: the full list is not used for picking (it is still kept up to date for
+search and the menus), the filters still apply, and a game whose file is
+missing is skipped (`Config.Custom`) instead of rebuilding the full list. A
+`/tmp/.SAM_List/<core>_gamelist.txt` (category include) and GOAT mode win over
+it. The full `<core>_gamelist.txt` is a cache: hand edits to it are lost on the
+next rebuild.
+
 ### `.<core>_gamelist.src`
 
 Hidden, beside each list. Head: the source folders that existed at build time,

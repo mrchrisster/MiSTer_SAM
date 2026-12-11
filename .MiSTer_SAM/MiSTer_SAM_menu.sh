@@ -1520,7 +1520,7 @@ function menu_deleteall() {
 
   echo "→ Creating backup at ${backup_dir}"
   mkdir -p "${backup_dir}"
-  find "${mrsampath}/SAM_Gamelists" \( -name "*_excludelist.txt" -o -name "*_blacklist_custom.txt" \) -exec cp --parents '{}' "${backup_dir}" \; 2>/dev/null
+  find "${mrsampath}/SAM_Gamelists" \( -name "*_excludelist.txt" -o -name "*_blacklist_custom.txt" -o -name "*_gamelist_custom.txt" \) -exec cp --parents '{}' "${backup_dir}" \; 2>/dev/null
   cp --parents "${samini_file}" "${backup_dir}/" 2>/dev/null
 
   # A helper to remount /

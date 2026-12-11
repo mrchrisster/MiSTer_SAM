@@ -338,3 +338,54 @@ func TestFiltersCategoryTags(t *testing.T) {
 		t.Fatalf("empty .excludetags: %+v", f)
 	}
 }
+
+// A user's <core>_gamelist_custom.txt plays alone on its core, is never
+// rebuilt or rewritten, loses to a session list from the menu, and a game
+// missing from it is skipped without rescanning the full list.
+func TestCustomList(t *testing.T) {
+	dir := t.TempDir()
+	custom := "# my favourites\r\n/ok/Zelda.nes\r\n\r\n/gone/Metroid.nes\r\n/ok/Mario.nes" // CRLF, no final newline
+	if err := os.WriteFile(filepath.Join(dir, "nes"+CustomSuffix), []byte(custom), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(dir, "gb"+CustomSuffix), []byte("/ok/Tetris.gb\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "snes"+CustomSuffix), []byte("# nothing yet\n\n"), 0o644)
+	sources := map[string][]string{"gb": {"/ok/category.gb"}}
+	set := CustomSources(dir, []string{"nes", "gb", "snes", "smd"}, sources)
+	if strings.Join(set, ",") != "nes" {
+		t.Fatalf("custom cores %v", set)
+	}
+	if strings.Join(sources["nes"], "|") != "/ok/Zelda.nes|/gone/Metroid.nes|/ok/Mario.nes" {
+		t.Fatalf("custom list read as %q", sources["nes"])
+	}
+	if sources["gb"][0] != "/ok/category.gb" {
+		t.Errorf("the menu's session list should win: %v", sources["gb"])
+	}
+	full := games("nes", 20, ".nes")
+	store := MemStore{"nes": full}
+	builds := 0
+	p := testPicker(Config{Corelist: []string{"nes"}, Store: store, Norepeat: true,
+		Sources: sources, Custom: map[string]bool{"nes": true},
+		Exists: func(p string) bool { return strings.HasPrefix(p, "/ok/") },
+		Build:  func(string) ([]string, error) { builds++; return nil, nil }})
+	seen := map[string]bool{}
+	for i := 0; i < 20; i++ {
+		pk, err := p.Next()
+		if err != nil {
+			t.Fatal(err)
+		}
+		seen[pk.Path] = true
+	}
+	if len(seen) != 2 || !seen["/ok/Zelda.nes"] || !seen["/ok/Mario.nes"] {
+		t.Errorf("played %v, want only the custom list's games", seen)
+	}
+	if builds != 0 {
+		t.Errorf("a missing custom game rebuilt the full list %d times", builds)
+	}
+	if len(store["nes"]) != len(full) {
+		t.Error("the full list was changed")
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "nes"+CustomSuffix)); string(b) != custom {
+		t.Error("the custom list was rewritten")
+	}
+}

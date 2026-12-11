@@ -34,6 +34,10 @@ type Config struct {
 	// Sources are session lists set up before start, such as a category
 	// include from the menu or GOAT mode. They replace the full list.
 	Sources map[string][]string
+	// Custom marks the cores whose source is the user's own list
+	// (CustomSources): a missing game there is skipped, never a reason to
+	// rebuild the full list.
+	Custom  map[string]bool
 	Filters func(core string) lists.Filters
 	Build   func(core string) ([]string, error)
 	Store   Store
@@ -315,6 +319,9 @@ func (p *Picker) check(c cores.Core, game string) error {
 		file = game[:i+4]
 	}
 	if !p.cfg.Exists(file) {
+		if p.cfg.Custom[c.ID] {
+			return fmt.Errorf("not found, in your custom list: %s", file)
+		}
 		delete(p.session, c.ID)
 		if games := p.rebuild(c.ID); len(games) == 0 {
 			p.cfg.Store.Save(c.ID, nil)

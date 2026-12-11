@@ -432,13 +432,21 @@ func (d *Daemon) build() (*session.Session, error) {
 	store := picker.FileStore{Dir: d.o.Gamelists, Root: b.Root, Sources: b.Sources, Log: d.o.Log}
 	corelist := picker.SessionCorelist(v, d.j(SessionDir), d.j(Rated))
 	sources := picker.SessionSources(d.j(SessionDir), corelist)
+	custom := map[string]bool{}
+	for _, c := range picker.CustomSources(d.o.Gamelists, corelist, sources) {
+		custom[c] = true
+	}
 	if v.Bool("sam_goat_list", false) {
 		text, err := d.readList("sam_goat_list.txt")
 		if err != nil {
 			return nil, fmt.Errorf("GOAT mode: %w", err)
 		}
 		corelist, sources = modes.GOAT(text, func(core string) []string { return d.master(store, b, core) })
+		custom = nil
 		mode = "goat"
+	}
+	for c := range custom {
+		d.o.Log("%s: playing only your list %s%s", c, c, picker.CustomSuffix)
 	}
 	bgmOn := musicOn(v)
 	if bgmOn {
@@ -453,6 +461,7 @@ func (d *Daemon) build() (*session.Session, error) {
 		Norepeat:   v.Bool("norepeat", true),
 		CoreWeight: v.Bool("coreweight", false),
 		Sources:    sources,
+		Custom:     custom,
 		Filters:    picker.FiltersFromIni(v, d.o.Gamelists, d.j(Rated)),
 		Build:      b.Build,
 		Store:      store,
