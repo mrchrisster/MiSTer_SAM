@@ -3541,6 +3541,11 @@ function sam_update() { # sam_update (next command)
 			# mode= first, from the old switches (samvideo, m82, sam_goat_list),
 			# which the new ini no longer has: the merge drops them.
 			samd_migrate_mode
+			# music= from the older bgm=, which the new ini no longer has:
+			# the merge would drop it and turn the music off.
+			if grep -q '^bgm=' "${samini_file}" && ! grep -q '^music=' "${samini_file}"; then
+				sed -i 's/^bgm=/music=/' "${samini_file}"
+			fi
 			get_samstuff MiSTer_SAM.ini /tmp
 			echo " Backing up MiSTer_SAM.ini to MiSTer_SAM.ini.bak"
 			cp "${samini_file}" "${samini_file}".bak
