@@ -68,17 +68,30 @@ shoot 'em ups, only RPGs and so on, until SAM stops.
 
 Want a system to show only the games you pick? Make a text file
 `SAM_Gamelists/<core>_gamelist_custom.txt` (in `/media/fat/Scripts/.MiSTer_SAM/`), for
-example `snes_gamelist_custom.txt`, with one game per line, written exactly as in that
-system's `<core>_gamelist.txt` (the full path). The easiest way: copy
-`snes_gamelist.txt` to `snes_gamelist_custom.txt` and delete the lines you don't want.
-Lines starting with `#` are notes.
+example `snes_gamelist_custom.txt`, with one game per line. SAM leaves
+`example_gamelist_custom.txt` in that folder with these instructions: copy it, rename the
+copy, and add your games below the notes. A line can be:
+
+- a full path, as in that system's `<core>_gamelist.txt`:
+  `/media/fat/games/SNES/Super Metroid (USA).sfc`
+- a file name, with or without the extension, any case: `Super Metroid (USA)`
+- part of a name: every game whose file name contains it, any case (`Zelda` picks
+  every Zelda game)
+
+Lines starting with `#` are notes. Another quick start: copy `snes_gamelist.txt` to
+`snes_gamelist_custom.txt` and delete the lines you don't want.
 
 While the file is there, SAM plays only those games on that system; the filters above
 still apply. SAM never changes or replaces it, and **Delete all Game Lists** and
 **Update SAM** leave it alone. A game in it that is no longer on your card is skipped.
 New games you add later are not put in it: add their lines yourself. Delete the file to
-go back to every game. GOAT mode and **Include single category** use their own lists
+go back to every game. A line that matches nothing is named in `/tmp/samd.log`. GOAT mode and **Include single category** use their own lists
 instead while they are on.
+
+Want every game except a few instead (new games still added automatically)? Put the
+ones to leave out in `<core>_excludelist.txt`, the list **Ignore** fills: one game per
+line, as a full path or a file name (with or without the extension; this one matches
+upper / lower case exactly).
 
 Don't edit `<core>_gamelist.txt` itself: that is SAM's own list of everything you own,
 and it is rebuilt whenever your games change.

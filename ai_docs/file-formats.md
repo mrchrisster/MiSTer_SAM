@@ -26,9 +26,14 @@ zip entries.
 
 ### `<core>_gamelist_custom.txt`
 
-The user's own list (favourites), one game per line in the full list's format
-(paths; titles for `amiga`). Blank lines and lines starting with `#` are skipped;
-CRLF and a missing final newline are fine. Never written, rebuilt or deleted by
+The user's own list (favourites), one game per line. Blank lines and lines
+starting with `#` are skipped; CRLF and a missing final newline are fine. A line
+with a `/` is a path, used as is; otherwise it matches the full list's games
+whose file name equals it (with or without extension, any case), or failing
+that whose file name contains it (any case); for `amiga` the names are titles.
+Unmatched lines are logged; a list that matches nothing drops the core.
+`example_gamelist_custom.txt` (instructions only; no core is named `example`)
+is written by samd at start when missing. Never written, rebuilt or deleted by
 SAM (*Delete all Game Lists* removes only `*_gamelist.txt`; uninstall backs it
 up). When it has an entry, `picker.CustomSources` makes it the core's session
 source: the full list is not used for picking (it is still kept up to date for

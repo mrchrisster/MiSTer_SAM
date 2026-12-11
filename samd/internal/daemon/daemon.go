@@ -154,6 +154,9 @@ func (d *Daemon) Run(ctx context.Context, ready func()) error {
 		return err
 	}
 	d.repair()
+	if err := picker.WriteCustomExample(d.o.Gamelists); err != nil {
+		d.o.Log("custom list instructions: %v", err)
+	}
 
 	inputs := make(chan session.Event, 8)
 	if err := session.WatchActivity(ctx, d.j(TmpDir), inputs); err != nil {
@@ -433,20 +436,18 @@ func (d *Daemon) build() (*session.Session, error) {
 	corelist := picker.SessionCorelist(v, d.j(SessionDir), d.j(Rated))
 	sources := picker.SessionSources(d.j(SessionDir), corelist)
 	custom := map[string]bool{}
-	for _, c := range picker.CustomSources(d.o.Gamelists, corelist, sources) {
-		custom[c] = true
-	}
-	if v.Bool("sam_goat_list", false) {
+	if !v.Bool("sam_goat_list", false) {
+		for _, c := range picker.CustomSources(d.o.Gamelists, corelist, sources,
+			func(core string) []string { return d.master(store, b, core) }, d.o.Log) {
+			custom[c] = true
+		}
+	} else {
 		text, err := d.readList("sam_goat_list.txt")
 		if err != nil {
 			return nil, fmt.Errorf("GOAT mode: %w", err)
 		}
 		corelist, sources = modes.GOAT(text, func(core string) []string { return d.master(store, b, core) })
-		custom = nil
 		mode = "goat"
-	}
-	for c := range custom {
-		d.o.Log("%s: playing only your list %s%s", c, c, picker.CustomSuffix)
 	}
 	bgmOn := musicOn(v)
 	if bgmOn {

@@ -2,6 +2,7 @@ package picker
 
 import (
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 
@@ -135,27 +136,92 @@ const CustomSuffix = "_gamelist_custom.txt"
 // CustomSources reads the user's own per-core lists. A core with one plays
 // only those games (still through the session's filters); its full list is
 // left as it is and kept up to date for search and the menus. A list the
-// menu prepared for this session (in sources) wins. Lines are game paths
-// as in the full list (titles for amiga); blank lines and lines starting
-// with # are skipped. It returns the cores it set.
-func CustomSources(gamelistDir string, corelist []string, sources map[string][]string) []string {
+// menu prepared for this session (in sources) wins. Blank lines and lines
+// starting with # are skipped. Each other line is one of:
+//
+//   - a full path (it has a /), used as it is;
+//   - a file name, with or without its extension (any case): every game in
+//     the full list with that name;
+//   - otherwise any part of a file name (any case): every game whose file
+//     name contains it, so "Mario" picks every Mario game.
+//
+// master gives a core's full list; it is only read when a line needs it.
+// It returns the cores it set. A core whose lines match nothing gets an
+// empty source, so it drops out of the session with a reason in the log.
+func CustomSources(gamelistDir string, corelist []string, sources map[string][]string, master func(core string) []string, logf func(format string, a ...any)) []string {
 	var set []string
 	for _, c := range corelist {
 		if _, ok := sources[c]; ok {
 			continue
 		}
-		var l []string
+		var lines []string
 		for _, s := range lists.ReadLines(filepath.Join(gamelistDir, c+CustomSuffix)) {
 			if s = strings.TrimSpace(s); s != "" && !strings.HasPrefix(s, "#") {
-				l = append(l, s)
+				lines = append(lines, s)
 			}
 		}
-		if len(l) > 0 {
-			sources[c] = l
-			set = append(set, c)
+		if len(lines) == 0 {
+			continue
 		}
+		l, missed := resolveCustom(lines, func() []string { return master(c) })
+		if logf != nil {
+			for _, m := range missed {
+				logf("%s: %s%s: no game matches %q", c, c, CustomSuffix, m)
+			}
+			logf("%s: playing only your list %s%s (%d games)", c, c, CustomSuffix, len(l))
+		}
+		if l == nil {
+			l = []string{}
+		}
+		sources[c] = l
+		set = append(set, c)
 	}
 	return set
+}
+
+// resolveCustom turns a custom list's lines into games, in the list's
+// order, each game once. missed holds the lines that matched nothing.
+func resolveCustom(lines []string, full func() []string) (games, missed []string) {
+	var all []string
+	loaded := false
+	seen := map[string]bool{}
+	add := func(g string) {
+		if !seen[g] {
+			seen[g] = true
+			games = append(games, g)
+		}
+	}
+	for _, line := range lines {
+		if strings.Contains(line, "/") {
+			add(line)
+			continue
+		}
+		if !loaded {
+			all, loaded = full(), true
+		}
+		want := strings.ToLower(line)
+		wantStem := strings.ToLower(lists.Stem(line))
+		var hit []string
+		for _, g := range all {
+			if n := strings.ToLower(path.Base(g)); n == want || strings.ToLower(lists.Stem(g)) == wantStem {
+				hit = append(hit, g)
+			}
+		}
+		if len(hit) == 0 {
+			for _, g := range all {
+				if strings.Contains(strings.ToLower(path.Base(g)), want) {
+					hit = append(hit, g)
+				}
+			}
+		}
+		if len(hit) == 0 {
+			missed = append(missed, line)
+		}
+		for _, g := range hit {
+			add(g)
+		}
+	}
+	return games, missed
 }
 
 func nonEmpty(in []string) []string {
