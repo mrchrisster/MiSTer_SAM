@@ -158,6 +158,10 @@ func (d *Daemon) Run(ctx context.Context, ready func()) error {
 		return err
 	}
 	d.repair()
+	// A power cut or a kill during a list build leaves its temp file
+	// (hidden, never read as a list); no build runs before the first
+	// session, so every one there now is a leftover.
+	index.CleanTemps(d.o.Gamelists, 0)
 	if err := picker.WriteCustomExample(d.o.Gamelists); err != nil {
 		d.o.Log("custom list instructions: %v", err)
 	}
