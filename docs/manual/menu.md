@@ -53,6 +53,9 @@ the defaults for that mode, then starts SAM.
 
 ## Cores
 
+The top of the menu lists the cores SAM picks from now, and a one-core or
+one-category choice when one is active, updated as you change them.
+
 - **Presets for Core List**: arcade and consoles, arcade and Neo Geo, handhelds,
   computers, 1990s systems and more.
 - **Enable/Disable cores**: a checklist of every system.
