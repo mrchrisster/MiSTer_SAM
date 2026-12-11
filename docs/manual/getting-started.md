@@ -16,7 +16,8 @@
 **With update_all (recommended).** Open update_all's menu, go to **Tools & Scripts**
 and enable **MiSTer Super Attract Mode**. Run update_all, then run
 `Super_Attract_Mode_Setup.sh` once from the MiSTer's **Scripts** menu: it finishes the
-install, turns on autoplay and starts SAM. To start SAM only by hand, skip it and run
+install, turns on autoplay and starts SAM; once autoplay is on, it opens
+[the SAM menu](menu.md) instead. To start SAM only by hand, skip it and run
 `Super_Attract_Mode_Start.sh` whenever you want SAM.
 
 **By hand.** Copy `MiSTer_SAM_on.sh` to `/media/fat/Scripts/` and run it from the

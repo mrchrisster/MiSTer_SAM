@@ -105,7 +105,7 @@ bash, Python and tmux helpers. You get the same SAM, with a lot more polish:
 - The easiest way: run `update_all.sh`, open its menu, select **Tools & Scripts** and enable
   **MiSTer Super Attract Mode**. After update_all runs, run `Super_Attract_Mode_Setup.sh`
   from the **Scripts** menu once: it finishes the install, turns on autoplay and starts
-  SAM. (Rather start SAM only by hand? Skip it and use `Super_Attract_Mode_Start.sh`.)
+  SAM. Once autoplay is on, it opens the SAM menu instead. (Rather start SAM only by hand? Skip it and use `Super_Attract_Mode_Start.sh`.)
 
 or
 

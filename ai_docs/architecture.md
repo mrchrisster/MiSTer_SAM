@@ -54,7 +54,7 @@ graph LR
 | Part | Where | Job |
 |---|---|---|
 | `MiSTer_SAM_on.sh` | repo root | Installer, updater, dialog menu loader, command line. Under samd it forwards session commands to the daemon (`use_samd` / `samd_cmd`) |
-| `Super_Attract_Mode_Setup.sh`, `Super_Attract_Mode_Start.sh` | repo root | The Scripts entries for new users: `exec MiSTer_SAM_on.sh enable` (install, autoplay on, start) and `exec MiSTer_SAM_on.sh start`. They replaced `MiSTer_SAM_start.sh` (2026-12); Update SAM deletes that file |
+| `Super_Attract_Mode_Setup.sh`, `Super_Attract_Mode_Start.sh` | repo root | The Scripts entries for new users: `MiSTer_SAM_on.sh enable` (install, autoplay on, start), or the menu once autoplay is on, and `exec MiSTer_SAM_on.sh start`. They replaced `MiSTer_SAM_start.sh` (2026-12); Update SAM deletes that file |
 | `MiSTer_SAM_menu.sh` | `.MiSTer_SAM/` | The dialog menu. Writes the ini through `samini_mod`, which then calls `samd reload` |
 | `MiSTer_SAM_init` | `.MiSTer_SAM/` | Boot hook: `start` runs `MiSTer_SAM_on.sh bootstart`; `stop` SIGTERMs samd |
 | `samd daemon` | `samd/` | The long-lived engine |
