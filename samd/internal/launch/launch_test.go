@@ -168,6 +168,11 @@ func TestLaunchOwnMGL(t *testing.T) {
 	if g, err = l.Launch(context.Background(), "x68k", x); err != nil || g.MuteTarget != "X68000" {
 		t.Fatalf("%+v %v", g, err)
 	}
+	// An MGL's setname renames the core in Main, config files and all.
+	put(t, l.Root, x, `<mistergamedescription><rbf>_Computer/X68000</rbf><setname same_dir="1">X68K-Genpei_Toumaden</setname></mistergamedescription>`)
+	if g, err = l.Launch(context.Background(), "x68k", x); err != nil || g.MuteTarget != "X68K-Genpei_Toumaden" {
+		t.Fatalf("%+v %v", g, err)
+	}
 	if _, err := l.Launch(context.Background(), "x68k", "/nope.mgl"); err == nil {
 		t.Fatal("missing MGL launched")
 	}
@@ -440,5 +445,15 @@ func TestNeoGeoRomsetLaunch(t *testing.T) {
 		if pg.Name != want {
 			t.Errorf("%s: %q, want %q", path, pg.Name, want)
 		}
+	}
+}
+
+// SAM's MGL renames the GAMEBOY core to GBC: Main's config files follow.
+func TestLaunchSetNameMuteTarget(t *testing.T) {
+	l, _, _ := newLauncher(t)
+	g, err := l.Launch(context.Background(), "gbc", "/media/fat/games/GAMEBOY/Tetris DX.gbc")
+	l.Wait()
+	if err != nil || g.MuteTarget != "GBC" {
+		t.Fatalf("%+v %v", g, err)
 	}
 }

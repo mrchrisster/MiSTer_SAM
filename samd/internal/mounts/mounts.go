@@ -87,7 +87,7 @@ func (l Linux) boundFrom(dst, src string) bool {
 	for sc.Scan() {
 		// id parent major:minor root mountpoint ...
 		fl := strings.Fields(sc.Text())
-		if len(fl) >= 5 && Unescape(fl[4]) == dst {
+		if len(fl) >= 5 && (Unescape(fl[4]) == dst || strings.EqualFold(Unescape(fl[4]), dst) && sameFile(Unescape(fl[4]), dst)) {
 			root = Unescape(fl[3]) // the last line is the top mount
 		}
 	}
@@ -96,7 +96,9 @@ func (l Linux) boundFrom(dst, src string) bool {
 	}
 	root = strings.TrimSuffix(root, "//deleted")
 	want := "/" + filepath.Base(filepath.Dir(src)) + "/" + filepath.Base(src)
-	return strings.HasSuffix(root, want)
+	// Any case: a bind made under another spelling of a FAT name
+	// (MEGADRIVE_volume.cfg) is still SAM's to undo.
+	return len(root) >= len(want) && strings.EqualFold(root[len(root)-len(want):], want)
 }
 
 func sameFile(a, b string) bool {

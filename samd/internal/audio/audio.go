@@ -358,8 +358,13 @@ func (a *Audio) coreTarget(core string) string {
 	return filepath.Join(a.coreDir(), core+"_volume.cfg")
 }
 
+// srcName is the RAM copy's name for a config file: lower case, because
+// the SD card (FAT) is not case-sensitive and /tmp is. Main and SAM spell
+// a core differently (MegaDrive, MEGADRIVE): one bind, whatever the case.
+func srcName(name string) string { return strings.ToLower(name) }
+
 func (a *Audio) coreSource(core string) string {
-	return filepath.Join(a.coreSrcDir(), core+"_volume.cfg")
+	return filepath.Join(a.coreSrcDir(), srcName(core+"_volume.cfg"))
 }
 
 func (a *Audio) filterTarget(core string) string {
@@ -367,7 +372,7 @@ func (a *Audio) filterTarget(core string) string {
 }
 
 func (a *Audio) filterSource(core string) string {
-	return filepath.Join(a.coreSrcDir(), core+"_afilter.cfg")
+	return filepath.Join(a.coreSrcDir(), srcName(core+"_afilter.cfg"))
 }
 
 // filterFile is where Main looks for SilentFilter: filters_audio beside the
@@ -499,13 +504,13 @@ func (a *Audio) releaseCores(keep string) error {
 		}
 		// Keeping a core keeps both its files.
 		stem := strings.TrimSuffix(keep, "_volume.cfg")
-		return t != stem+"_volume.cfg" && t != stem+"_afilter.cfg"
+		return !strings.EqualFold(t, stem+"_volume.cfg") && !strings.EqualFold(t, stem+"_afilter.cfg")
 	})
 }
 
 // releaseFilters unmounts every silent filter bind SAM owns except keep.
 func (a *Audio) releaseFilters(keep string) error {
-	return a.release(func(t string) bool { return t != keep && strings.HasSuffix(t, "_afilter.cfg") })
+	return a.release(func(t string) bool { return !strings.EqualFold(t, keep) && strings.HasSuffix(t, "_afilter.cfg") })
 }
 
 func (a *Audio) release(drop func(string) bool) error {
@@ -518,7 +523,7 @@ func (a *Audio) release(drop func(string) bool) error {
 				continue
 			}
 			seen[t] = true
-			src := filepath.Join(a.coreSrcDir(), filepath.Base(t))
+			src := filepath.Join(a.coreSrcDir(), srcName(filepath.Base(t)))
 			if !a.Mount.Owned(t, src) {
 				continue // not ours; never touch it
 			}
@@ -539,7 +544,7 @@ func (a *Audio) release(drop func(string) bool) error {
 func (a *Audio) CoreMuted() bool {
 	for _, t := range a.Mount.Targets() {
 		if isMuteFile(t) && filepath.Dir(t) == filepath.Clean(a.coreDir()) &&
-			a.Mount.Owned(t, filepath.Join(a.coreSrcDir(), filepath.Base(t))) {
+			a.Mount.Owned(t, filepath.Join(a.coreSrcDir(), srcName(filepath.Base(t)))) {
 			return true
 		}
 	}

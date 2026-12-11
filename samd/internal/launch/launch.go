@@ -152,8 +152,10 @@ var (
 	setnameRe = regexp.MustCompile(`<setname>([^<]*)</setname>`)
 	rbfRe     = regexp.MustCompile(`<rbf>([^<]+)</rbf>`)
 	rbfDate   = regexp.MustCompile(`_\d{8}$`)
-	notAlnum  = regexp.MustCompile(`[^[:alnum:]]`)
-	cntrl     = regexp.MustCompile(`[[:cntrl:]]`)
+	// <setname same_dir="1">X</setname> too
+	mglSetname = regexp.MustCompile(`<setname[^>]*>([^<]*)</setname>`)
+	notAlnum   = regexp.MustCompile(`[^[:alnum:]]`)
+	cntrl      = regexp.MustCompile(`[[:cntrl:]]`)
 )
 
 // Prepare works out the game and the command without side effects on Main.
@@ -190,15 +192,23 @@ func (l *Launcher) Prepare(core, path string) (Game, error) {
 		if g.MuteTarget == "" {
 			g.MuteTarget = c.ID
 		}
+		data, _ := os.ReadFile(l.Root + path)
 		if c.ID == "mgls" {
-			data, _ := os.ReadFile(l.Root + path)
 			if m := rbfRe.FindSubmatch(data); m != nil {
 				rbf := filepath.Base(strings.TrimSpace(string(m[1])))
 				rbf, _, _ = strings.Cut(rbf, ".")
 				// Genesis_20240101.rbf is the core Genesis.
 				g.TTYCore, g.MuteTarget = rbf, rbfDate.ReplaceAllString(rbf, "")
 			}
-		} else {
+		}
+		// An MGL's setname renames the core in Main (X68K-Genpei_Toumaden),
+		// and with it the core's config files.
+		if m := mglSetname.FindSubmatch(data); m != nil {
+			if set := strings.TrimSpace(string(m[1])); set != "" {
+				g.MuteTarget = set
+			}
+		}
+		if c.ID != "mgls" {
 			g.Name = strings.ReplaceAll(g.Name, "_", " ")
 		}
 		g.Cmd = "load_core " + path
@@ -245,7 +255,12 @@ func (l *Launcher) Prepare(core, path string) (Game, error) {
 				}
 			}
 		}
+		// SAM's MGL renames the core to its SetName (GBC on the GAMEBOY
+		// core), and Main names the config files after it.
 		g.TTYCore, g.MuteTarget = c.TTYPic, c.LaunchName
+		if c.SetName != "" {
+			g.MuteTarget = c.SetName
+		}
 		g.Cmd = "load_core " + l.StateDir + "/SAM_Game.mgl"
 		if l.StateDir == "" {
 			g.Cmd = "load_core /tmp/SAM_Game.mgl"
