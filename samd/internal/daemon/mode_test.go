@@ -94,3 +94,26 @@ func TestStatusMode(t *testing.T) {
 	r.call(t, "stop", "")
 	r.waitFor(t, "stop", func() bool { return !r.status(t).Active })
 }
+
+// A start that can launch nothing leaves why in the status until a game
+// launches.
+func TestStatusStoppedError(t *testing.T) {
+	r := newRig(t, `corelist="gba"
+gametimer="120"
+`)
+	defer r.shutdown(t)
+	r.call(t, "start", "")
+	r.waitFor(t, "the failure", func() bool { return r.status(t).StoppedError != "" })
+	s := r.status(t)
+	if s.Active || !strings.Contains(s.StoppedError, "no core has a playable game (gba: no games found)") || s.StoppedAt == 0 {
+		t.Fatalf("%+v", s)
+	}
+	put(t, r.root, IniPath, baseIni)
+	r.call(t, "start", "nes")
+	r.waitFor(t, "a game", func() bool { return r.status(t).Core == "nes" })
+	r.call(t, "stop", "")
+	r.waitFor(t, "stop", func() bool { return !r.status(t).Active })
+	if s := r.status(t); s.StoppedError != "" {
+		t.Fatalf("still the old error after a game: %+v", s)
+	}
+}

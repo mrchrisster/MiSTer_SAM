@@ -271,5 +271,38 @@ func cmdClient(cmd string, args []string) int {
 	if len(rep.Data) > 0 {
 		fmt.Println(string(rep.Data))
 	}
+	if cmd == "start" {
+		return waitStarted(func() (daemon.StatusData, error) {
+			var st daemon.StatusData
+			rep, err := control.Call(daemon.Socket, control.Request{Cmd: "status"}, 2*time.Second)
+			if err == nil {
+				err = json.Unmarshal(rep.Data, &st)
+			}
+			return st, err
+		}, time.Now(), startWait, 250*time.Millisecond)
+	}
+	return 0
+}
+
+// startWait is how long `samd start` waits to see the first game (or why
+// none could be launched) before it leaves SAM to it.
+const startWait = 20 * time.Second
+
+// waitStarted waits until SAM shows something, or stopped on an error after
+// since (then it says why and returns 1: "no core has a playable game"
+// would otherwise only reach the log).
+func waitStarted(status func() (daemon.StatusData, error), since time.Time, wait, every time.Duration) int {
+	for end := time.Now().Add(wait); time.Now().Before(end); time.Sleep(every) {
+		st, err := status()
+		switch {
+		case err != nil:
+			return 0 // the start was taken; the status is not ours to fail on
+		case st.Active && st.Game != "":
+			return 0
+		case !st.Active && st.StoppedError != "" && st.StoppedAt >= since.Unix():
+			fmt.Fprintln(os.Stderr, "samd: SAM stopped:", st.StoppedError)
+			return 1
+		}
+	}
 	return 0
 }

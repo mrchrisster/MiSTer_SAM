@@ -64,6 +64,7 @@ type Picker struct {
 	rotation []string            // cores not yet played this round
 	session  map[string][]string // filtered shuffle lists
 	last     string
+	why      map[string]string // why each dropped core dropped out
 
 	playMu   sync.Mutex
 	playable map[string][]string // Playable's lists, built once a session
@@ -131,7 +132,7 @@ func (p *Picker) next(want string) (Pick, error) {
 		core := want
 		if core == "" {
 			if len(p.active) == 0 {
-				return Pick{}, ErrNoGames
+				return Pick{}, p.noGames()
 			}
 			core = p.pickCore()
 		}
@@ -142,11 +143,30 @@ func (p *Picker) next(want string) (Pick, error) {
 		}
 		p.cfg.Log("%s: %v; dropping it for this session", core, err)
 		p.drop(core)
+		if p.why == nil {
+			p.why = map[string]string{}
+		}
+		p.why[core] = err.Error()
 		if want != "" {
 			return Pick{}, err
 		}
 	}
-	return Pick{}, ErrNoGames
+	return Pick{}, p.noGames()
+}
+
+// noGames is ErrNoGames with why each core dropped out, in corelist
+// order: "no core has a playable game (amigacd32: no games found)".
+func (p *Picker) noGames() error {
+	var why []string
+	for _, c := range p.cfg.Corelist {
+		if w, ok := p.why[c]; ok {
+			why = append(why, c+": "+w)
+		}
+	}
+	if len(why) == 0 {
+		return ErrNoGames
+	}
+	return fmt.Errorf("%w (%s)", ErrNoGames, strings.Join(why, "; "))
 }
 
 // pickCore follows corelist_update and pick_core: the last core leaves
@@ -271,7 +291,10 @@ func (p *Picker) pickGame(core string) (Pick, error) {
 	for try := 0; try < p.cfg.Retries; try++ {
 		l := p.sessionList(core)
 		if len(l) == 0 {
-			return Pick{}, errors.New("no games after filters")
+			if _, own := p.cfg.Sources[core]; !own && len(p.master(core)) == 0 {
+				return Pick{}, errors.New("no games found")
+			}
+			return Pick{}, errors.New("no games left after the filters")
 		}
 		i := p.cfg.Rand.IntN(len(l))
 		game := l[i]

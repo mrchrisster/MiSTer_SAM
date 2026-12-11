@@ -1,7 +1,10 @@
 package main
 
 import (
+	"time"
+
 	"fmt"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/daemon"
 	"os"
 	"regexp"
 	"strings"
@@ -487,5 +490,56 @@ func TestControllerUpNext(t *testing.T) {
 	c.render(&b, 24, 80, nil)
 	if strings.Contains(b.String(), "Up next") {
 		t.Errorf("nothing known:\n%s", b.String())
+	}
+}
+
+// A start that could launch nothing says why, in the state and above the
+// countdown, which then says it tries again.
+func TestControllerStoppedError(t *testing.T) {
+	st := map[string]any{"active": false, "idle_in": 7, "mode": "normal",
+		"stopped_error": "no game could be launched: no core has a playable game (amigacd32: no games found)", "stopped_at": 1}
+	c := &ctrl{call: func(r control.Request) (control.Reply, error) { return control.OK(st), nil }}
+	c.refresh()
+	for _, cols := range []int{140, 60} {
+		var b strings.Builder
+		c.render(&b, 40, cols, nil)
+		if os.Getenv("SAM_PREVIEW") != "" {
+			fmt.Println(b.String())
+		}
+		out := b.String()
+		for _, want := range []string{"* stopped on an error", "SAM stopped   no game could be launched", "amigacd32: no games found", "Next try in   0:07"} {
+			if !strings.Contains(out, want) {
+				t.Errorf("%d columns: missing %q in\n%s", cols, want, out)
+			}
+		}
+		for _, l := range strings.Split(strings.TrimPrefix(out, "\x1b[H\x1b[2J"), "\r\n") {
+			if n := len([]rune(l)); n > cols {
+				t.Errorf("%d columns at width %d: %q", n, cols, l)
+			}
+		}
+	}
+}
+
+func TestWaitStarted(t *testing.T) {
+	since := time.Unix(1000, 0)
+	seq := func(s ...daemon.StatusData) func() (daemon.StatusData, error) {
+		i := 0
+		return func() (daemon.StatusData, error) {
+			if i < len(s)-1 {
+				i++
+				return s[i-1], nil
+			}
+			return s[len(s)-1], nil
+		}
+	}
+	old := daemon.StatusData{StoppedError: "earlier", StoppedAt: 900}
+	if n := waitStarted(seq(old, daemon.StatusData{Active: true}, daemon.StatusData{Active: true, Game: "Zelda"}), since, time.Second, time.Millisecond); n != 0 {
+		t.Fatal("a game launched:", n)
+	}
+	if n := waitStarted(seq(old, daemon.StatusData{Active: true}, daemon.StatusData{StoppedError: "no core has a playable game", StoppedAt: 1000}), since, time.Second, time.Millisecond); n != 1 {
+		t.Fatal("the failure:", n)
+	}
+	if n := waitStarted(seq(old), since, 20*time.Millisecond, time.Millisecond); n != 0 {
+		t.Fatal("an older failure, then the wait ran out:", n)
 	}
 }
