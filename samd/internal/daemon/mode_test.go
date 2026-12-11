@@ -117,3 +117,17 @@ gametimer="120"
 		t.Fatalf("still the old error after a game: %+v", s)
 	}
 }
+
+// A core dropped because it can't launch here (CD32 without its MGL) is
+// named, with why, in the error.
+func TestStatusStoppedErrorUnavailable(t *testing.T) {
+	r := newRigWith(t, `corelist="amigacd32"
+gametimer="120"
+`, func(root string) { put(t, root, "/media/fat/games/AmigaCD32/Game.chd", "x") }, nil)
+	defer r.shutdown(t)
+	r.call(t, "start", "")
+	r.waitFor(t, "the failure", func() bool { return r.status(t).StoppedError != "" })
+	if s := r.status(t); !strings.Contains(s.StoppedError, "(amigacd32: launch: /media/fat/_Console/Amiga CD32.mgl missing") {
+		t.Fatalf("%+v", s)
+	}
+}

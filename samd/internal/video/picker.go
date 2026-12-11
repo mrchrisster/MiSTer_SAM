@@ -175,7 +175,16 @@ func (p *Picker) Next() (picker.Pick, error) {
 
 func (p *Picker) NextOn(core string) (picker.Pick, error) { return p.Inner.NextOn(core) }
 func (p *Picker) Drop(core string)                        { p.Inner.Drop(core) }
-func (p *Picker) Exclude(core, game string)               { p.Inner.Exclude(core, game) }
+
+// DropBecause passes the reason on when the inner picker keeps it.
+func (p *Picker) DropBecause(core string, why error) {
+	if d, ok := p.Inner.(interface{ DropBecause(string, error) }); ok {
+		d.DropBecause(core, why)
+		return
+	}
+	p.Inner.Drop(core)
+}
+func (p *Picker) Exclude(core, game string) { p.Inner.Exclude(core, game) }
 
 // Unplayable drops a video the player refused (file is the fetched path),
 // so this session does not pick it again.

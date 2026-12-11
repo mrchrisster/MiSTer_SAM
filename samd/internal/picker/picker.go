@@ -171,10 +171,7 @@ func (p *Picker) next(want string) (Pick, error) {
 		}
 		p.cfg.Log("%s: %v; dropping it for this session", core, err)
 		p.drop(core)
-		if p.why == nil {
-			p.why = map[string]string{}
-		}
-		p.why[core] = err.Error()
+		p.noteWhy(core, err.Error())
 		if want != "" {
 			return Pick{}, err
 		}
@@ -463,6 +460,20 @@ func (p *Picker) check(c cores.Core, game string) error {
 
 // Drop removes a core for the rest of the session (it can't run here).
 func (p *Picker) Drop(core string) { p.drop(core) }
+
+// DropBecause is Drop with the reason, which the error when no core is
+// left names ("amigacd32: launch: ... missing").
+func (p *Picker) DropBecause(core string, why error) {
+	p.drop(core)
+	p.noteWhy(core, why.Error())
+}
+
+func (p *Picker) noteWhy(core, why string) {
+	if p.why == nil {
+		p.why = map[string]string{}
+	}
+	p.why[core] = why
+}
 
 // Exclude takes one game out of this session's shuffle list, after the user
 // asked SAM to ignore it.
