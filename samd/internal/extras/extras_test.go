@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -399,5 +400,51 @@ func TestMusicLoopAndRepeats(t *testing.T) {
 		if same != loop {
 			t.Errorf("loop %v: %v", loop, l)
 		}
+	}
+}
+
+// MiSTer's uartmode runs "killall mpg123" as a core with a serial or MIDI
+// mode loads: the same track plays again, not a new one, and the music
+// carries on.
+func TestMusicReplaysAfterOutsideKill(t *testing.T) {
+	dir := t.TempDir()
+	for i := 0; i < 10; i++ {
+		put(t, filepath.Join(dir, fmt.Sprintf("t%d.mp3", i)))
+	}
+	pid := filepath.Join(dir, "pid")
+	var mu sync.Mutex
+	var played []string
+	m := &Music{Dir: dir, PidFile: pid, Command: func(track string) []string {
+		mu.Lock()
+		played = append(played, filepath.Base(track))
+		mu.Unlock()
+		return []string{"sleep", "30"}
+	}, Log: func(string, ...any) {}}
+	m.Start()
+	defer m.Stop()
+	kill := func(sig syscall.Signal) {
+		var p int
+		waitFor(t, func() bool {
+			b, _ := os.ReadFile(pid)
+			p, _ = strconv.Atoi(string(b))
+			return p > 0
+		})
+		os.Remove(pid)
+		syscall.Kill(p, sig)
+	}
+	count := func() int { mu.Lock(); defer mu.Unlock(); return len(played) }
+	waitFor(t, func() bool { return count() == 1 })
+	kill(syscall.SIGKILL)
+	waitFor(t, func() bool { return count() == 2 })
+	kill(syscall.SIGTERM) // killall's own signal
+	waitFor(t, func() bool { return count() == 3 })
+	time.Sleep(100 * time.Millisecond)
+	mu.Lock()
+	defer mu.Unlock()
+	if played[1] != played[0] || played[2] != played[0] {
+		t.Fatalf("a new track after an outside kill: %v", played)
+	}
+	if m.Playing() == "" {
+		t.Fatal("music stopped")
 	}
 }

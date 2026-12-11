@@ -150,6 +150,7 @@ func stem(p string) string {
 var (
 	setnameRe = regexp.MustCompile(`<setname>([^<]*)</setname>`)
 	rbfRe     = regexp.MustCompile(`<rbf>([^<]+)</rbf>`)
+	rbfDate   = regexp.MustCompile(`_\d{8}$`)
 	notAlnum  = regexp.MustCompile(`[^[:alnum:]]`)
 	cntrl     = regexp.MustCompile(`[[:cntrl:]]`)
 )
@@ -182,13 +183,19 @@ func (l *Launcher) Prepare(core, path string) (Game, error) {
 			return g, fmt.Errorf("launch: %s: %w", path, os.ErrNotExist)
 		}
 		g.Name = stem(path)
-		g.TTYCore, g.MuteTarget = c.ID, c.ID
+		// The mute target is Main's name for the core (its config files'
+		// stem): X68000, not x68k.
+		g.TTYCore, g.MuteTarget = c.ID, c.LaunchName
+		if g.MuteTarget == "" {
+			g.MuteTarget = c.ID
+		}
 		if c.ID == "mgls" {
 			data, _ := os.ReadFile(l.Root + path)
 			if m := rbfRe.FindSubmatch(data); m != nil {
 				rbf := filepath.Base(strings.TrimSpace(string(m[1])))
 				rbf, _, _ = strings.Cut(rbf, ".")
-				g.TTYCore, g.MuteTarget = rbf, rbf
+				// Genesis_20240101.rbf is the core Genesis.
+				g.TTYCore, g.MuteTarget = rbf, rbfDate.ReplaceAllString(rbf, "")
 			}
 		} else {
 			g.Name = strings.ReplaceAll(g.Name, "_", " ")

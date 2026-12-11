@@ -159,8 +159,14 @@ func TestLaunchOwnMGL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if g.TTYCore != "Genesis_20240101" || read(t, l.Root+"/tmp/SAM_Game.mgl") != read(t, l.Root+p) {
+	if g.TTYCore != "Genesis_20240101" || g.MuteTarget != "Genesis" || read(t, l.Root+"/tmp/SAM_Game.mgl") != read(t, l.Root+p) {
 		t.Fatalf("%+v", g)
+	}
+	// Main's name for the core, which names its config files.
+	x := "/media/fat/_Computer/X68000/Bosconian.mgl"
+	put(t, l.Root, x, "<mistergamedescription><rbf>_Computer/X68000</rbf></mistergamedescription>")
+	if g, err = l.Launch(context.Background(), "x68k", x); err != nil || g.MuteTarget != "X68000" {
+		t.Fatalf("%+v %v", g, err)
 	}
 	if _, err := l.Launch(context.Background(), "x68k", "/nope.mgl"); err == nil {
 		t.Fatal("missing MGL launched")

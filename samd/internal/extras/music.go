@@ -346,7 +346,7 @@ func (m *Music) loop(done chan struct{}) {
 		}
 		m.mu.Unlock()
 
-		last := m.watch(cmd, out)
+		last, finished := m.watch(cmd, out)
 		err := cmd.Wait()
 
 		m.mu.Lock()
@@ -357,6 +357,27 @@ func (m *Music) loop(done chan struct{}) {
 		stopped := !m.running || m.paused
 		m.mu.Unlock()
 		if stopped {
+			continue
+		}
+		if !finished && killedBySignal(err) {
+			// Someone else stopped the player: MiSTer's uartmode runs
+			// "killall mpg123" when a core with a serial or MIDI mode
+			// (MidiLink) loads. Play the same track again (a station
+			// reconnects), not a new one, and never count it as broken
+			// unless it keeps happening at once.
+			m.mu.Lock()
+			m.again++
+			m.mu.Unlock()
+			if time.Since(began) < 2*time.Second {
+				if fails++; fails >= 5 {
+					m.logf("music: the player keeps being stopped (%v); music off for this session", err)
+					return
+				}
+				time.Sleep(200 * time.Millisecond)
+			} else {
+				fails = 0
+			}
+			m.logf("music: %s was stopped from outside (%v); playing it again", filepath.Base(track), err)
 			continue
 		}
 		// A track that ends at once failed (a missing player, an offline
@@ -387,9 +408,9 @@ func (m *Music) argv(track string) []string {
 // watch reads the player's output: a radio's title, and mpg123's
 // "finished." (some mp3s leave MiSTer's mpg123 hanging at the end, so
 // bgm.sh kills it there; so does SAM).
-func (m *Music) watch(cmd *exec.Cmd, out io.Reader) (last string) {
+func (m *Music) watch(cmd *exec.Cmd, out io.Reader) (last string, finished bool) {
 	if out == nil {
-		return ""
+		return "", false
 	}
 	sc := bufio.NewScanner(out)
 	sc.Split(scanLines)
@@ -408,10 +429,22 @@ func (m *Music) watch(cmd *exec.Cmd, out io.Reader) (last string) {
 			m.mu.Unlock()
 		}
 		if strings.Contains(line, "finished.") {
+			finished = true
 			syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 		}
 	}
-	return last
+	return last, finished
+}
+
+// killedBySignal: the player died of a signal (killall's TERM, or KILL),
+// not of its own error.
+func killedBySignal(err error) bool {
+	var ee *exec.ExitError
+	if !errors.As(err, &ee) {
+		return false
+	}
+	ws, ok := ee.Sys().(syscall.WaitStatus)
+	return ok && ws.Signaled()
 }
 
 // scanLines splits on \n and \r: mpg123 redraws its progress with \r.
