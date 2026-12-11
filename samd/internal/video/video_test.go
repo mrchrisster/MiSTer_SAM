@@ -568,3 +568,41 @@ func TestListingNewMP4ItemFirst(t *testing.T) {
 		t.Fatalf("%v %v", names, v[0].URL)
 	}
 }
+
+// Upcoming names the queued commercial once it is downloaded, and it is
+// what the next pick plays; nothing while it downloads.
+func TestPickerUpcomingCommercial(t *testing.T) {
+	p, _, _ := newPicker("alternate")
+	p.TVC = true
+	p.Cores = []string{"nes", "snes"}
+	p.Master = func(core string) []string { return []string{"/games/" + core + "/Game (USA).rom"} }
+	p.Commercials = []Commercial{
+		{Video: Video{Name: "NES-1.mp4"}, Core: "nes", Title: "Game"},
+		{Video: Video{Name: "SNES-1.mp4"}, Core: "snes", Title: "Game"},
+	}
+	here := map[string]bool{}
+	p.Cached = func(v Video) (string, bool) { return "/tmp/" + v.Name, here[v.Name] }
+	p.Prefetch = func(Video) {}
+	if _, ok := p.Upcoming(); ok {
+		t.Fatal("upcoming before anything is queued")
+	}
+	p.Next() // queues one, not downloaded: a game
+	if _, ok := p.Upcoming(); ok {
+		t.Fatal("upcoming while it downloads")
+	}
+	here["NES-1.mp4"], here["SNES-1.mp4"] = true, true
+	for i := 0; i < 4; i++ {
+		up, ok := p.Upcoming()
+		if !ok {
+			t.Fatalf("turn %d: nothing upcoming", i)
+		}
+		pk, _ := p.Next()
+		if pk.Video != up.Video || pk.Core != up.VideoCore || pk.VideoGame != up.VideoGame {
+			t.Fatalf("turn %d: upcoming %+v, picked %+v", i, up, pk)
+		}
+	}
+	p.Freq = "only"
+	if _, ok := p.Upcoming(); ok {
+		t.Fatal("upcoming outside alternate")
+	}
+}

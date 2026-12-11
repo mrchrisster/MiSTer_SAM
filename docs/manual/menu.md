@@ -24,14 +24,12 @@ need to stop and start SAM.
 | **Start SAM** | Start showing games now |
 | **SAM controller** | Open the full-screen [SAM controller](controller.md) |
 | **Stop SAM** | Stop and go back to the MiSTer menu, sound restored |
-| **Next game** | Skip to the next game |
-| **Previous game** | Go back to the game before (again for one more, up to 20) |
-| **Ignore current game** | Never show this game again, and skip it |
 | **Game Modes** | Pick how SAM plays: [Commercials](commercials.md), [GOAT](goat.md) and [more](game-modes.md) |
 | **Cores** | Which systems SAM picks from |
-| **Filters** | Categories, regions, horizontal or vertical arcade games |
+| **Game categories** | Switch hacks, betas, prototypes, demos, unlicensed games and more [on or off](#game-categories) |
+| **Filters** | One category only, horizontal or vertical arcade games |
 | **Controls** | What a button press does, which devices stop SAM |
-| **Add-ons** | SAM video and commercials, background music, tty2oled |
+| **Add-ons** | SAM video and commercials, music, tty2oled |
 | **Settings** | All settings on one page, timers, mute, autoplay, rating filter |
 | **Maintenance** | Update, beta, game lists, reset, reinstall, uninstall, edit the ini |
 
@@ -47,7 +45,7 @@ the defaults for that mode, then starts SAM.
 | Default Setting | Every core, muted |
 | Play TV commercials... | [TV Commercials](commercials.md): a commercial, then its game |
 | Play the Greatest of All Time... | [GOAT](goat.md): only the best attract modes |
-| Play 80s Music... | 80s systems, horizontal arcade, background music |
+| Play 80s Music... | 80s systems, horizontal arcade, music |
 | Play Games rated mature for TurboGrafx-CD | Mature-rated TurboGrafx-16 CD games |
 | All-Ages ESRB games only | [Kids Safe](kids-safe.md) |
 | Turn your MiSTer into a NES M82 unit | The [M82 store kiosk](game-modes.md#m82-kiosk) |
@@ -55,18 +53,43 @@ the defaults for that mode, then starts SAM.
 
 ## Cores
 
+The top of the menu lists the cores SAM picks from now, and a one-core or
+one-category choice when one is active, updated as you change them.
+
 - **Presets for Core List**: arcade and consoles, arcade and Neo Geo, handhelds,
   computers, 1990s systems and more.
 - **Enable/Disable cores**: a checklist of every system.
 - **Only play games from one core**: one system, until SAM is stopped or the MiSTer
   restarts.
 
+## Game categories
+
+A list you can work with a gamepad: move with the d-pad, press **A** to switch the
+category under the cursor on or off, **B** (or **Done**) when finished. A category
+marked `[ OFF ]` is never shown.
+
+![Game categories](../images/menu_categories.png)
+
+| Category | What it leaves out when off |
+|---|---|
+| Hacks | `(Hack)`, `(Zelda Hack)`, GoodTools `[h1]`, a `Hacks` folder |
+| Betas | `(Beta)`, `(Beta 2)`, a `Betas` folder |
+| Prototypes | `(Proto)`, `(Prototype)`, a `Prototypes` folder |
+| Demos, samples and kiosk versions | `(Demo)`, `(Sample)`, `(Kiosk)` |
+| Unlicensed games | `(Unl)`, `(Unlicensed)`, an `Unlicensed` folder |
+| Bootlegs and pirates | `(bootleg)` arcade sets, `(Pirate)`, GoodTools `[p1]` |
+| Homebrew | `(Homebrew)`, `(Aftermarket)`, a `Homebrew` folder |
+| Fan translations | `(Translated)`, GoodTools `[T+Eng]`, a `Translations` folder |
+| USA, Japanese, European games | `(USA)`, `(U)`, `(Japan)`, `(J)`, `(Europe)`, `(E)`, or that folder |
+
+Only the tags in brackets and folder names count, never a word in the title (Hack
+Attack stays). Games added to the card later are left out too. **Switch every
+category on** clears the list. Changes apply from the next game.
+
 ## Filters
 
 - **Include single category**: only USA, Japan or Europe games, or only shoot 'em ups,
   beat 'em ups, RPGs, platformers, fighting, sports and more.
-- **Exclude categories**: leave out betas, hacks, homebrew, prototypes, unlicensed
-  games, translations or a region.
 - **Arcade**: horizontal only, vertical only, or all.
 
 See [Cores, filters and sound](games-and-filters.md) for how filters combine.
@@ -80,11 +103,13 @@ More in [Buttons and controllers](controls.md).
 
 ## Add-ons
 
-SAM video (commercials), background music and tty2oled, each one switch away.
+SAM video (commercials), music and tty2oled, each one switch away.
 
-![Add-ons: SAM video, BGM and tty2oled](../images/menu_addons.png)
+![Add-ons: SAM video, music and tty2oled](../images/menu_addons.png)
 
-The video entries are explained under [Video settings](commercials.md#video-settings).
+The video entries are explained under [Video settings](commercials.md#video-settings),
+the music entries on the [Music](music.md) page: **Music on**, **Music off**, and
+**Music: what to play, and loop** to pick the folder, a subfolder or a radio station.
 
 ## Settings
 

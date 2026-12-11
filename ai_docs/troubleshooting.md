@@ -57,7 +57,7 @@ id: `samd joy id /dev/input/js0`; a button's number:
   fixes a stuck mute.
 - `mount | grep -E 'Volume.dat|_volume.cfg'` shows SAM's mute binds while SAM
   runs; none should be left when it is stopped.
-- With BGM on, games are always muted per core and `mute` is ignored.
+- With music on, games are muted per core and `mute` is ignored. On cores with the audio filter (most), SAM selects a silent filter (`filters_audio/.SAM_silent.txt`) through a RAM `<core>_afilter.cfg`, so the game is fully silent. With music on, that filter is the only mute: an old core without filter support plays its own sound under the music (the core volume would be folded into the global volume by Main and take the music down with it). With `mute=core` and no music, the core volume (about -36 dB) is also held as the fallback. If a game you load yourself is silent, check `mount | grep afilter`: a leftover bind is removed the next time samd starts.
 
 ## A game shows the MiSTer OSD, a BIOS screen or "press start" forever
 
@@ -79,7 +79,7 @@ session", "core unavailable", or "unknown core in corelist". Usual causes:
 - Amiga needs MegaAGS or AmigaVision (`MegaAGS.hdf` / `AmigaVision.hdf`) and a
   Minimig core; Amiga CD32 needs `_Console/Amiga CD32.mgl` and
   `config/AmigaCD32.cfg`.
-- BGM drops n64 and psx on purpose.
+- Music drops n64 and psx on purpose.
 
 ## New games don't show up
 

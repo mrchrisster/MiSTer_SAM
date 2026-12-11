@@ -15,7 +15,10 @@
 
 **With update_all (recommended).** Open update_all's menu, go to **Tools & Scripts**
 and enable **MiSTer Super Attract Mode**. Run update_all, then run
-`MiSTer_SAM_on.sh` once from the MiSTer's **Scripts** menu.
+`Super_Attract_Mode_Setup.sh` once from the MiSTer's **Scripts** menu: it finishes the
+install, turns on autoplay and starts SAM; once autoplay is on, it opens
+[the SAM menu](menu.md) instead. To start SAM only by hand, skip it and run
+`Super_Attract_Mode_Start.sh` whenever you want SAM.
 
 **By hand.** Copy `MiSTer_SAM_on.sh` to `/media/fat/Scripts/` and run it from the
 Scripts menu. Over SSH:
@@ -57,11 +60,11 @@ Download the project as a zip (**Code → Download ZIP** on GitHub), then:
 
 | You want to | Do this |
 |---|---|
-| Start SAM now | Run `MiSTer_SAM_start.sh` from Scripts, or **Start SAM** in the menu |
+| Start SAM now | Run `Super_Attract_Mode_Start.sh` from Scripts, or **Start SAM** in the menu |
 | Open the menu | Run `MiSTer_SAM_on.sh` from Scripts ([the menu](menu.md)) |
 | Keep playing the game on screen | **Start** on your pad |
-| Skip to the next game | **Select** on your pad, or **Next game** in the menu |
-| Go back to the game before | **Previous game** in the menu, or `b` in the [SAM controller](controller.md) |
+| Skip to the next game | **Select** on your pad, or `n` in the [SAM controller](controller.md) |
+| Go back to the game before | `b` in the [SAM controller](controller.md), or a Prev button ([mapping](controls.md#mapping-start-next-and-prev)) |
 | Stop SAM | Any other button, key or the mouse; or **Stop SAM** in the menu |
 | Turn autoplay off | **Settings → Autoplay configuration → Disable** |
 

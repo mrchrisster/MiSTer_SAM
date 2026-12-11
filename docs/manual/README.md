@@ -19,6 +19,7 @@ from your phone.
 | 🐐 | [GOAT mode](goat.md) | The Greatest Of All Time attract modes, and your own list |
 | 🎲 | [All game modes](game-modes.md) | Normal, 80s, Kids, Mature, M82 kiosk, Game Roulette, video only |
 | 👪 | [Kids Safe](kids-safe.md) | All-ages games only, from ESRB ratings, commercials included |
+| 🎵 | [Music](music.md) | Your music, game soundtracks or 80s radio over the games; volume and mute keys |
 | 🗂️ | [Cores, filters and sound](games-and-filters.md) | Which systems and games play, static screens, mute, new games, USB and network |
 | 🕹️ | [Buttons and controllers](controls.md) | What each button does, mapping Start / Next / Prev, which devices stop SAM |
 | 📡 | [Remote control](remote-control.md) | SSH commands, the samd socket for apps, files to read, the Echo Show screen |
@@ -31,7 +32,8 @@ from your phone.
 
 ## SAM in one minute
 
-1. Install SAM with update_all (or copy one script), run `MiSTer_SAM_on.sh` once.
+1. Install SAM with update_all and run `Super_Attract_Mode_Setup.sh` from Scripts once
+   (or copy one script and run `MiSTer_SAM_on.sh`).
 2. Leave the MiSTer on its menu. About two minutes later SAM starts showing games.
 3. **Start** on your pad plays the game on screen. **Select** skips to the next one.
    Anything else brings back the MiSTer menu.

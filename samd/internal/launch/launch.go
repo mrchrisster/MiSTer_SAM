@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/neogeo"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -100,6 +101,7 @@ type Launcher struct {
 	ReadyWait time.Duration
 	lastIno   uint64 // the FIFO the last load_core went into; 0: Main ready
 	readyMu   sync.Mutex
+	muteMu    sync.Mutex
 
 	wg sync.WaitGroup
 }
@@ -149,8 +151,11 @@ func stem(p string) string {
 var (
 	setnameRe = regexp.MustCompile(`<setname>([^<]*)</setname>`)
 	rbfRe     = regexp.MustCompile(`<rbf>([^<]+)</rbf>`)
-	notAlnum  = regexp.MustCompile(`[^[:alnum:]]`)
-	cntrl     = regexp.MustCompile(`[[:cntrl:]]`)
+	rbfDate   = regexp.MustCompile(`_\d{8}$`)
+	// <setname same_dir="1">X</setname> too
+	mglSetname = regexp.MustCompile(`<setname[^>]*>([^<]*)</setname>`)
+	notAlnum   = regexp.MustCompile(`[^[:alnum:]]`)
+	cntrl      = regexp.MustCompile(`[[:cntrl:]]`)
 )
 
 // Prepare works out the game and the command without side effects on Main.
@@ -181,15 +186,29 @@ func (l *Launcher) Prepare(core, path string) (Game, error) {
 			return g, fmt.Errorf("launch: %s: %w", path, os.ErrNotExist)
 		}
 		g.Name = stem(path)
-		g.TTYCore, g.MuteTarget = c.ID, c.ID
+		// The mute target is Main's name for the core (its config files'
+		// stem): X68000, not x68k.
+		g.TTYCore, g.MuteTarget = c.ID, c.LaunchName
+		if g.MuteTarget == "" {
+			g.MuteTarget = c.ID
+		}
+		data, _ := os.ReadFile(l.Root + path)
 		if c.ID == "mgls" {
-			data, _ := os.ReadFile(l.Root + path)
 			if m := rbfRe.FindSubmatch(data); m != nil {
 				rbf := filepath.Base(strings.TrimSpace(string(m[1])))
 				rbf, _, _ = strings.Cut(rbf, ".")
-				g.TTYCore, g.MuteTarget = rbf, rbf
+				// Genesis_20240101.rbf is the core Genesis.
+				g.TTYCore, g.MuteTarget = rbf, rbfDate.ReplaceAllString(rbf, "")
 			}
-		} else {
+		}
+		// An MGL's setname renames the core in Main (X68K-Genpei_Toumaden),
+		// and with it the core's config files.
+		if m := mglSetname.FindSubmatch(data); m != nil {
+			if set := strings.TrimSpace(string(m[1])); set != "" {
+				g.MuteTarget = set
+			}
+		}
+		if c.ID != "mgls" {
 			g.Name = strings.ReplaceAll(g.Name, "_", " ")
 		}
 		g.Cmd = "load_core " + path
@@ -224,11 +243,24 @@ func (l *Launcher) Prepare(core, path string) (Game, error) {
 	default:
 		g.Name = stem(path)
 		if c.ID == "neogeo" && l.NeoGeoName {
-			if t := NeoGeoTitle(path); t != "" {
-				g.Name = t
+			if neogeo.IsSetPath(path) {
+				// a romset zip or folder: the title Main's browser shows
+				if set, ok := neogeo.For(l.Root, path).Lookup(neogeo.SetName(path)); ok {
+					g.Name = set.Title
+				}
+			}
+			if g.Name == stem(path) {
+				if t := NeoGeoTitle(path); t != "" {
+					g.Name = t
+				}
 			}
 		}
+		// SAM's MGL renames the core to its SetName (GBC on the GAMEBOY
+		// core), and Main names the config files after it.
 		g.TTYCore, g.MuteTarget = c.TTYPic, c.LaunchName
+		if c.SetName != "" {
+			g.MuteTarget = c.SetName
+		}
 		g.Cmd = "load_core " + l.StateDir + "/SAM_Game.mgl"
 		if l.StateDir == "" {
 			g.Cmd = "load_core /tmp/SAM_Game.mgl"
@@ -255,6 +287,20 @@ func NeoGeoTitle(path string) string {
 	return neoGeoTitles[best]
 }
 
+// MuteMode is the mute the next launch applies; SetMute changes it while
+// a session runs (the controller's mute key).
+func (l *Launcher) MuteMode() audio.Mode {
+	l.muteMu.Lock()
+	defer l.muteMu.Unlock()
+	return l.Mute
+}
+
+func (l *Launcher) SetMute(m audio.Mode) {
+	l.muteMu.Lock()
+	l.Mute = m
+	l.muteMu.Unlock()
+}
+
 // Launch starts the game. Background key presses stop when ctx ends; call
 // Wait before exiting.
 func (l *Launcher) Launch(ctx context.Context, core, path string) (Game, error) {
@@ -265,8 +311,8 @@ func (l *Launcher) Launch(ctx context.Context, core, path string) (Game, error) 
 	if err := l.stage(g); err != nil {
 		return g, err
 	}
-	if l.Audio != nil && l.Mute != audio.Off && g.MuteTarget != "" {
-		if err := l.Audio.Mute(l.Mute, g.MuteTarget); err != nil {
+	if mode := l.MuteMode(); l.Audio != nil && mode != audio.Off && g.MuteTarget != "" {
+		if err := l.Audio.Mute(mode, g.MuteTarget); err != nil {
 			l.logf("mute %s: %v", g.MuteTarget, err)
 		}
 	}

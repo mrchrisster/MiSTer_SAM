@@ -8,7 +8,13 @@
 // fails on a bind mount (EBUSY), so SAM must never wait for Main's save.
 //
 // mute=core binds a RAM <core>_volume.cfg over the core's own file instead,
-// one core at a time, the way main does.
+// one core at a time, the way main does. Main holds a core's volume no lower
+// than about -36 dB, so it also binds a RAM <core>_afilter.cfg that points
+// the core's audio filter at a silent one (gain 0): on every core with filter
+// support (most of them) the game is fully silent while Linux audio (SAM's
+// music) still plays. The volume byte stays as the fallback for cores
+// without a filter. Main reads both files only when a core loads, so a game
+// the user takes over is loaded again after the binds are gone.
 //
 // Restore state lives in /tmp only, so a crashed session can be repaired by
 // the next start (or the watcher) and a reboot clears everything.
@@ -29,7 +35,39 @@ import (
 const (
 	muteBit  = 0x10
 	coreMute = 0x06 // the byte main writes into a core's volume.cfg to mute it
+
+	// SilentFilter is the filter file SAM's core mute selects, in
+	// <root>/filters_audio. The leading dot hides it from the OSD's list.
+	SilentFilter = ".SAM_silent.txt"
 )
+
+// silentFilter is Main's v1 filter format: rate, gain, three x scale
+// factors, three y coefficients. A gain of 0 sends nothing through, and the
+// y coefficients of 0 leave no echo of the samples before it.
+const silentFilter = `v1
+# MiSTer SAM: silences a core's own audio while SAM plays music over it.
+# Only used through a RAM bind during attract mode; never selected for play.
+48000
+0
+0
+0
+0
+0
+0
+0
+`
+
+// muteSuffixes are the per-core files SAM binds.
+var muteSuffixes = []string{"_volume.cfg", "_afilter.cfg"}
+
+func isMuteFile(name string) bool {
+	for _, s := range muteSuffixes {
+		if strings.HasSuffix(name, s) {
+			return true
+		}
+	}
+	return false
+}
 
 // Mode is the ini "mute" setting.
 type Mode int
@@ -58,6 +96,10 @@ type Audio struct {
 	TmpDir        string // /tmp/.SAM_tmp
 	Cmd           mister.Commander
 	Mount         mounts.Mounter
+	// FilterOnly mutes a core through the silent filter alone, never its
+	// volume byte (music): on a core without filter support Main folds
+	// the core volume into the global one, which took the music down too.
+	FilterOnly bool
 }
 
 func (a *Audio) real() string   { return filepath.Join(a.ConfigDir, "Volume.dat") }
@@ -316,8 +358,33 @@ func (a *Audio) coreTarget(core string) string {
 	return filepath.Join(a.coreDir(), core+"_volume.cfg")
 }
 
+// srcName is the RAM copy's name for a config file: lower case, because
+// the SD card (FAT) is not case-sensitive and /tmp is. Main and SAM spell
+// a core differently (MegaDrive, MEGADRIVE): one bind, whatever the case.
+func srcName(name string) string { return strings.ToLower(name) }
+
 func (a *Audio) coreSource(core string) string {
-	return filepath.Join(a.coreSrcDir(), core+"_volume.cfg")
+	return filepath.Join(a.coreSrcDir(), srcName(core+"_volume.cfg"))
+}
+
+func (a *Audio) filterTarget(core string) string {
+	return filepath.Join(a.coreDir(), core+"_afilter.cfg")
+}
+
+func (a *Audio) filterSource(core string) string {
+	return filepath.Join(a.coreSrcDir(), srcName(core+"_afilter.cfg"))
+}
+
+// filterFile is where Main looks for SilentFilter: filters_audio beside the
+// config folder that holds Volume.dat.
+func (a *Audio) filterFile() string {
+	return filepath.Join(filepath.Dir(filepath.Clean(a.ConfigDir)), "filters_audio", SilentFilter)
+}
+
+// filterCfg is a <core>_afilter.cfg selecting SilentFilter: an enable byte,
+// then the name relative to filters_audio.
+func filterCfg() []byte {
+	return append(append([]byte{1}, SilentFilter...), 0)
 }
 
 // MuteCore mutes one core through its volume.cfg and releases any other
@@ -338,14 +405,59 @@ func (a *Audio) MuteCore(core string) error {
 	if err := os.MkdirAll(a.coreSrcDir(), 0o755); err != nil {
 		return err
 	}
+	if a.FilterOnly {
+		// A volume bind from a session without music goes.
+		for i := 0; i < 4 && a.Mount.Owned(target, src); i++ {
+			if err := a.Mount.Unmount(target); err != nil {
+				return err
+			}
+		}
+		return a.muteFilter(core)
+	}
+	if err := a.bindCore(target, src, []byte{coreMute}); err != nil {
+		return err
+	}
+	// The volume byte holds; the silent filter is the full mute on top.
+	return a.muteFilter(core)
+}
+
+// muteFilter binds the silent filter over the core's filter setting. A
+// failure leaves the volume mute in place and no filter bind behind.
+func (a *Audio) muteFilter(core string) error {
+	target, src := a.filterTarget(core), a.filterSource(core)
+	if err := a.releaseFilters(target); err != nil {
+		return err
+	}
+	file := a.filterFile()
+	if cur, err := os.ReadFile(file); err != nil || string(cur) != silentFilter {
+		// Written once: the only SD write the full mute makes.
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(file, []byte(silentFilter), 0o644); err != nil {
+			return err
+		}
+	}
+	if err := a.bindCore(target, src, filterCfg()); err != nil {
+		if a.Mount.Owned(target, src) {
+			_ = a.Mount.Unmount(target)
+		}
+		return fmt.Errorf("audio: silent filter (core volume only): %w", err)
+	}
+	return nil
+}
+
+// bindCore binds a RAM copy holding data over one of a core's config files.
+func (a *Audio) bindCore(target, src string, data []byte) error {
 	if a.Mount.Owned(target, src) {
-		return os.WriteFile(src, []byte{coreMute}, 0o644)
+		return os.WriteFile(src, data, 0o644)
 	}
 	if a.Mount.Mounted(target) {
 		return ErrForeignBind
 	}
 	if _, err := os.Stat(target); errors.Is(err, os.ErrNotExist) {
-		// Main needs a file to bind over; main creates the same empty file.
+		// Main needs a file to bind over. An empty one reads as no file at
+		// all to Main (volume 0, or the ini's default filter).
 		if err := os.MkdirAll(a.coreDir(), 0o755); err != nil {
 			return err
 		}
@@ -353,8 +465,8 @@ func (a *Audio) MuteCore(core string) error {
 			return err
 		}
 	}
-	// Publish the mute byte before the bind so Main never sees an empty file.
-	if err := os.WriteFile(src, []byte{coreMute}, 0o644); err != nil {
+	// Publish the data before the bind so Main never sees an empty file.
+	if err := os.WriteFile(src, data, 0o644); err != nil {
 		return err
 	}
 	if err := a.Mount.Bind(src, target); err != nil {
@@ -381,20 +493,37 @@ func (a *Audio) Settle(mode Mode) error {
 	return nil
 }
 
-// releaseCores unmounts every core volume bind SAM owns except keep. A
+// releaseCores unmounts every core volume and filter bind SAM owns except
+// keep's core (keep is a _volume.cfg path). A
 // bind made twice on one file (a Next landing as a game loads) is two
 // mounts: it goes round until none of SAM's is left.
 func (a *Audio) releaseCores(keep string) error {
+	return a.release(func(t string) bool {
+		if keep == "" {
+			return true
+		}
+		// Keeping a core keeps both its files.
+		stem := strings.TrimSuffix(keep, "_volume.cfg")
+		return !strings.EqualFold(t, stem+"_volume.cfg") && !strings.EqualFold(t, stem+"_afilter.cfg")
+	})
+}
+
+// releaseFilters unmounts every silent filter bind SAM owns except keep.
+func (a *Audio) releaseFilters(keep string) error {
+	return a.release(func(t string) bool { return !strings.EqualFold(t, keep) && strings.HasSuffix(t, "_afilter.cfg") })
+}
+
+func (a *Audio) release(drop func(string) bool) error {
 	var errs []error
 	for pass := 0; pass < 4; pass++ {
 		released := false
 		seen := map[string]bool{}
 		for _, t := range a.Mount.Targets() {
-			if seen[t] || t == keep || !strings.HasSuffix(t, "_volume.cfg") || filepath.Dir(t) != filepath.Clean(a.coreDir()) {
+			if seen[t] || !isMuteFile(t) || !drop(t) || filepath.Dir(t) != filepath.Clean(a.coreDir()) {
 				continue
 			}
 			seen[t] = true
-			src := filepath.Join(a.coreSrcDir(), filepath.Base(t))
+			src := filepath.Join(a.coreSrcDir(), srcName(filepath.Base(t)))
 			if !a.Mount.Owned(t, src) {
 				continue // not ours; never touch it
 			}
@@ -409,6 +538,17 @@ func (a *Audio) releaseCores(keep string) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// CoreMuted reports whether SAM holds a core's volume or filter muted.
+func (a *Audio) CoreMuted() bool {
+	for _, t := range a.Mount.Targets() {
+		if isMuteFile(t) && filepath.Dir(t) == filepath.Clean(a.coreDir()) &&
+			a.Mount.Owned(t, filepath.Join(a.coreSrcDir(), srcName(filepath.Base(t)))) {
+			return true
+		}
+	}
+	return false
 }
 
 // Restore puts all sound back: core binds and the global mute.

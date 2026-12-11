@@ -52,7 +52,7 @@ jobs:
 
       - name: Bash syntax
         working-directory: .
-        run: for f in MiSTer_SAM_on.sh MiSTer_SAM_off.sh .MiSTer_SAM/MiSTer_SAM_menu.sh .MiSTer_SAM/MiSTer_SAM_init; do bash -n "$f" || exit 1; done
+        run: for f in MiSTer_SAM_on.sh MiSTer_SAM_off.sh Super_Attract_Mode_Setup.sh Super_Attract_Mode_Start.sh .MiSTer_SAM/MiSTer_SAM_menu.sh .MiSTer_SAM/MiSTer_SAM_init; do bash -n "$f" || exit 1; done
 
       - name: gofmt
         run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }

@@ -159,8 +159,19 @@ func TestLaunchOwnMGL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if g.TTYCore != "Genesis_20240101" || read(t, l.Root+"/tmp/SAM_Game.mgl") != read(t, l.Root+p) {
+	if g.TTYCore != "Genesis_20240101" || g.MuteTarget != "Genesis" || read(t, l.Root+"/tmp/SAM_Game.mgl") != read(t, l.Root+p) {
 		t.Fatalf("%+v", g)
+	}
+	// Main's name for the core, which names its config files.
+	x := "/media/fat/_Computer/X68000/Bosconian.mgl"
+	put(t, l.Root, x, "<mistergamedescription><rbf>_Computer/X68000</rbf></mistergamedescription>")
+	if g, err = l.Launch(context.Background(), "x68k", x); err != nil || g.MuteTarget != "X68000" {
+		t.Fatalf("%+v %v", g, err)
+	}
+	// An MGL's setname renames the core in Main, config files and all.
+	put(t, l.Root, x, `<mistergamedescription><rbf>_Computer/X68000</rbf><setname same_dir="1">X68K-Genpei_Toumaden</setname></mistergamedescription>`)
+	if g, err = l.Launch(context.Background(), "x68k", x); err != nil || g.MuteTarget != "X68K-Genpei_Toumaden" {
+		t.Fatalf("%+v %v", g, err)
 	}
 	if _, err := l.Launch(context.Background(), "x68k", "/nope.mgl"); err == nil {
 		t.Fatal("missing MGL launched")
@@ -404,5 +415,45 @@ func TestLatin1AgsTitle(t *testing.T) {
 		if got := latin1(in); got != want {
 			t.Errorf("latin1(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestNeoGeoRomsetLaunch(t *testing.T) {
+	l, cmd, _ := newLauncher(t)
+	l.NeoGeoName = true
+	g := l.Root + "/media/fat/games/NeoGeo"
+	os.MkdirAll(g, 0o755)
+	os.WriteFile(g+"/romsets.xml", []byte(`<romsets><romset name="mslug" altname="Metal Slug - Super Vehicle-001"/><romset name="burningfh,brningfh" altname="Burning Fight (US)"/><romset name="zzznew" altname="A New Homebrew"/></romsets>`), 0o644)
+	os.WriteFile(g+"/mslug.zip", []byte("x"), 0o644)
+	if _, err := l.Launch(context.Background(), "neogeo", "/media/fat/games/NeoGeo/mslug.zip"); err != nil {
+		t.Fatal(err)
+	}
+	mgl, _ := os.ReadFile(l.Root + "/tmp/SAM_Game.mgl")
+	if !strings.Contains(string(mgl), `<rbf>_Console/NEOGEO</rbf>`) || !strings.Contains(string(mgl), `path="../../../../../media/fat/games/NeoGeo/mslug.zip"`) {
+		t.Fatal(string(mgl))
+	}
+	if len(cmd.Cmds) == 0 || cmd.Cmds[0] != "load_core /tmp/SAM_Game.mgl" {
+		t.Fatal(cmd.Cmds)
+	}
+	for path, want := range map[string]string{
+		"/media/fat/games/NeoGeo/mslug.zip":            "Metal Slug - Super Vehicle-001", // romsets.xml first
+		"/media/fat/games/NeoGeo/brningfh.zip":         "Burning Fight (US) (brningfh)",  // a later name, as Main shows it
+		"/media/fat/games/NeoGeo/zzznew":               "A New Homebrew",                 // a folder set the table lacks
+		"/media/fat/games/NeoGeo/Pack.zip/alpham2.neo": "Alpha Mission II",               // .neo: the built-in table
+	} {
+		pg, _ := l.Prepare("neogeo", path)
+		if pg.Name != want {
+			t.Errorf("%s: %q, want %q", path, pg.Name, want)
+		}
+	}
+}
+
+// SAM's MGL renames the GAMEBOY core to GBC: Main's config files follow.
+func TestLaunchSetNameMuteTarget(t *testing.T) {
+	l, _, _ := newLauncher(t)
+	g, err := l.Launch(context.Background(), "gbc", "/media/fat/games/GAMEBOY/Tetris DX.gbc")
+	l.Wait()
+	if err != nil || g.MuteTarget != "GBC" {
+		t.Fatalf("%+v %v", g, err)
 	}
 }

@@ -54,8 +54,11 @@ func (c *ctrl) refresh() {
 	}
 }
 
-func (c *ctrl) do(cmd string) {
-	rep, err := c.call(control.Request{Cmd: cmd})
+func (c *ctrl) do(cmd string) { c.doArg(cmd, "") }
+
+// doArg sends a command with its argument (in the request's Core field).
+func (c *ctrl) doArg(cmd, arg string) {
+	rep, err := c.call(control.Request{Cmd: cmd, Core: arg})
 	switch {
 	case err != nil:
 		c.note = err.Error()
@@ -144,6 +147,12 @@ func (c *ctrl) key(k string) {
 		c.do("play")
 	case "i":
 		c.do("ignore")
+	case "m":
+		c.do("sound")
+	case "+", "=":
+		c.doArg("volume", "up")
+	case "-", "_":
+		c.doArg("volume", "down")
 	case "x":
 		// x stops SAM, or starts it when it isn't running (s is search).
 		if c.running && c.status.Active {
@@ -368,8 +377,9 @@ var modeNames = map[string]string{
 // the value's colour. A value too long for the room left is cut with "...".
 type cornerItem struct{ label, value, code string }
 
-// corner is what the top right corner shows: the mode, and the rating
-// filter when one is on.
+// corner is what the top right corner shows: the mode, the rating filter
+// when one is on, and the background music when BGM is on (the track while
+// SAM plays one).
 func (c *ctrl) corner() []cornerItem {
 	if !c.running || c.status.Mode == "" {
 		return nil
@@ -385,7 +395,55 @@ func (c *ctrl) corner() []cornerItem {
 	case "mature":
 		out = append(out, cornerItem{"Rating", "Mature", "1;31"})
 	}
+	switch c.status.Music {
+	case "":
+	case "on":
+		out = append(out, cornerItem{"Music", "On", "36"})
+	default:
+		out = append(out, cornerItem{"Music", c.status.Music, "36"})
+	}
+	// Sound, as the two controls MiSTer has: the global volume (+ / -,
+	// off when muted) and, while SAM plays, each game's own core volume
+	// (silenced by mute=core, music, or the m key).
+	if v := c.status.Volume; v != nil {
+		if c.status.VolumeOff {
+			out = append(out, cornerItem{"Volume", "Off", "33"})
+		} else {
+			out = append(out, cornerItem{"Volume", fmt.Sprintf("%d/7", *v), "1"})
+		}
+	}
+	if c.status.Active {
+		if c.status.CoreMuted {
+			out = append(out, cornerItem{"Core volume", "Muted", "33"})
+		} else {
+			out = append(out, cornerItem{"Core volume", "Normal", "1"})
+		}
+	}
 	return out
+}
+
+// upNext is what plays next, when samd already knows it: a commercial's
+// game, or the next commercial (and the game it advertises).
+func (c *ctrl) upNext() string {
+	st := c.status
+	if st.Next == "" {
+		return ""
+	}
+	sys := st.NextSystem
+	if sys == "" {
+		sys = strings.ToUpper(st.NextCore)
+	}
+	what := sys
+	if st.NextGame != "" {
+		what += " - " + st.NextGame
+	}
+	if st.Next == "commercial" {
+		if what == "" {
+			return "a commercial"
+		}
+		return "a commercial for " + what
+	}
+	return what
 }
 
 // coreSection is the Cores section at the bottom: the cores SAM plays
@@ -476,6 +534,24 @@ func (it cornerItem) text(room int, col func(code, s string) string) string {
 	return col("36", it.label+" ") + col(it.code, string(v))
 }
 
+// wrap breaks s at spaces into lines of at most n columns (a word longer
+// than n is left whole, for the line's clip to cut).
+func wrap(s string, n int) []string {
+	var out []string
+	cur := ""
+	for _, w := range strings.Fields(s) {
+		if cur != "" && len([]rune(cur))+1+len([]rune(w)) > n {
+			out = append(out, cur)
+			cur = ""
+		}
+		if cur != "" {
+			cur += " "
+		}
+		cur += w
+	}
+	return append(out, cur)
+}
+
 // width is s's width on screen, without its ANSI escapes.
 func width(s string) int {
 	n, esc := 0, false
@@ -531,6 +607,8 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 			state, sc = "paused", "33"
 		case c.status.Active:
 			state, sc = "running", "32"
+		case c.status.StoppedError != "":
+			state, sc = "stopped on an error", "1;31"
 		}
 		corner := c.corner()
 		// room is what is left of a line for the corner, a gap of four
@@ -540,17 +618,39 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 			side := []string{"", col("1", "Super Attract Mode"), "", col(sc, "* "+state), ""}
 			for i, l := range banner {
 				left := " " + col(bannerColors[i], l) + "    " + side[i]
+				var r string
 				if i < len(corner) {
-					left = right(left, corner[i].text(room(left), col), cols)
+					r = corner[i].text(room(left), col)
+				}
+				if i == 4 && c.note != "" {
+					// The last key's result, just under the state; the
+					// corner keeps its room.
+					n := cols - 1 - width(left) - width(r)
+					if r != "" {
+						n -= 2
+					}
+					if n > 0 {
+						left += clip(col("33", "["+c.note+"]"), n)
+					}
+				}
+				if r != "" {
+					left = right(left, r, cols)
 				}
 				line(left)
 			}
 			used += len(banner) - 1
 		} else {
 			left := " " + col("1;35", "Super Attract Mode") + "   " + col(sc, state)
+			if c.note != "" {
+				left += "  " + col("33", "["+c.note+"]")
+			}
 			var parts []string
 			for _, it := range corner {
 				parts = append(parts, it.text(1000, col))
+			}
+			// The last items go first when the line is too short for all.
+			for len(parts) > 1 && width(left)+4+width(strings.Join(parts, "  ")) > cols-1 {
+				parts = parts[:len(parts)-1]
 			}
 			if len(parts) > 0 {
 				left = right(left, strings.Join(parts, "  "), cols)
@@ -621,6 +721,9 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 			} else {
 				mid = append(mid, label("Next game in")+col("32", clock(c.status.Remaining)))
 			}
+			if l := c.upNext(); l != "" {
+				mid = append(mid, label("Up next")+l)
+			}
 			if len(games) > 0 {
 				games = games[:len(games)-1] // the current game
 			}
@@ -630,9 +733,21 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 			label := func(l string) string { return col("36", fmt.Sprintf("%-14s", l)) }
 			if c.status.IdleNote != "" {
 				mid = append(mid, label("SAM starts")+col("33", c.status.IdleNote))
+			} else if c.status.StoppedError != "" {
+				mid = append(mid, label("Next try in")+col("32", clock(*c.status.IdleIn))+" without input")
 			} else {
 				mid = append(mid, label("SAM starts in")+col("32", clock(*c.status.IdleIn))+" without input")
 			}
+		}
+		if c.running && !c.status.Active && c.status.StoppedError != "" {
+			// Why SAM stopped, above the countdown: a start that can't
+			// launch anything would otherwise only say "waiting".
+			lines := wrap(c.status.StoppedError, cols-1-3-14)
+			stop := []string{col("36", fmt.Sprintf("%-14s", "SAM stopped")) + col("1;31", lines[0])}
+			for _, l := range lines[1:] {
+				stop = append(stop, strings.Repeat(" ", 14)+col("1;31", l))
+			}
+			mid = append(append(stop, ""), mid...)
 		}
 		if len(inputs) > 0 {
 			bottom = append(bottom, "", "   "+col("1;35", "Input"))
@@ -739,8 +854,13 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 		if !c.running || !c.status.Active {
 			startStop = "start"
 		}
-		help := keys("n", "next", "b", "back", "p", "play", "space", "pause", "i", "ignore", "s", "search", "x", startStop, "d", "debug", "q", "quit")
-		if c.note != "" {
+		mute := "mute"
+		if c.status.Muted {
+			mute = "unmute"
+		}
+		help := keys("n", "next", "b", "back", "p", "play", "space", "pause", "i", "ignore", "s", "search", "m", mute, "+/-", "volume", "x", startStop, "d", "debug", "q", "quit")
+		if c.note != "" && c.debug {
+			// Outside debug the result shows under the state at the top.
 			help += "  " + col("33", "["+c.note+"]")
 		}
 		b.WriteString(clip(help, cols))

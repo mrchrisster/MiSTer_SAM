@@ -66,7 +66,8 @@ Gamepad Start / Next buttons are not ini keys: they are in
 | `exclude` | `( readme unsupported bios )` | | samd | Drop paths containing any of these whole words, any case |
 | `amigaselect` | `All` | all | samd | AmigaVision / MegaAGS content: `All`, `Games` or `Demos` |
 | `mgls_dirs` | `""` | | samd | Comma-separated folders of `.mgl` files for the `mgls` core |
-| `useneogeotitles` | | yes | samd | Show Neo Geo games by their English title instead of the set name |
+| `useneogeotitles` | | yes | samd | Show Neo Geo games by their English title instead of the set name (romsets: the `altname` in `romsets.xml`) |
+| `neogeoromsets` | `Yes` | yes | samd | Neo Geo only: also play MAME-style romset zips (`mslug.zip`) and Darksoft folders named after a game in the core's `romsets.xml` (the nearest one in the folder or above, else `games/NEOGEO/romsets.xml`). BIOS and other zips are never games. Changing it rebuilds the Neo Geo list |
 
 ## Launching
 
@@ -80,7 +81,7 @@ Gamepad Start / Next buttons are not ini keys: they are in
 
 | Key | Shipped | If missing | Read by | Meaning |
 |---|---|---|---|---|
-| `mute` | `Yes` | no | samd | `Yes` / `global`: global mute. `Core`: mute each core's own volume. `No`: sound on. BGM forces `Core`; Game Roulette sets `No` |
+| `mute` | `Yes` | no | samd | `Yes` / `global`: global mute. `Core`: mute each core's own volume. `No`: sound on. Music forces `Core`; Game Roulette sets `No` |
 | `unmute_on_boot` | `Yes` | | bash | samd always repairs a leftover mute when it starts, so it ignores this |
 
 ## Special modes
@@ -114,8 +115,9 @@ Gamepad Start / Next buttons are not ini keys: they are in
 
 | Key | Shipped | If missing | Read by | Meaning |
 |---|---|---|---|---|
-| `bgm` | `No` | no | samd, menu | Background music via `/media/fat/Scripts/bgm.sh` and `/tmp/bgm.sock`. Drops n64 and psx from the corelist, mutes games per core |
-| `bgmstop` | `Yes` | yes | samd | At the end of SAM also stop the music player, not only the music |
+| `music` | `No` | no | samd, menu | Music: samd plays `/media/fat/music` itself. Drops n64 and psx from the corelist, mutes games per core (`mute` ignored). The older `bgm` is read when `music` is absent |
+| `music_playlist` | empty | yes | samd, menu | Empty: the music folder's own files (its subfolders when it has none), or bgm.ini's playlist; `all` (no .pls); a subfolder's name; or one file (`80s.pls`) |
+| `music_loop` | empty | yes | samd, menu | `Yes`: one random track over and over; `No`: shuffle. Empty: bgm.ini's playback |
 | `ttyenable` | `No` | no | samd | Start the tty2oled helper and send it each game |
 | `ttyname_cleanup` | `no` | no | samd | Drop a trailing `(...)` from names on the display |
 | `ttyupdate_pause` | | 10 | samd | Passed to the helper |

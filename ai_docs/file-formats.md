@@ -24,6 +24,25 @@ Rejected on read (and rebuilt) when empty, not ending in `\n`, or holding a NUL
 byte. Generic (non-arcade) lists are sorted and de-duplicated; CD cores have no
 zip entries.
 
+### `<core>_gamelist_custom.txt`
+
+The user's own list (favourites), one game per line. Blank lines and lines
+starting with `#` are skipped; CRLF and a missing final newline are fine. A line
+with a `/` is a path, used as is; otherwise it matches the full list's games
+whose file name equals it (with or without extension, any case), or failing
+that whose file name contains it (any case); for `amiga` the names are titles.
+Unmatched lines are logged; a list that matches nothing drops the core.
+`example_gamelist_custom.txt` (instructions only; no core is named `example`)
+is written by samd at start when missing. Never written, rebuilt or deleted by
+SAM (*Delete all Game Lists* removes only `*_gamelist.txt`; uninstall backs it
+up). When it has an entry, `picker.CustomSources` makes it the core's session
+source: the full list is not used for picking (it is still kept up to date for
+search and the menus), the filters still apply, and a game whose file is
+missing is skipped (`Config.Custom`) instead of rebuilding the full list. A
+`/tmp/.SAM_List/<core>_gamelist.txt` (category include) and GOAT mode win over
+it. The full `<core>_gamelist.txt` is a cache: hand edits to it are lost on the
+next rebuild.
+
 ### `.<core>_gamelist.src`
 
 Hidden, beside each list. Head: the source folders that existed at build time,
@@ -42,8 +61,8 @@ by the next `samd index`.
 | `<core>_excludelist.txt` | a game path (or name for Amiga). Appended by *Ignore* | exact path, or same file name without folder and extension |
 | `<core>_blacklist.txt` | a file name without folder and extension. Shipped; Update SAM replaces it | same file name without extension. Skipped if it would empty the list |
 | `<core>_blacklist_custom.txt` | same format. Yours: the static screen check appends, you can edit it; updates never touch it | read together with `<core>_blacklist.txt` |
-| `<core>_gamelist_exclude.txt` | a full path. Written by *Filters > Exclude categories* | exact path |
-| `.excludetags` | category tags chosen in the menu | used by the menu to build the files above |
+| `.excludetags` | a category name switched off in *Game categories* (`Hack`, `Beta`, `Prototype`, `Demo`, `Unlicensed`, `Bootleg`, `Homebrew`, `Translations`, `USA`, `Japan`, `Europe`; any case) | samd matches the category in `( )` / `[ ]` tags, GoodTools codes and folder names (`lists/category.go`). Unknown names are skipped |
+| `<core>_gamelist_exclude.txt` | a full path. Written by menus before December 2026; the menu now deletes them | exact path, read only when `.excludetags` does not exist |
 | `SAM_Rated/<core>_rated.txt` | a title fragment (ESRB all-ages) | `rating=kids`: path contains the line; one file per title (name before ` (`) |
 | `SAM_Rated/<core>_mature.txt` | a title fragment | `rating=mature`: file name contains it, ignoring case |
 

@@ -284,6 +284,83 @@ function init_data() {
         ["mgls"]="Custom MGL"
 	)
 
+	declare -glA SV_TVC=(
+		["arcade"]="arcade"
+		["atari2600"]="atari vcs"
+		["atari5200"]="atari 5200"
+		["atari7800"]="atari 7800"
+		["atarilynx"]="atari lynx"
+		["gb"]="gb\|game boy"
+		["gbc"]="gb\|game boy"
+		["genesis"]="genesis"
+		["gg"]="sega game"
+		["megacd"]="megacd"
+		["n64"]="n64-\|n64"
+		["nes"]="^nes-\| nes"
+		["psx"]="psx\|playstation"
+		["s32x"]="sega 32x"
+		["saturn"]="sega saturn"
+		["sgb"]="super game boy\|gb-super game boy\|snes-super game boy"
+		["sms"]="sega master"
+		["snes"]="snes"
+		["tgfx16"]="turboduo\|turbografx-16"
+		["tgfx16cd"]="turboduo"
+	)
+
+	RATED_FILES=(
+		amiga_rated.txt
+		ao486_rated.txt
+		arcade_rated.txt
+		fds_rated.txt
+		gb_rated.txt
+		gba_rated.txt
+		gbc_rated.txt
+		genesis_rated.txt
+		gg_rated.txt
+		megacd_rated.txt
+		n64_mature.txt
+		n64_rated.txt
+		neogeo_rated.txt
+		nes_rated.txt
+		psx_rated.txt
+		saturn_mature.txt
+		saturn_rated.txt
+		sms_rated.txt
+		snes_rated.txt
+		tgfx16_rated.txt
+		tgfx16cd_mature.txt
+		tgfx16cd_rated.txt
+	)
+
+	BLACKLIST_FILES=(
+		amiga_blacklist.txt
+		arcade_blacklist.txt
+		fds_blacklist.txt
+		gba_blacklist.txt
+		genesis_blacklist.txt
+		megacd_blacklist.txt
+		n64_blacklist.txt
+		neogeo_blacklist.txt
+		nes_blacklist.txt
+		psx_blacklist.txt
+		s32x_blacklist.txt
+		sms_blacklist.txt
+		snes_blacklist.txt
+		tgfx16_blacklist.txt
+		tgfx16cd_blacklist.txt
+	)
+
+}
+
+# init_data_cores: the per-core tables the menu never reads (file
+# extensions, path filters, launch paths, MGL details, NeoGeo titles, ...),
+# for the commands and the tools that source this script. Kept out of the
+# menu's start: defining ~700 table entries was a quarter of this
+# script's own start-up time.
+declare -gi SAM_DATA_CORES=0
+function init_data_cores() {
+	(( SAM_DATA_CORES )) && return 0
+	SAM_DATA_CORES=1
 	# Core to file extension mappings
 	declare -glA CORE_EXT=(
 		["amigacd32"]="chd,cue" 
@@ -1011,72 +1088,6 @@ function init_data() {
 		["zupapa"]="Zupapa!"
 	)
 	
-	declare -glA SV_TVC=(
-		["arcade"]="arcade"
-		["atari2600"]="atari vcs"
-		["atari5200"]="atari 5200"
-		["atari7800"]="atari 7800"
-		["atarilynx"]="atari lynx"
-		["gb"]="gb\|game boy"
-		["gbc"]="gb\|game boy"
-		["genesis"]="genesis"
-		["gg"]="sega game"
-		["megacd"]="megacd"
-		["n64"]="n64-\|n64"
-		["nes"]="^nes-\| nes"
-		["psx"]="psx\|playstation"
-		["s32x"]="sega 32x"
-		["saturn"]="sega saturn"
-		["sgb"]="super game boy\|gb-super game boy\|snes-super game boy"
-		["sms"]="sega master"
-		["snes"]="snes"
-		["tgfx16"]="turboduo\|turbografx-16"
-		["tgfx16cd"]="turboduo"
-	)
-
-	RATED_FILES=(
-		amiga_rated.txt
-		ao486_rated.txt
-		arcade_rated.txt
-		fds_rated.txt
-		gb_rated.txt
-		gba_rated.txt
-		gbc_rated.txt
-		genesis_rated.txt
-		gg_rated.txt
-		megacd_rated.txt
-		n64_mature.txt
-		n64_rated.txt
-		neogeo_rated.txt
-		nes_rated.txt
-		psx_rated.txt
-		saturn_mature.txt
-		saturn_rated.txt
-		sms_rated.txt
-		snes_rated.txt
-		tgfx16_rated.txt
-		tgfx16cd_mature.txt
-		tgfx16cd_rated.txt
-	)
-
-	BLACKLIST_FILES=(
-		amiga_blacklist.txt
-		arcade_blacklist.txt
-		fds_blacklist.txt
-		gba_blacklist.txt
-		genesis_blacklist.txt
-		megacd_blacklist.txt
-		n64_blacklist.txt
-		neogeo_blacklist.txt
-		nes_blacklist.txt
-		psx_blacklist.txt
-		s32x_blacklist.txt
-		sms_blacklist.txt
-		snes_blacklist.txt
-		tgfx16_blacklist.txt
-		tgfx16cd_blacklist.txt
-	)
-
 }
 
 
@@ -1085,6 +1096,12 @@ function init_data() {
 
 # Read INI
 function read_samini() {
+	# update_all ships SAM's defaults (.MiSTer_SAM/MiSTer_SAM.default.ini,
+	# the same file) but not MiSTer_SAM.ini: a first run starts from them,
+	# offline too, and downloads the ini only when they are missing.
+	if [ ! -f "${samini_file}" ] && [ -s "${samini_update_file}" ]; then
+		cp "${samini_update_file}" "${samini_file}"
+	fi
 	if [ ! -f "${samini_file}" ]; then
 		echo "Error: MiSTer_SAM.ini not found. Attempting to update now..."
 		get_samstuff MiSTer_SAM.ini /media/fat/Scripts
@@ -1162,6 +1179,22 @@ function samd_playing() {
 # samd_migrate_mode adds the one mode= key to an ini from before it, worked
 # out from the old switches (m82, sam_goat_list, samvideo), once, with a
 # backup of the ini first.
+# music_upgrade carries a BGM setup over to SAM's own music player: the
+# 80s station SAM installed with BGM went off the air (2026-12), so an
+# 80s.pls that still names it gets the current one: 181.fm Awesome 80s,
+# with RADIO fresh80s as the backup. Any other 80s.pls (a later one of
+# SAM's, or the user's own) is left alone; safe on every start.
+function music_upgrade() {
+	local pls=/media/fat/music/80s.pls
+	if grep -qs 'radio-streams.net' "${pls}"; then
+		printf '%s\n' '[playlist]' 'NumberOfEntries=2' \
+			'File1=http://listen.181fm.com/181-awesome80s_128k.mp3' 'Title1=181.fm Awesome 80s' 'Length1=-1' \
+			'File2=http://s37.derstream.net:80/128.mp3' 'Title2=RADIO fresh80s' 'Length2=-1' > "${pls}"
+		sync
+	fi
+	return 0
+}
+
 function samd_migrate_mode() {
 	local ini="/media/fat/Scripts/MiSTer_SAM.ini" m
 	[ -f "${ini}" ] || return 0
@@ -1179,6 +1212,7 @@ function samd_migrate_mode() {
 function samd_daemon() {
 	samd_running && return 0
 	samd_migrate_mode
+	music_upgrade
 	tmux kill-session -t MCP &>/dev/null
 	killall -q MiSTer_SAM_MCP MiSTer_SAM_joy.py MiSTer_SAM_keyboard.py MiSTer_SAM_mouse.py 2>/dev/null
 	# The bash engine's player, which Update All does not remove (it was
@@ -1315,8 +1349,8 @@ function samd_monitor() {
 
 
 function parse_cmd() {
-  # 1) No args ⇒ the menu (its first item starts SAM; MiSTer_SAM_start.sh
-  #    in Scripts starts SAM in one click). With no terminal (MiSTer runs
+  # 1) No args ⇒ the menu (its first item starts SAM;
+  #    Super_Attract_Mode_Start.sh in Scripts starts SAM in one click). With no terminal (MiSTer runs
   #    the script where no console can be shown, as on a CRT without the
   #    scaler) there is no menu to use: start SAM, as the old pre-menu
   #    did when its key read failed.
@@ -1332,6 +1366,11 @@ function parse_cmd() {
   # 2) Normalize
   local first="${1,,}"
   shift
+  # The menu needs only init_data's tables; any other command gets them all.
+  case "${first}" in
+    menu|back|menu_*) ;;
+    *) init_data_cores ;;
+  esac
 
   # 3) Single core shorthand
   if [[ -n ${CORE_PRETTY[$first]} ]]; then
@@ -1471,12 +1510,10 @@ function sam_menu() {
               Start              "Start SAM"
               Startmonitor       "SAM controller: watch, skip, search (SSH)"
               Stop               "Stop SAM"
-              Skip               "Next game"
-              Previous           "Previous game"
-              Ignore             "Ignore current game"
               separator          "-----------------------------"
               menu_presets       "Game Modes"
               menu_coreconfig    "Cores"
+              menu_categories    "Game categories: hacks, betas, prototypes..."
               menu_filters       "Filters"
               menu_controls      "Controls: gamepad, keyboard, mouse, exit"
               menu_addons        "Add-ons: video, music, tty2oled"
@@ -1509,7 +1546,8 @@ function sam_menu() {
     # Pick up ini edits made anywhere in a submenu (hand edits, resets).
     [[ "${choice,,}" == menu_* ]] && samd_reload
 
-    # The menu stays open: start, skip and stop are quick commands, and
+    # Next, previous and ignore live in the SAM controller (n, b, i).
+    # The menu stays open: start and stop are quick commands, and
     # SAM plays on while you change settings.
     case "${choice,,}" in
       startmonitor|update) break ;;
@@ -1529,7 +1567,7 @@ function sam_menu_status() {
     auto="\Zb\Z2AUTOPLAY ON\Zn  starts after ${samtimeout:-60} s idle"
     [[ "${menuonly,,}" == y* ]] && auto+=" on the menu"
   else
-    auto="\Zb\Z1AUTOPLAY OFF\Zn  SAM starts only from here or MiSTer_SAM_start.sh"
+    auto="\Zb\Z1AUTOPLAY OFF\Zn  SAM starts only from here or Super_Attract_Mode_Start.sh"
   fi
   local info="\ZbMode:\Zn ${mode:-normal}    \ZbGame time:\Zn ${gametimer:-180} s    \ZbMute:\Zn ${mute:-yes}"
   # No engine socket, no engine: skip starting samd just to hear so.
@@ -2445,7 +2483,7 @@ function sam_cleanup() {
 	[ -f "${misterpath}/Games/NES/boot2.rom" ] && [ "$(mount | grep -ic 'nes/boot2.rom')" == "1" ] && umount "${misterpath}/Games/NES/boot2.rom"
 	[ -f "${misterpath}/Games/NES/boot3.rom" ] && [ "$(mount | grep -ic 'nes/boot3.rom')" == "1" ] && umount "${misterpath}/Games/NES/boot3.rom"
 	if [ "${mute}" != "no" ]; then
-		readarray -t volmount <<< "$(mount | grep -i _volume.cfg | awk '{print $3}')"
+		readarray -t volmount <<< "$(mount | grep -iE "_(volume|afilter)\.cfg" | awk '{print $3}')"
 		if [ "${#volmount[@]}" -gt 0 ]; then
 			umount -l "${volmount[@]}" >/dev/null 2>&1
 		fi
@@ -3009,34 +3047,6 @@ function sam_help() { # sam_help
 	exit 2
 }
 
-# ======== BACKGROUND MUSIC PLAYER FUNCTIONS ========
-
-function bgm_stop() {
-
-	if [ "${bgm}" == "yes" ] || [ "$1" == "force" ]; then
-		echo -n "Stopping Background Music Player... "
-		echo -n "set playincore no" | socat - UNIX-CONNECT:/tmp/bgm.sock &>/dev/null
-		echo -n "stop" | socat - UNIX-CONNECT:/tmp/bgm.sock 2>/dev/null
-		sleep 0.2
-		if [ "${bgmstop}" == "yes" ]; then
-			echo -n "stop" | socat - UNIX-CONNECT:/tmp/bgm.sock 2>/dev/null
-			sleep 0.2
-			echo -n "set playback disabled" | socat - UNIX-CONNECT:/tmp/bgm.sock 2>/dev/null
-			kill -9 "$(ps -o pid,args | grep '[b]gm.sh' | awk '{print $1}' | head -1)" 2>/dev/null
-			kill -9 "$(ps -o pid,args | grep 'mpg123' | awk '{print $1}' | head -1)" 2>/dev/null
-			rm /tmp/bgm.sock 2>/dev/null
-			if [ "${gvoladjust}" -ne 0 ]; then
-				#local oldvol=$((7 - $currentvol + $gvoladjust))
-				#samdebug "Changing global volume back to $oldvol"
-				#echo "volume ${oldvol}" > /dev/MiSTer_cmd &
-				echo -e "\00$currentvol\c" >"${configpath}/Volume.dat"
-			fi
-		fi
-		echo "Done."
-	fi
-
-}
-
 # ======== tty2oled FUNCTIONS ========
 
 # --- Function to restore MiSTer.ini from backup ---
@@ -3565,7 +3575,12 @@ function sam_update() { # sam_update (next command)
 		done
 		get_ratedlist
 		get_samstuff MiSTer_SAM_off.sh /media/fat/Scripts
-		get_samstuff MiSTer_SAM_start.sh /media/fat/Scripts
+		# Super_Attract_Mode_Setup.sh and _Start.sh replaced MiSTer_SAM_start.sh
+		# (2026-12): names new users find in Scripts. update_all drops the
+		# old file with its database; Update SAM drops it here.
+		get_samstuff Super_Attract_Mode_Setup.sh /media/fat/Scripts
+		get_samstuff Super_Attract_Mode_Start.sh /media/fat/Scripts
+		rm -f /media/fat/Scripts/MiSTer_SAM_start.sh
 		
 
 		if [ -f "${samini_file}" ]; then
@@ -3573,6 +3588,12 @@ function sam_update() { # sam_update (next command)
 			# mode= first, from the old switches (samvideo, m82, sam_goat_list),
 			# which the new ini no longer has: the merge drops them.
 			samd_migrate_mode
+			# music= from the older bgm=, which the new ini no longer has:
+			# the merge would drop it and turn the music off.
+			if grep -q '^bgm=' "${samini_file}" && ! grep -q '^music=' "${samini_file}"; then
+				sed -i 's/^bgm=/music=/' "${samini_file}"
+			fi
+			music_upgrade
 			get_samstuff MiSTer_SAM.ini /tmp
 			echo " Backing up MiSTer_SAM.ini to MiSTer_SAM.ini.bak"
 			cp "${samini_file}" "${samini_file}".bak
@@ -3616,9 +3637,12 @@ init_paths
 init_data
 
 if [[ "$update_gamelists_during_play" == "Yes" ]]; then
+        init_data_cores
         schedule_gamelist_updates
 fi
 
 if [ "${1,,}" != "--source-only" ]; then
 	parse_cmd "${@}" # Parse command line parameters for input
+else
+	init_data_cores # tools that source this script use every table
 fi

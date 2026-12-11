@@ -2,6 +2,10 @@ package picker
 
 import (
 	"bufio"
+	"errors"
+	"fmt"
+
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/cores"
 
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/ini"
 	"math/rand/v2"
@@ -163,8 +167,15 @@ func TestChecks(t *testing.T) {
 
 func TestNoGames(t *testing.T) {
 	p := testPicker(Config{Corelist: []string{"nes", "bogus"}, Store: MemStore{}})
-	if _, err := p.Next(); err != ErrNoGames {
+	// The error says why each core dropped out.
+	if _, err := p.Next(); !errors.Is(err, ErrNoGames) || err.Error() != "no core has a playable game (nes: no games found)" {
 		t.Fatalf("got %v", err)
+	}
+	// Games that the filters all take out say so.
+	p = testPicker(Config{Corelist: []string{"nes"}, Store: MemStore{"nes": games("nes", 3, ".nes")},
+		Filters: func(string) lists.Filters { return lists.Filters{Exclude: []string{"gamea", "gameb", "gamec"}} }})
+	if _, err := p.Next(); err == nil || !strings.Contains(err.Error(), "nes: no games left after the filters") {
+		t.Fatalf("filtered: %v", err)
 	}
 }
 
@@ -313,5 +324,234 @@ func TestPlayableHoldsTheRatings(t *testing.T) {
 	p.Next()
 	if l := p.Playable("n64"); len(l) != 2 {
 		t.Errorf("after picks: %q", l)
+	}
+}
+
+// The menu's Game categories: with .excludetags samd matches the names
+// itself and ignores the per-core snapshots older menus wrote; without it
+// the snapshots still apply.
+func TestFiltersCategoryTags(t *testing.T) {
+	gl := t.TempDir()
+	os.WriteFile(filepath.Join(gl, "nes_gamelist_exclude.txt"), []byte("/games/NES/Old.nes\n"), 0o644)
+	f := FiltersFromIni(iniOf(""), gl, t.TempDir())("nes")
+	if len(f.CategoryExclude) != 1 || len(f.ExcludeCats) != 0 {
+		t.Fatalf("without .excludetags: %+v", f)
+	}
+	os.WriteFile(filepath.Join(gl, ".excludetags"), []byte("Hack\n\nBeta\n"), 0o644)
+	f = FiltersFromIni(iniOf(""), gl, t.TempDir())("nes")
+	if len(f.CategoryExclude) != 0 || strings.Join(f.ExcludeCats, ",") != "Hack,Beta" {
+		t.Fatalf("with .excludetags: %+v", f)
+	}
+	// An empty file (every category on) ignores the snapshots too.
+	os.WriteFile(filepath.Join(gl, ".excludetags"), nil, 0o644)
+	f = FiltersFromIni(iniOf(""), gl, t.TempDir())("nes")
+	if len(f.CategoryExclude) != 0 || len(f.ExcludeCats) != 0 {
+		t.Fatalf("empty .excludetags: %+v", f)
+	}
+}
+
+// A user's <core>_gamelist_custom.txt plays alone on its core, is never
+// rebuilt or rewritten, loses to a session list from the menu, and a game
+// missing from it is skipped without rescanning the full list.
+func TestCustomList(t *testing.T) {
+	dir := t.TempDir()
+	custom := "# my favourites\r\n/ok/Zelda.nes\r\n\r\n/gone/Metroid.nes\r\n/ok/Mario.nes" // CRLF, no final newline
+	if err := os.WriteFile(filepath.Join(dir, "nes"+CustomSuffix), []byte(custom), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(dir, "gb"+CustomSuffix), []byte("/ok/Tetris.gb\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "snes"+CustomSuffix), []byte("# nothing yet\n\n"), 0o644)
+	sources := map[string][]string{"gb": {"/ok/category.gb"}}
+	set := CustomSources(dir, []string{"nes", "gb", "snes", "smd"}, sources,
+		func(string) []string { t.Fatal("full paths need no full list"); return nil }, nil)
+	if strings.Join(set, ",") != "nes" {
+		t.Fatalf("custom cores %v", set)
+	}
+	if strings.Join(sources["nes"], "|") != "/ok/Zelda.nes|/gone/Metroid.nes|/ok/Mario.nes" {
+		t.Fatalf("custom list read as %q", sources["nes"])
+	}
+	if sources["gb"][0] != "/ok/category.gb" {
+		t.Errorf("the menu's session list should win: %v", sources["gb"])
+	}
+	full := games("nes", 20, ".nes")
+	store := MemStore{"nes": full}
+	builds := 0
+	p := testPicker(Config{Corelist: []string{"nes"}, Store: store, Norepeat: true,
+		Sources: sources, Custom: map[string]bool{"nes": true},
+		Exists: func(p string) bool { return strings.HasPrefix(p, "/ok/") },
+		Build:  func(string) ([]string, error) { builds++; return nil, nil }})
+	seen := map[string]bool{}
+	for i := 0; i < 20; i++ {
+		pk, err := p.Next()
+		if err != nil {
+			t.Fatal(err)
+		}
+		seen[pk.Path] = true
+	}
+	if len(seen) != 2 || !seen["/ok/Zelda.nes"] || !seen["/ok/Mario.nes"] {
+		t.Errorf("played %v, want only the custom list's games", seen)
+	}
+	if builds != 0 {
+		t.Errorf("a missing custom game rebuilt the full list %d times", builds)
+	}
+	if len(store["nes"]) != len(full) {
+		t.Error("the full list was changed")
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "nes"+CustomSuffix)); string(b) != custom {
+		t.Error("the custom list was rewritten")
+	}
+}
+
+// Custom list lines may be file names (with or without the extension, any
+// case) or a part of a name; a full path is used as it is.
+func TestCustomListNames(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "snes"+CustomSuffix), []byte(strings.Join([]string{
+		"# notes",
+		"super metroid (usa).SFC",          // file name, other case
+		"Chrono Trigger (USA)",             // without the extension
+		"zelda",                            // part of a name: every Zelda
+		"/media/usb0/games/SNES/Other.sfc", // a path: as it is
+		"Not A Game",                       // matches nothing
+		"Super Metroid (USA)",              // a game once
+	}, "\n")+"\n"), 0o644)
+	full := []string{
+		"/media/fat/games/SNES/Chrono Trigger (USA).sfc",
+		"/media/fat/games/SNES/Super Metroid (USA).sfc",
+		"/media/fat/games/SNES/Zelda - A Link to the Past (USA).sfc",
+		"/media/fat/games/SNES/Pack.zip/BS Zelda (Japan).sfc",
+		"/media/fat/games/SNES/Super Mario World (USA).sfc",
+	}
+	loads := 0
+	var logged []string
+	sources := map[string][]string{}
+	CustomSources(dir, []string{"snes"}, sources, func(string) []string { loads++; return full },
+		func(f string, a ...any) { logged = append(logged, fmt.Sprintf(f, a...)) })
+	want := []string{
+		"/media/fat/games/SNES/Super Metroid (USA).sfc",
+		"/media/fat/games/SNES/Chrono Trigger (USA).sfc",
+		"/media/fat/games/SNES/Zelda - A Link to the Past (USA).sfc",
+		"/media/fat/games/SNES/Pack.zip/BS Zelda (Japan).sfc",
+		"/media/usb0/games/SNES/Other.sfc",
+	}
+	if strings.Join(sources["snes"], "|") != strings.Join(want, "|") {
+		t.Errorf("resolved\n%q\nwant\n%q", sources["snes"], want)
+	}
+	if loads != 1 {
+		t.Errorf("full list read %d times", loads)
+	}
+	if !strings.Contains(strings.Join(logged, "\n"), `no game matches "Not A Game"`) {
+		t.Errorf("an unmatched line is not logged: %q", logged)
+	}
+	// Only unmatched lines: the core gets an empty source and drops out.
+	os.WriteFile(filepath.Join(dir, "gb"+CustomSuffix), []byte("Nothing Here\n"), 0o644)
+	sources = map[string][]string{}
+	if set := CustomSources(dir, []string{"gb"}, sources, func(string) []string { return full }, nil); len(set) != 1 || sources["gb"] == nil || len(sources["gb"]) != 0 {
+		t.Errorf("unmatched list: set %v, source %q", set, sources["gb"])
+	}
+}
+
+func TestCustomExample(t *testing.T) {
+	dir := t.TempDir()
+	if err := WriteCustomExample(filepath.Join(dir, "missing")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "missing")); err == nil {
+		t.Error("made the game list folder")
+	}
+	if err := WriteCustomExample(dir); err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(dir, CustomExample)
+	os.WriteFile(p, []byte("mine\n"), 0o644)
+	WriteCustomExample(dir)
+	if b, _ := os.ReadFile(p); string(b) != "mine\n" {
+		t.Error("an existing example was replaced")
+	}
+	if _, ok := cores.Get("example"); ok {
+		t.Error("example is a core: the instructions would be played")
+	}
+}
+
+// countingBuild records which cores were scanned.
+func countingBuild(lists map[string][]string, built *[]string) func(string) ([]string, error) {
+	return func(core string) ([]string, error) {
+		*built = append(*built, core)
+		return lists[core], nil
+	}
+}
+
+func TestFirstLaunchPlaysArcadeFromTheTop(t *testing.T) {
+	var built []string
+	full := map[string][]string{"arcade": games("arcade", 5, ".mra"), "nes": games("nes", 5, ".nes"), "snes": games("snes", 5, ".sfc")}
+	for seed := uint64(0); seed < 20; seed++ {
+		built = nil
+		p := testPicker(Config{Corelist: []string{"nes", "arcade", "snes"}, Build: countingBuild(full, &built),
+			Quick: func(core string) []string { return []string{"/_Arcade/Top.mra"} }})
+		p.cfg.Rand = rand.New(rand.NewPCG(seed, 2))
+		pk, err := p.Next()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if pk.Core != "arcade" || pk.Path != "/_Arcade/Top.mra" {
+			t.Fatalf("seed %d: first pick %v", seed, pk)
+		}
+		if len(built) != 0 {
+			t.Fatalf("seed %d: the first pick scanned %v", seed, built)
+		}
+	}
+}
+
+func TestFirstPickPrefersAReadyList(t *testing.T) {
+	var built []string
+	for seed := uint64(0); seed < 20; seed++ {
+		built = nil
+		p := testPicker(Config{Corelist: []string{"arcade", "nes", "snes"},
+			Store: MemStore{"snes": games("snes", 5, ".sfc")},
+			Build: countingBuild(map[string][]string{"arcade": games("arcade", 5, ".mra"), "nes": games("nes", 5, ".nes")}, &built),
+			Quick: func(string) []string { return []string{"/_Arcade/Top.mra"} }})
+		p.cfg.Rand = rand.New(rand.NewPCG(seed, 2))
+		pk, err := p.Next()
+		if err != nil || pk.Core != "snes" || len(built) != 0 {
+			t.Fatalf("seed %d: %v %v, scanned %v", seed, pk, err, built)
+		}
+	}
+}
+
+func TestFirstPickFallsBackWhenArcadeIsEmpty(t *testing.T) {
+	var built []string
+	p := testPicker(Config{Corelist: []string{"arcade", "nes"},
+		Build: countingBuild(map[string][]string{"nes": games("nes", 5, ".nes")}, &built),
+		Quick: func(string) []string { return nil }})
+	for i := 0; i < 5; i++ {
+		pk, err := p.Next()
+		if err != nil || pk.Core != "nes" {
+			t.Fatalf("pick %d: %v %v", i, pk, err)
+		}
+	}
+	if got := p.Active(); len(got) != 1 || got[0] != "nes" {
+		t.Fatalf("active %v, want arcade dropped", got)
+	}
+}
+
+func TestFirstPickQuickHonoursFilters(t *testing.T) {
+	p := testPicker(Config{Corelist: []string{"arcade"},
+		Build: func(string) ([]string, error) { return nil, nil },
+		Quick: func(string) []string { return []string{"/_Arcade/Bad.mra", "/_Arcade/Good.mra"} },
+		Filters: func(string) lists.Filters {
+			return lists.Filters{Blacklist: []string{"Bad"}, Arcade: true}
+		}})
+	pk, err := p.Next()
+	if err != nil || pk.Path != "/_Arcade/Good.mra" {
+		t.Fatalf("%v %v", pk, err)
+	}
+}
+
+func TestFirstPickNoGamesAnywhere(t *testing.T) {
+	p := testPicker(Config{Corelist: []string{"arcade", "nes"},
+		Build: func(string) ([]string, error) { return nil, nil },
+		Quick: func(string) []string { return nil }})
+	if _, err := p.Next(); !errors.Is(err, ErrNoGames) {
+		t.Fatalf("got %v", err)
 	}
 }

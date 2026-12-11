@@ -202,6 +202,9 @@ func TestCommercialInStatusAndState(t *testing.T) {
 		s.Length != 3 || s.Remaining < 0 || s.Remaining > 3 || s.Started == 0 || !strings.HasSuffix(s.Path, "/SAMvideos/NES-Mario.mp4") {
 		t.Fatalf("%+v", s)
 	}
+	if s.Next != "game" || s.NextCore != "nes" || s.NextGame != "Mario" || s.NextSystem != "Nintendo Entertainment System" {
+		t.Fatalf("up next: %+v", s)
+	}
 	state, _ := os.ReadFile(r.root + "/tmp/SAM_state")
 	for _, want := range []string{"active=yes\n", "playing=commercial\n", "game=Mario\n", "core=nes\n", "system=Nintendo Entertainment System\n",
 		"length=3\n", "timer=3\n", "ad_game=Mario\n", "end_time=", "/SAMvideos/NES-Mario.mp4\n"} {

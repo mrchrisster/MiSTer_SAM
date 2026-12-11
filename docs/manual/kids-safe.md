@@ -1,4 +1,4 @@
-[Manual](README.md) › Kids Safe · [← All game modes](game-modes.md) · Next: [Cores, filters and sound →](games-and-filters.md)
+[Manual](README.md) › Kids Safe · [← All game modes](game-modes.md) · Next: [Music →](music.md)
 
 # 👪 Kids Safe
 
@@ -34,7 +34,7 @@ Each system has a list of allowed titles in
 - A game is matched by its **exact title** (ignoring case, `_` versus space and `: `
   versus ` - `), so a short entry can't let in a different game with a longer name.
 - A system with no rated list plays nothing in Kids mode. The
-  [SAM controller](controller.md) shows such systems under **Dropped**.
+  [SAM controller](controller.md) marks such systems dropped (red, `-psx`) in its **Cores** list.
 
 ## Commercials stay kid-friendly too
 
@@ -58,4 +58,4 @@ How the lists are built is in
 [`tools/kids_lists`](../../tools/kids_lists/README.md).
 
 ---
-[Manual](README.md) · [← All game modes](game-modes.md) · Next: [Cores, filters and sound →](games-and-filters.md)
+[Manual](README.md) · [← All game modes](game-modes.md) · Next: [Music →](music.md)

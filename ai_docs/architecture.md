@@ -41,7 +41,7 @@ graph LR
     S --> L[launch]
     L --> A[audio / mounts]
     S --> V[video: H264 player]
-    S --> X[extras: BGM, tty2oled]
+    S --> X[extras: music, tty2oled]
     S --> SC[screen: static detection]
   end
   MENU[MiSTer_SAM_on.sh / menu] -->|samd start, stop, next, reload ...| SOCK
@@ -54,6 +54,7 @@ graph LR
 | Part | Where | Job |
 |---|---|---|
 | `MiSTer_SAM_on.sh` | repo root | Installer, updater, dialog menu loader, command line. Under samd it forwards session commands to the daemon (`use_samd` / `samd_cmd`) |
+| `Super_Attract_Mode_Setup.sh`, `Super_Attract_Mode_Start.sh` | repo root | The Scripts entries for new users: `MiSTer_SAM_on.sh enable` (install, autoplay on, start), or the menu once autoplay is on, and `exec MiSTer_SAM_on.sh start`. They replaced `MiSTer_SAM_start.sh` (2026-12); Update SAM deletes that file |
 | `MiSTer_SAM_menu.sh` | `.MiSTer_SAM/` | The dialog menu. Writes the ini through `samini_mod`, which then calls `samd reload` |
 | `MiSTer_SAM_init` | `.MiSTer_SAM/` | Boot hook: `start` runs `MiSTer_SAM_on.sh bootstart`; `stop` SIGTERMs samd |
 | `samd daemon` | `samd/` | The long-lived engine |
@@ -130,7 +131,7 @@ reply line per connection:
 | `cmd` | Fields | Reply / effect |
 |---|---|---|
 | `ping`, `version` | | `{"version":...}` |
-| `status` | | `{"active", "core", "system", "game", "path", "started", "remaining", "paused", "version"}`, plus `prev_game` / `prev_core` while there is a game to go back to, `idle_in` / `idle_note` while SAM waits, and `mode` (normal, roulette, goat, m82, video, commercials) and `rating` (kids, mature; absent without a filter), the session's while one runs, the ini's otherwise (the controller shows them in its top right corner); `corelist` (the controller's Cores section) (after the rating filter; absent in M82 mode), and while a session runs `cores`, those of it still in play (a core with no playable game drops out the first time it is picked) |
+| `status` | | `{"active", "core", "system", "game", "path", "started", "remaining", "paused", "version"}`, plus `prev_game` / `prev_core` while there is a game to go back to, `idle_in` / `idle_note` while SAM waits, and `mode` (normal, roulette, goat, m82, video, commercials) and `rating` (kids, mature; absent without a filter), the session's while one runs, the ini's otherwise (the controller shows them in its top right corner); `corelist` (the controller's Cores section) (after the rating filter; absent in M82 mode), and while a session runs `cores`, those of it still in play (a core with no playable game drops out the first time it is picked) ; `next` / `next_core` / `next_system` / `next_game`, what plays next when samd already knows it (a commercial's game; in commercials mode the next commercial once downloaded; nothing is picked ahead for it) ; `stopped_error` / `stopped_at`, why SAM last stopped on an error, while no session runs and until a game launches (`samd start` waits up to 20 s for the first game and prints this, exiting 1) |
 | `start` | `core` optional | Start a session; with a core while running, play that core next |
 | `launch` | `core`, `path` | Play that game next, or start a session on it |
 | `find` | `text` | Up to 50 search results `[{"core","name","path"}]` |
@@ -189,11 +190,11 @@ starts, so a restarted watcher waits the full timeout.
    the ini and the mode is `roulette`.
 3. Picker: corelist (ini, or `/tmp/.SAM_List/corelist.single` / `corelist`),
    rating narrowing, session sources (category include), GOAT lists, minus
-   n64/psx with BGM. Filters per core from the ini and list files.
-4. Mute mode (`mute`, forced to `core` by BGM, M82's own rule), boot ROM hiding,
+   n64/psx with music. Filters per core from the ini and list files.
+4. Mute mode (`mute`, forced to `core` by music, M82's own rule), boot ROM hiding,
    launcher options.
 5. M82 replaces the picker and the timer; SAM video wraps the picker.
-6. Extras (BGM, tty2oled), static screen watch, hooks for `SAM_state`.
+6. Extras (music, tty2oled), static screen watch, hooks for `SAM_state`.
 
 `Session.RunGame` then loops:
 
@@ -259,9 +260,20 @@ Details worth knowing:
   Oct 2026 Main saves by writing a temp file and renaming it over the target,
   which fails on a bind mount. If the user had muted already, nothing is touched.
   If `Volume.dat` doesn't exist it is created once (00), the only SD write.
-- **Core** (`mute=core`, BGM): a RAM `<core>_volume.cfg` (0x06) bound over the
+- **Core** (`mute=core`, music): a RAM `<core>_volume.cfg` (0x06) bound over the
   core's own file, one core at a time (the name is the core's launch name,
-  `MuteTarget`). Keeping the game reloads it so the core reads its real volume.
+  `MuteTarget`). Main holds that at about -36 dB, so SAM also binds a RAM
+  `<core>_afilter.cfg` (`\x01.SAM_silent.txt\0`) selecting a silent audio filter
+  (`filters_audio/.SAM_silent.txt`, v1, gain 0, written once; the dot hides it
+  in the OSD). Main applies the filter to the core's audio only, before the mix,
+  so the game is silent and Linux audio (music) still plays. A core without
+  filter support ignores the filter and falls back to the volume byte. With
+  music (`Audio.FilterOnly`) only the filter is bound: on such a core Main
+  folds the core volume into the global one, which quieted the music for
+  that game, so that core plays its sound under the music instead. Main
+  reads both files only when a core loads: keeping the game reloads it so the
+  core reads its real volume and filter. Both binds go on every way out
+  (`Restore`, `Settle`, repair at start; a reboot drops them).
 - **Boot ROMs** (`disablebootrom`): an empty folder bound over
   `/media/fat/Bootrom` and an empty file over `Games/NES/boot1-3.rom`
   (`boot0.rom`, the FDS BIOS, stays).
@@ -342,7 +354,7 @@ updater refreshes the shipped list.
 `/media/fat/h264player/h264player` exists. The H264 core's player
 (`h264player play FILE`) loads the H264 core itself, plays the file through the
 FPGA decoder with sound, and exits when it ends; SAM stops it with SIGTERM (kill
-after 3 s). Before a video SAM lifts its mute and pauses BGM; static detection is
+after 3 s). Before a video SAM lifts its mute and pauses the music; static detection is
 off. A refused file ("cannot play", "larger than") is dropped for the session.
 The archive.org listing (`_files.xml`) is cached in `/tmp/.SAM_tmp` for 24 h;
 files wider than 1280 or taller than 720 are left out.
@@ -412,6 +424,7 @@ All in RAM unless marked SD.
 | `/tmp/SAM_state` | daemon | key=value state |
 | `SAM_Gamelists/<core>_gamelist.txt`, `.src` (SD) | picker, index | full lists + stamps |
 | `SAM_Gamelists/<core>_excludelist.txt` (SD) | ignore | user's ignored games |
+| `SAM_Gamelists/<core>_gamelist_custom.txt` (SD) | user only | user's own list: the core's source when present |
 | `SAM_Gamelists/<core>_blacklist_custom.txt` (SD) | static_skip | appended |
 | `SAM_Gamelists/arcade_orientation_local.txt` (SD) | lists | orientation cache |
 | `MiSTer_SAM.ini.before-mode` (SD) | bash | backup before the mode migration |

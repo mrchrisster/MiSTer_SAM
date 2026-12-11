@@ -91,13 +91,14 @@ in `MiSTer_SAM.ini` and choose *Maintenance > Update SAM*.
 
 | You want to | Do |
 |---|---|
-| Start now | Run `MiSTer_SAM_start.sh` from Scripts, or *Start SAM* at the top of the menu |
+| Set up (first run) | Run `Super_Attract_Mode_Setup.sh` from Scripts (autoplay off: `MiSTer_SAM_on.sh enable`, i.e. install, autoplay on, start; autoplay on: opens the menu) |
+| Start now | Run `Super_Attract_Mode_Start.sh` from Scripts (`MiSTer_SAM_on.sh start`), or *Start SAM* at the top of the menu |
 | Open the menu | Run `MiSTer_SAM_on.sh` from Scripts. Where MiSTer can't show the console (a CRT without the scaler), running it starts SAM instead |
 | Stop | Press any button (see below), or choose *Stop SAM* in the menu, or `MiSTer_SAM_on.sh stop` |
-| Skip a game | The *Next* button on your pad (default Select), *Next game* in the menu, or `MiSTer_SAM_on.sh next` |
-| Go back to the game before | *Previous game* in the menu, `b` in the SAM controller, `MiSTer_SAM_on.sh prev`, or a *Prev* button if you map one (below) |
+| Skip a game | The *Next* button on your pad (default Select), `n` in the SAM controller, or `MiSTer_SAM_on.sh next` |
+| Go back to the game before | `b` in the SAM controller, `MiSTer_SAM_on.sh prev`, or a *Prev* button if you map one (below) |
 | Keep playing this game | The *Start* button on your pad, or `MiSTer_SAM_on.sh playcurrent` |
-| Never see this game again | *Ignore current game* in the menu, or `MiSTer_SAM_on.sh ignore` |
+| Never see this game again | `i` in the SAM controller, or `MiSTer_SAM_on.sh ignore` |
 | Hold this game (stop the timer) | `MiSTer_SAM_on.sh pause`, or space in the SAM controller. Again to resume |
 | Turn autoplay off | Settings > Autoplay configuration > Disable, or `MiSTer_SAM_on.sh disable` |
 
@@ -142,12 +143,11 @@ Run `MiSTer_SAM_on.sh` from Scripts, or type `m menu` (or just `m`) over SSH aft
 Start SAM
 SAM controller: watch, skip, search (SSH)
 Stop SAM
-Next game
-Ignore current game
 -----------------------------
 Game Modes          normal, TV commercials, GOAT, 80s, mature TGFX-CD, kids, M82, Game Roulette
 Cores               which systems SAM picks from
-Filters             category include / exclude, horizontal / vertical arcade
+Game categories     switch hacks, betas, prototypes, demos, unlicensed... on or off
+Filters             category include, horizontal / vertical arcade
 Controls            gamepad buttons, exit behavior, which devices stop SAM
 Add-ons             SAM video, background music, tty2oled
 Settings            All settings page, timers, mute, autoplay, rating filter, advanced
@@ -329,10 +329,12 @@ Filters, applied in this order to each core's list:
    the background and remembered in `arcade_orientation_local.txt`; until then
    the folder name decides (`_Horizontal`, `_Vertical`). If the filter would
    leave nothing, it is ignored.
-4. **Duplicates** (`dupe_mode`): `normal` keeps one file per file name;
+4. **Game categories** (main menu > Game categories: hack, beta, prototype,
+   demo, unlicensed, bootleg, homebrew, translations, USA, Japan, Europe). samd
+   matches them in the file name's `( )` / `[ ]` tags, GoodTools codes
+   (`[h1]`, `[p1]`, `[T+Eng]`) and folder names, never in the title.
+5. **Duplicates** (`dupe_mode`): `normal` keeps one file per file name;
    `strict` also drops hacks, betas and prototypes and keeps one file per title.
-5. **Category exclusions** (Filters > Exclude categories: beta, hack, homebrew,
-   prototype, unlicensed, translations, USA, Japan, Europe).
 6. **Your ignored games** (`<core>_excludelist.txt`, filled by *Ignore*).
 7. **Rating** (`rating=kids` or `mature`), from `SAM_Rated/`.
 8. **Excluded words** (`exclude=( readme unsupported bios )`): whole words,
@@ -340,6 +342,17 @@ Filters, applied in this order to each core's list:
 9. **Blacklist** (`<core>_blacklist.txt`): games known to sit on a static
    screen. Turn off with `disable_blacklist="Yes"`. If it would leave nothing,
    it is ignored.
+
+**Your own list**: `SAM_Gamelists/<core>_gamelist_custom.txt`, one game per
+line: a full path as in `<core>_gamelist.txt`, a file name (with or without the
+extension, any case) or part of a name (every game containing it); lines
+starting with `#` are notes. `example_gamelist_custom.txt` beside it holds the
+instructions. It makes
+that core play only those games, through the filters above. SAM never writes,
+rebuilds or deletes it; missing games are skipped; new games are not added to
+it. Delete it to play every game again. Category include and GOAT mode take
+precedence while on. Don't edit `<core>_gamelist.txt` itself: it is SAM's
+cache of everything you own and is rebuilt when your games change.
 
 **Category include** (Filters > Include single category) builds one-session
 lists from your game lists of games whose path contains the category (USA,
@@ -386,11 +399,13 @@ It is off in M82 and during videos. If the scaler can't be read the log says
 
 ## Background music and tty2oled
 
-**BGM** (wizzomafizzo's MiSTer_BGM): enable under Add-ons. SAM starts `bgm.sh` if
-needed, plays music while games show (games muted per core), pauses it during
-videos and stops it at the end (`bgmstop="Yes"`, default: also stop the player).
-Drop `.mp3` or `.pls` files in `/media/fat/music`. N64 and PSX are left out of
-the corelist while BGM is on.
+**Music** (`music="Yes"`, the older `bgm=` still read): enable under Add-ons.
+samd plays the files in `/media/fat/music` itself (mpg123, ogg123, aplay,
+aplaymidi, vgmplay), shuffled, pauses for videos and stops with SAM.
+`music_playlist`: empty, `all` or a subfolder. Games are muted per core
+(`mute` ignored). N64 and PSX are left out of
+the corelist while music is on. wizzomafizzo's bgm.sh is only asked `status`,
+told `stop` if it was playing, and `play` at the end.
 
 **tty2oled** (an OLED display add-on): `ttyenable="Yes"`. SAM starts its
 helper, shows the core logo and scrolls the game name for each game. Device and
@@ -414,6 +429,8 @@ needed. Keys:
 | `i` | ignore this game for good and skip |
 | `x` | stop SAM (menu loads), or start it when it isn't running |
 | space | pause / resume the game timer |
+| `m` | mute / unmute the games for this session (the ini is not changed; a core-muted game reloads) |
+| `+` / `-` | global volume up / down (MiSTer_cmd `volume N`) |
 | `d` | debug: simple view / full log |
 | `s` (or `/`) | search your games: type words, up / down to choose, Enter to play it next (or start SAM on it), Esc to leave |
 | `q` | leave the controller; SAM keeps running |

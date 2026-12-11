@@ -55,7 +55,7 @@ function sam_menu_start() {
 
 function menu_preset_standard() {
   # What the entry says: all cores, muted, normal mode. The preset keys
-  # (corelist, mute, BGM, rating, filters, kids) go to SAM's defaults; the
+  # (corelist, mute, music, rating, filters, kids) go to SAM's defaults; the
   # rest of the user's settings stay (Christoph, 2026-12-11: "the setting
   # in the menu is play all cores so that's what it should do").
   reset_ini
@@ -106,8 +106,7 @@ function menu_preset_80s() {
 	reset_ini
 	samini_mod corelist "amiga,arcade,fds,genesis,megacd,n64,neogeo,nes,saturn,s32x,sms,snes,tgfx16,tgfx16cd,psx"
 	samini_mod arcadeorient horizontal
-	enablebgm
-	sam_menu_start; return
+	enablemusic; return
 }
 
 function menu_preset_maturetgfx() {
@@ -222,25 +221,45 @@ function menu_preset_roulette_mode() {
 #-------------------------------------------------------------------------------
 # CORE LIST CONFIGURATOR
 #-------------------------------------------------------------------------------
-function menu_coreconfig() {
-  # Show intro only once
-  if [[ -z $shown_coreconfig ]]; then
-    dialog --clear --no-cancel --ascii-lines \
-           --backtitle "Super Attract Mode" --title "[ CORE CONFIG ]" \
-           --msgbox "Current corelist:\n\n${corelist[*]}" 0 0
-    shown_coreconfig=1
+# coreconfig_status is the Cores menu's text: the cores SAM picks from now,
+# read again for each draw (a preset or the checklist just changed them),
+# wrapped to fit the screen. A one-session list (one core, a category or
+# GOAT) is said first, as samd uses it instead of the ini's.
+function coreconfig_status() {
+  # _sam_wrap: words of $2 after the label $1, lines up to 60 characters (in
+  # bash: no fold on every MiSTer).
+  _sam_wrap() {
+    local out="\\Zb$1\\Zn" len=$(( ${#1} )) w
+    for w in $2; do
+      if (( len + ${#w} + 1 > 60 )); then out+=$'\n'"$w"; len=${#w}
+      else out+=" $w"; len=$(( len + ${#w} + 1 )); fi
+    done
+    printf '%s' "${out}"
+  }
+  local list single session
+  list=$(ini_get corelist)
+  list=${list//,/, }
+  single=$(head -1 "${corelistfile}.single" 2>/dev/null)
+  [[ -s "${corelistfile}" ]] && session=$(grep -v '^[[:space:]]*$' "${corelistfile}" | paste -sd, - | sed 's/,/, /g')
+  if [[ -n "${single}" ]]; then
+    printf '\\ZbNow playing only:\\Zn %s (until reboot)\n\n' "${single}"
+  elif [[ -n "${session}" ]]; then
+    _sam_wrap "This session:" "${session}"; printf '\n\n'
   fi
+  _sam_wrap "Active cores:" "${list:-every core}"
+}
 
+function menu_coreconfig() {
   local opts=(
     menu_corelist_preset   "Presets for Core List"
     menu_choose_cores      "Enable/Disable cores (keyboard only)"
     menu_singlecore        "Only play games from one core (until reboot)"
   )
 
-  while dialog --clear --ascii-lines --no-tags \
+  while dialog --clear --ascii-lines --no-tags --colors \
                --backtitle "Super Attract Mode" --title "[ CORE CONFIG ]" \
                --ok-label "Select" --cancel-label "Back" \
-               --menu "Select an option:" 0 0 0 \
+               --menu "$(coreconfig_status)" 0 0 0 \
                "${opts[@]}" 2>"${sam_menu_file}"; do
 
     clear
@@ -467,7 +486,6 @@ function menu_filters() {
            --ok-label "Select" --cancel-label "Back" \
            --menu "Select a filter option:" 0 0 0 \
              menu_cat_include   "Include single category/genre" \
-             menu_cat_exclude   "Exclude categories/genres" \
              arcadehoriz    	"Horizontal arcade only" \
              arcadevert         "Vertical arcade only" \
              arcadedisable      "Show all arcade games" \
@@ -481,9 +499,6 @@ function menu_filters() {
     case "${choice,,}" in
       menu_cat_include)
         menu_cat_include    
-        ;;
-      menu_cat_exclude)
-        menu_cat_exclude   
         ;;
       arcadehoriz)
         # The orientation table decides; a _Horizontal path filter only
@@ -582,96 +597,83 @@ function menu_cat_include() {
 }
 
 
-function menu_cat_exclude() {
-  local rc choice
-  local excludetags="$gamelistpath/.excludetags"
-  local failures  # will accumulate failed cores
+#-------------------------------------------------------------------------------
+# GAME CATEGORIES
+#-------------------------------------------------------------------------------
+# The categories a user can switch off. samd matches them itself
+# (samd/internal/lists/category.go, keep the names in step): in a game's
+# "( )" / "[ ]" tags, GoodTools codes ([h1], [T+Eng]) or a folder's name,
+# so games added later are left out too. The names switched off go to
+# SAM_Gamelists/.excludetags, one per line; the first nine are the names
+# the old Filters > Exclude categories wrote, so an existing choice stays.
+sam_categories=(
+  Hack         "Hacks"
+  Beta         "Betas"
+  Prototype    "Prototypes"
+  Demo         "Demos, samples and kiosk versions"
+  Unlicensed   "Unlicensed games"
+  Bootleg      "Bootlegs and pirates"
+  Homebrew     "Homebrew"
+  Translations "Fan translations"
+  -            "-------- Regions --------"
+  USA          "USA games"
+  Japan        "Japanese games"
+  Europe       "European games"
+)
 
-  # 1) Ensure the directory & tags file exist
-  mkdir -p "$gamelistpath" \
-    || { echo "ERROR: cannot create '$gamelistpath'" >&2; return 1; }
-  touch "$excludetags" \
-    || { echo "ERROR: cannot touch '$excludetags'" >&2; return 1; }
+# menu_categories switches categories on and off, one press each: made for
+# a gamepad (d-pad and A, B when done), no confirmation boxes.
+function menu_categories() {
+  local excludetags="${gamelistpath}/.excludetags"
+  local rc choice last="Hack" i name label off
+  local -a items
+  mkdir -p "${gamelistpath}"
+  while true; do
+    items=()
+    for (( i = 0; i < ${#sam_categories[@]}; i += 2 )); do
+      name=${sam_categories[i]} label=${sam_categories[i+1]}
+      if [[ "${name}" == - ]]; then
+        items+=(sep_regions "${label}")
+      elif grep -qixF -- "${name}" "${excludetags}" 2>/dev/null; then
+        items+=("${name}" "[ OFF ]  ${label}")
+      else
+        items+=("${name}" "[ on  ]  ${label}")
+      fi
+    done
+    items+=(sep_all "-------------------------" all_on "Switch every category on")
 
-  # 2) Show current exclusions
-  if [[ -s $excludetags ]]; then
-    dialog --clear --no-cancel --ascii-lines \
-           --backtitle "Super Attract Mode" --title "[ EXCLUDE CATEGORIES ]" \
-           --msgbox "Currently excluded tags:\n\n$(<"$excludetags")" 0 0
-  else
-    dialog --clear --no-cancel --ascii-lines \
-           --backtitle "Super Attract Mode" --title "[ EXCLUDE CATEGORIES ]" \
-           --msgbox "Exclude certain categories (e.g. hacks, homebrew) so SAM never shows those games." \
-           0 0
-  fi
-
-  # 3) Main toggle loop
-  while dialog --clear --ascii-lines --no-tags \
-               --backtitle "Super Attract Mode" --title "[ EXCLUDE CATEGORIES ]" \
-               --ok-label "Select" --cancel-label "Done" \
-               --menu "Which tag would you like to toggle?" 0 0 0 \
-                 Beta         "Beta Games" \
-                 Hack         "Hacks" \
-                 Homebrew     "Homebrew" \
-                 Prototype    "Prototypes" \
-                 Unlicensed   "Unlicensed Games" \
-                 Translations "Translated Games" \
-                 USA          "USA Games" \
-                 Japan        "Japanese Games" \
-                 Europe       "European Games" \
-                 Reset        "Clear all exclusions" \
-        2> "${sam_menu_file}"; do
-
+    dialog --clear --ascii-lines --no-tags \
+           --backtitle "Super Attract Mode" --title "[ Game Categories ]" \
+           --ok-label "Switch" --cancel-label "Done" --default-item "${last}" \
+           --menu "Press A to switch a category on or off.\nSAM never shows games from a category that is OFF.\nChanges apply from the next game." 0 0 0 \
+           "${items[@]}" \
+      2> "${sam_menu_file}"
     rc=$? choice=$(<"${sam_menu_file}")
     clear
     (( rc != 0 )) && return
+    last="${choice}"
 
-    # Reset
-    if [[ "$choice" == Reset ]]; then
-      rm -f "$excludetags" "${gamelistpath}"/*_gamelist_exclude.txt
-      sync
-      dialog --msgbox "All exclusion filters removed." 0 0
-      touch "$excludetags"
-      continue
-    fi
-
-    # Toggle tag in .excludetags
-    if grep -qiFx "$choice" "$excludetags"; then
-      grep -ivFx "$choice" "$excludetags" > "${excludetags}.tmp"
-      mv "${excludetags}.tmp" "$excludetags"
-      dialog --msgbox "'$choice' un-excluded." 0 0
-    else
-      echo "$choice" >> "$excludetags"
-      dialog --msgbox "'$choice' will now be excluded." 0 0
-    fi
+    case "${choice}" in
+      sep_*) continue ;;
+      all_on) : > "${excludetags}" ;;
+      *)
+        if grep -qixF -- "${choice}" "${excludetags}" 2>/dev/null; then
+          grep -vixF -- "${choice}" "${excludetags}" > "${excludetags}.tmp"
+        else
+          { cat "${excludetags}" 2>/dev/null; echo "${choice}"; } | grep -v '^[[:space:]]*$' > "${excludetags}.tmp"
+        fi
+        mv -f "${excludetags}.tmp" "${excludetags}"
+        ;;
+    esac
+    # Old menus wrote a snapshot per core; samd ignores them now that it
+    # reads .excludetags, so they only take up room.
+    rm -f "${gamelistpath}"/*_gamelist_exclude.txt
     sync
-
-    # 4) Rebuild each core’s exclude-list, collecting failures
-    failures=""
-    for core in "${corelist[@]}"; do
-      local src="$gamelistpath/${core}_gamelist.txt"
-      local dst="$gamelistpath/${core}_gamelist_exclude.txt"
-
-      if [[ ! -f "$src" ]]; then
-        # skip missing source
-        continue
-      fi
-
-      if ! grep -iF -f "$excludetags" "$src" > "$dst"; then
-        failures+="$core\n"
-      fi
-    done
-
-    # 5) If any failures, show them
-    if [[ -n "$failures" ]]; then
-      dialog --clear --ascii-lines --no-cancel \
-             --backtitle "Super Attract Mode" --title "[ EXCLUDE LIST ERRORS ]" \
-             --msgbox "Failed to build exclude lists for these cores:\n\n${failures}" \
-             0 0
-    fi
-
   done
 }
+
+# The old name, from the Filters menu.
+function menu_cat_exclude() { menu_categories; }
 
 
 
@@ -705,7 +707,7 @@ function menu_addons_samd() {
   local rc choice
   while true; do
     dialog --clear --ascii-lines --no-tags \
-           --backtitle "Super Attract Mode" --title "[ SAMVIDEO, BGM & TTY2OLED ]" \
+           --backtitle "Super Attract Mode" --title "[ SAMVIDEO, MUSIC & TTY2OLED ]" \
            --ok-label "Select" --cancel-label "Back" \
            --menu "Pick an option:" 0 0 0 \
              sv_header   "--- SAM video (H264 core) ---" \
@@ -720,9 +722,10 @@ function menu_addons_samd() {
              enablelocal "  Videos from ${samvideo_path:-/media/fat/video}" \
              keepon      "  Keep downloaded videos on the SD card" \
              keepoff     "  Keep downloads in RAM only (default)" \
-             bgm_header  "--- BGM ---" \
-             enablebgm   "  Enable BGM" \
-             disablebgm  "  Disable BGM" \
+             bgm_header  "--- Music ---" \
+             enablebgm   "  Music on (plays /media/fat/music)" \
+             disablebgm  "  Music off" \
+             musicopts   "  Music: what to play, and loop" \
              tty_header  "--- TTY2OLED ---" \
              enabletty   "  Enable TTY2OLED" \
              disabletty  "  Disable TTY2OLED" \
@@ -745,13 +748,9 @@ function menu_addons_samd() {
       enablelocal) samini_mod samvideo_source Local ;;
       keepon)      samini_mod keep_local_copy Yes ;;
       keepoff)     samini_mod keep_local_copy No ;;
-      enablebgm)   enablebgm ;;
-      disablebgm)
-        bgm_stop force
-        rm -f /media/fat/Scripts/bgm.sh /media/fat/music/bgm.ini
-        sed -i '/bgm.sh/d;/Startup BGM/d' "${userstartup}"
-        samini_mod bgm No
-        ;;
+      enablebgm)   enablemusic; continue ;;
+      disablebgm)  music_set No ;;
+      musicopts)   menu_music_options; continue ;;
       enabletty)   samini_mod ttyenable Yes ;;
       disabletty)  samini_mod ttyenable No ;;
       *)
@@ -761,7 +760,7 @@ function menu_addons_samd() {
     esac
 
     dialog --clear --ascii-lines --no-cancel \
-           --backtitle "Super Attract Mode" --title "[ SAMVIDEO, BGM & TTY2OLED ]" \
+           --backtitle "Super Attract Mode" --title "[ SAMVIDEO, MUSIC & TTY2OLED ]" \
            --msgbox "Changes saved! They apply the next time SAM starts." 0 0
   done
 }
@@ -770,35 +769,81 @@ function menu_addons() {
   menu_addons_samd
 }
 
-function enablebgm() {
-	if [ ! -f "/media/fat/Scripts/bgm.sh" ]; then
-		echo " Installing BGM to Scripts folder"
-		repository_url="https://github.com/wizzomafizzo/MiSTer_BGM"
-		curl_download "/tmp/bgm.sh" "https://raw.githubusercontent.com/wizzomafizzo/MiSTer_BGM/main/bgm.sh"
-		mv --force /tmp/bgm.sh /media/fat/Scripts/
+# music_set writes music= and drops the older bgm= / bgmstop= keys, so
+# the ini has one music switch. SAM's music is its own player: wizzo's
+# bgm.sh, if the user runs it for the menu, is never touched.
+function music_set() { # music_set Yes|No
+	sed -i '/^bgm=/d;/^bgmstop=/d' "${samini_file}"
+	samini_mod music "$1"
+}
+
+# music_migrate turns an older ini's bgm= into music= (bgmstop= goes:
+# SAM's own player always stops with SAM), in the ini and in the copy a
+# preset keeps. samd reads bgm= too, so this only tidies what the menu shows.
+function music_migrate() {
+	local v
+	if grep -q '^bgm=' "${samini_file}" 2>/dev/null; then
+		if ! grep -q '^music=' "${samini_file}"; then
+			v=$(sed -n 's/^bgm="\{0,1\}\([^"]*\)"\{0,1\}.*/\1/p' "${samini_file}" | head -1)
+			samini_mod music "${v:-No}" "${samini_file}"
+		fi
+		sed -i '/^bgm=/d;/^bgmstop=/d' "${samini_file}"
+	fi
+	[[ -f "${preset_saved}" ]] && sed -i 's/^bgm=/music=/' "${preset_saved}"
+	return 0
+}
+
+# menu_music_options picks what SAM's music plays (music_playlist: the
+# folder, every subfolder, one subfolder, or one .pls station) and whether
+# it loops one track (music_loop). Empty settings follow bgm.sh's bgm.ini.
+function menu_music_options() {
+	local dir=/media/fat/music rc choice f n
+	local items=(folder "The files in ${dir}" all "Everything, subfolders too (no radio)")
+	mkdir -p "${dir}"
+	for f in "${dir}"/*/; do
+		[[ -d "$f" ]] || continue
+		n=${f%/}; n=${n##*/}
+		[[ "${n,,}" == boot ]] && continue
+		items+=("d:${n}" "Folder: ${n}")
+	done
+	for f in "${dir}"/*.pls "${dir}"/*.PLS; do
+		[[ -f "$f" ]] || continue
+		items+=("p:${f##*/}" "Station: ${f##*/}")
+	done
+	dialog --clear --ascii-lines --no-tags \
+	       --backtitle "Super Attract Mode" --title "[ MUSIC ]" \
+	       --ok-label "Select" --cancel-label "Back" \
+	       --menu "What should SAM play? (now: $(ini_get music_playlist))" 0 0 0 "${items[@]}" \
+	       2> "${sam_menu_file}"
+	rc=$? choice=$(<"${sam_menu_file}")
+	clear
+	(( rc != 0 )) && return
+	case "$choice" in
+		folder) samini_mod music_playlist "" ;;
+		all)    samini_mod music_playlist all ;;
+		d:*|p:*) samini_mod music_playlist "${choice#?:}" ;;
+	esac
+	if dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ MUSIC ]" \
+	          --yes-label "Loop" --no-label "Shuffle" \
+	          --yesno "Loop one random track, or shuffle a new track each time?" 0 0; then
+		samini_mod music_loop Yes
 	else
-		echo " BGM script is installed already. Updating just in case..."
-		echo -n "stop" | socat - UNIX-CONNECT:/tmp/bgm.sock 2>/dev/null
-		kill -9 "$(ps -o pid,args | grep '[b]gm.sh' | awk '{print $1}' | head -1)" 2>/dev/null
-		rm /tmp/bgm.sock 2>/dev/null
-		curl_download "/tmp/bgm.sh" "https://raw.githubusercontent.com/wizzomafizzo/MiSTer_BGM/main/bgm.sh"
-		mv --force /tmp/bgm.sh /media/fat/Scripts/
-		echo " Resetting BGM now."
+		samini_mod music_loop No
 	fi
-	#echo " Updating MiSTer_SAM.ini to use Mute=No"
-	samini_mod mute No
-	/media/fat/Scripts/bgm.sh &>/dev/null &
-	sync
-	get_samstuff Media/80s.pls /media/fat/music
-	[[ ! $(grep -i "bgm" "${samini_file}") ]] && echo "bgm=Yes" >> "${samini_file}"
-	samini_mod bgm Yes
-	echo " Enabling BGM debug so SAM can see what's playing.."
-	sleep 5
-	if grep -q '^debug = no' /media/fat/music/bgm.ini; then
-		sed -i 's/^debug = no/debug = yes/' /media/fat/music/bgm.ini
-		sleep 1
+	clear
+	dialog --clear --ascii-lines --no-cancel --backtitle "Super Attract Mode" --title "[ MUSIC ]" \
+	       --msgbox "Saved. SAM plays it from the next game." 0 0
+}
+
+# enablemusic turns SAM's music on, with an 80s radio station when the
+# music folder has nothing to play yet, and starts SAM.
+function enablemusic() {
+	mkdir -p /media/fat/music
+	music_upgrade
+	if [[ -z "$(find /media/fat/music -type f \( -iname '*.mp3' -o -iname '*.ogg' -o -iname '*.wav' -o -iname '*.mid' -o -iname '*.vgm' -o -iname '*.vgz' -o -iname '*.vgm.gz' -o -iname '*.pls' \) ! -name '_*' 2>/dev/null | head -1)" ]]; then
+		get_samstuff Media/80s.pls /media/fat/music
 	fi
-	#echo " All Done. Starting SAM now."
+	music_set Yes
 	sam_menu_start; return
 }
 
@@ -989,8 +1034,7 @@ SAM_SETTINGS=(
   "disablebootrom|bool||Hide NES/FDS boot ROMs"
   "m82_game_timer|num||M82: seconds per playable game"
   "m82_muted|bool||M82: muted until a button"
-  "bgm|bool||Background music (BGM)"
-  "bgmstop|bool||Stop the music player when SAM stops"
+  "music|bool||Music (plays /media/fat/music)"
   "ttyenable|bool||tty2oled display"
   "samvideo_freq|choice|alternate core only|Video: how often"
   "samvideo_source|choice|archive local|Video: where from"
@@ -1010,6 +1054,7 @@ function ini_get() { # ini_get key
 declare -gA INI=()
 function ini_load() {
   local line k v
+  music_migrate
   INI=()
   while IFS= read -r line || [[ -n "$line" ]]; do
     [[ "$line" =~ ^([A-Za-z0-9_]+)=(.*)$ ]] || continue
@@ -1024,12 +1069,13 @@ function ini_load() {
 # setting_note sets NOTE when a mode or another setting overrides this
 # one, so the page never shows a value that isn't what SAM will do.
 function setting_note() { # setting_note key (after ini_load)
-  local m82v=no bgmv=${INI[bgm],,}
+  local m82v=no bgmv=${INI[music]:-${INI[bgm]}}
+  bgmv=${bgmv,,}
   [[ "${INI[mode],,}" == m82 ]] && m82v=yes
   NOTE=""
   case "$1" in
     gametimer) [[ "$m82v" == yes ]] && NOTE=" (M82 uses its own timers)" ;;
-    mute) [[ "$bgmv" == yes ]] && NOTE=" (BGM on: games always muted)"
+    mute) [[ "$bgmv" == yes ]] && NOTE=" (music on: games always muted)"
           [[ -z "$NOTE" && "$m82v" == yes ]] && NOTE=" (M82 uses m82_muted)" ;;
     rating|arcadeorient|coreweight) [[ "$m82v" == yes ]] && NOTE=" (not used in M82)" ;;
     samvideo*|keep_local_copy) [[ "$m82v" == yes ]] && NOTE=" (not used in M82)" ;;
@@ -1075,8 +1121,8 @@ function edit_setting() { # edit_setting key
       if [[ "${val,,}" == yes ]]; then new=No; else new=Yes; fi
       # Some switches need more than the key.
       case "$k$new" in
-        bgmYes) dialog --yesno "Turn on BGM? This installs the music player if needed and starts SAM." 0 0 && enablebgm; return ;;
-        bgmNo) bgm_stop force ;;
+        musicYes) dialog --yesno "Turn on music? SAM plays the files in /media/fat/music (an 80s radio station if it is empty) and starts." 0 0 && enablemusic; return ;;
+        musicNo) music_set No; return ;;
       esac
       samini_mod "$k" "$new"
       ;;
@@ -1459,9 +1505,8 @@ function menu_resetini() {
   # 3) Partial resets
   for key in "$@"; do
     case "$key" in
-      bgm)
-        bgm_stop force
-        samini_mod bgm No
+      bgm|music)
+        music_set No
         ;;
       samvideo)
         [[ "$(ini_get mode)" == video || "$(ini_get mode)" == commercials ]] && samini_mod mode normal
@@ -1495,7 +1540,7 @@ function menu_deleteall() {
 
   echo "→ Creating backup at ${backup_dir}"
   mkdir -p "${backup_dir}"
-  find "${mrsampath}/SAM_Gamelists" \( -name "*_excludelist.txt" -o -name "*_blacklist_custom.txt" \) -exec cp --parents '{}' "${backup_dir}" \; 2>/dev/null
+  find "${mrsampath}/SAM_Gamelists" \( -name "*_excludelist.txt" -o -name "*_blacklist_custom.txt" -o -name "*_gamelist_custom.txt" \) -exec cp --parents '{}' "${backup_dir}" \; 2>/dev/null
   cp --parents "${samini_file}" "${backup_dir}/" 2>/dev/null
 
   # A helper to remount /
@@ -1513,7 +1558,7 @@ function menu_deleteall() {
   rm -f "${samini_file}"
 
   echo "→ Removing SAM's scripts…"
-  rm -f /media/fat/Scripts/MiSTer_SAM_off.sh /media/fat/Scripts/MiSTer_SAM_on.sh /media/fat/Scripts/MiSTer_SAM_start.sh
+  rm -f /media/fat/Scripts/MiSTer_SAM_off.sh /media/fat/Scripts/MiSTer_SAM_on.sh /media/fat/Scripts/MiSTer_SAM_start.sh /media/fat/Scripts/Super_Attract_Mode_Setup.sh /media/fat/Scripts/Super_Attract_Mode_Start.sh
 
   echo "→ Cleaning up temporary lists…"
   rm -rf "/tmp/.SAM_List" "/tmp/.SAM_tmp"
@@ -1551,8 +1596,8 @@ function menu_changes_saved() {
 # Presets only change what their mode needs. The first preset after the
 # user's own setup keeps a copy of the keys presets touch; "Default" puts
 # them back, so GOAT or Kids and then Default returns the user's corelist,
-# mute, BGM, video and filter choices.
-PRESET_KEYS=(corelist mute bgm rating coreweight arcadeorient arcadepathfilter disable_blacklist dupe_mode kids_safe)
+# mute, music, video and filter choices.
+PRESET_KEYS=(corelist mute music rating coreweight arcadeorient arcadepathfilter disable_blacklist dupe_mode kids_safe)
 preset_saved="/media/fat/Scripts/.MiSTer_SAM/preset_saved.ini"
 
 function reset_ini() { # args ${nextcore}
@@ -1569,7 +1614,7 @@ function reset_ini() { # args ${nextcore}
 	fi
 	# Each preset starts from the user's own setup, not from the last
 	# preset: the saved keys back, the rest of PRESET_KEYS at SAM's defaults
-	# (a GOAT preset's bgm or a Kids rating does not stay behind).
+	# (a GOAT preset's music or a Kids rating does not stay behind).
 	preset_base
 	# Leave every mode: each preset then turns on its own.
 	samini_mod mode normal

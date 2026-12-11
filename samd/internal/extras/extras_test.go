@@ -1,10 +1,13 @@
 package extras
 
 import (
+	"fmt"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -103,115 +106,6 @@ func TestShowWithoutHelperDoesNotBlock(t *testing.T) {
 	}
 }
 
-type bgmServer struct {
-	mu   sync.Mutex
-	cmds []string
-	ln   net.Listener
-}
-
-func serveBGM(t *testing.T, sock string) *bgmServer {
-	ln, err := net.Listen("unix", sock)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s := &bgmServer{ln: ln}
-	go func() {
-		for {
-			c, err := ln.Accept()
-			if err != nil {
-				return
-			}
-			b := make([]byte, 4096)
-			n, _ := c.Read(b)
-			if n > 0 {
-				s.mu.Lock()
-				s.cmds = append(s.cmds, string(b[:n]))
-				s.mu.Unlock()
-			}
-			c.Close()
-		}
-	}()
-	t.Cleanup(func() { ln.Close() })
-	return s
-}
-
-func (s *bgmServer) got() string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return strings.Join(s.cmds, ",")
-}
-
-func TestBGMStartStop(t *testing.T) {
-	dir := t.TempDir()
-	sock := filepath.Join(dir, "bgm.sock")
-	s := serveBGM(t, sock)
-	b := BGM{Socket: sock, Script: "/nonexistent"}
-	if err := b.Start(); err != nil {
-		t.Fatal(err)
-	}
-	b.Pause()
-	b.Resume()
-	b.Stop()
-	waitFor(t, func() bool { return strings.Count(s.got(), ",") >= 6 })
-	if got := s.got(); got != "set playincore yes,set playback random,play,stop,play,set playincore no,stop" {
-		t.Fatal(got)
-	}
-}
-
-func TestBGMNotInstalled(t *testing.T) {
-	dir := t.TempDir()
-	b := BGM{Socket: filepath.Join(dir, "bgm.sock"), Script: filepath.Join(dir, "bgm.sh")}
-	if err := b.Start(); err == nil || !strings.Contains(err.Error(), "not installed") {
-		t.Fatal(err)
-	}
-	if err := b.Stop(); err == nil {
-		t.Fatal("stop with no player should report it")
-	}
-}
-
-func TestBGMStartsThePlayer(t *testing.T) {
-	if _, err := exec.LookPath("python3"); err != nil {
-		t.Skip("no python3")
-	}
-	dir := t.TempDir()
-	sock := filepath.Join(dir, "bgm.sock")
-	log := filepath.Join(dir, "log")
-	script := filepath.Join(dir, "bgm.sh")
-	os.WriteFile(script, []byte(`#!/usr/bin/env python3
-import socket,os
-s=socket.socket(socket.AF_UNIX); s.bind("`+sock+`"); s.listen(5)
-while True:
-    c,_=s.accept(); d=c.recv(4096).decode()
-    # Log before closing: Stop kills bgm.sh once the last reply ends.
-    with open("`+log+`","a") as f: f.write(d+"\n")
-    c.close()
-    if d=="set playback disabled": break
-os.remove("`+sock+`")
-`), 0o755)
-	b := BGM{Socket: sock, Script: script, StopAll: true}
-	if err := b.Start(); err != nil {
-		t.Fatal(err)
-	}
-	b.Stop()
-	waitFor(t, func() bool { _, err := os.Stat(sock); return os.IsNotExist(err) })
-	data, _ := os.ReadFile(log)
-	if !strings.HasPrefix(string(data), "set playincore yes\nset playback random\nplay\nset playincore no\nstop\nset playback disabled") {
-		t.Fatalf("%q", data)
-	}
-}
-
-func TestBGMTitle(t *testing.T) {
-	dir := t.TempDir()
-	b := BGM{LogFile: filepath.Join(dir, "bgm.log")}
-	if b.Title() != "" {
-		t.Fatal("title with no log")
-	}
-	os.WriteFile(b.LogFile, []byte("ICY-META: StreamTitle='One';\nx\nICY-META: StreamTitle='Two - Song';\n"), 0o644)
-	if b.Title() != "Two - Song" {
-		t.Fatal(b.Title())
-	}
-}
-
 func TestProcsFind(t *testing.T) {
 	cmd := exec.Command("sleep", "30")
 	cmd.Start()
@@ -245,4 +139,316 @@ func waitFor(t *testing.T, ok func() bool) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatal("timed out")
+}
+
+type bgmServer struct {
+	mu    sync.Mutex
+	cmds  []string
+	reply string // the answer to "status"
+}
+
+// serveBGM stands in for wizzo's bgm.sh socket.
+func serveBGM(t *testing.T, sock, status string) *bgmServer {
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &bgmServer{reply: status}
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			b := make([]byte, 4096)
+			n, _ := c.Read(b)
+			s.mu.Lock()
+			s.cmds = append(s.cmds, string(b[:n]))
+			if string(b[:n]) == "status" {
+				c.Write([]byte(s.reply))
+			}
+			s.mu.Unlock()
+			c.Close()
+		}
+	}()
+	t.Cleanup(func() { ln.Close() })
+	return s
+}
+
+func (s *bgmServer) got() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return strings.Join(s.cmds, ",")
+}
+
+func put(t *testing.T, p string) {
+	t.Helper()
+	os.MkdirAll(filepath.Dir(p), 0o755)
+	if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func names(l []string) string {
+	var out []string
+	for _, p := range l {
+		out = append(out, filepath.Base(p))
+	}
+	sort.Strings(out)
+	return strings.Join(out, " ")
+}
+
+func TestMusicTracks(t *testing.T) {
+	dir := t.TempDir()
+	for _, f := range []string{"a.mp3", "b.OGG", "80s.pls", "_boot.mp3", "notes.txt", "c.vgm.gz",
+		"rock/r.mp3", "boot/x.mp3", "chip/deep/d.vgz"} {
+		put(t, filepath.Join(dir, f))
+	}
+	m := &Music{Dir: dir}
+	if got := names(m.Tracks()); got != "80s.pls a.mp3 b.OGG c.vgm.gz" {
+		t.Errorf("folder: %s", got)
+	}
+	m.Playlist = "all"
+	if got := names(m.Tracks()); got != "a.mp3 b.OGG c.vgm.gz d.vgz r.mp3" {
+		t.Errorf("all: %s", got)
+	}
+	m.Playlist = "80s.pls"
+	if got := names(m.Tracks()); got != "80s.pls" {
+		t.Errorf("one station: %s", got)
+	}
+	m.Playlist = "gone.pls"
+	if got := names(m.Tracks()); got != "" {
+		t.Errorf("a missing station: %s", got)
+	}
+	m.Playlist = "chip"
+	if got := names(m.Tracks()); got != "d.vgz" {
+		t.Errorf("chip: %s", got)
+	}
+	// A folder with only playlists in subfolders plays them all.
+	dir2 := t.TempDir()
+	put(t, filepath.Join(dir2, "rock/r.mp3"))
+	if got := names((&Music{Dir: dir2}).Tracks()); got != "r.mp3" {
+		t.Errorf("subfolders only: %s", got)
+	}
+	if err := (&Music{Dir: t.TempDir()}).Start(); err == nil {
+		t.Error("started with no music")
+	}
+}
+
+func TestMusicCommands(t *testing.T) {
+	dir := t.TempDir()
+	pls := filepath.Join(dir, "80s.pls")
+	os.WriteFile(pls, []byte("[playlist]\nFile1=http://radio.example/stream\nTitle1=80s\n"), 0o644)
+	// A backup station: every File, in order, each once.
+	two := filepath.Join(dir, "two.pls")
+	os.WriteFile(two, []byte("[playlist]\nNumberOfEntries=2\nFile1=http://a.example/128.mp3\nFile2=http://b.example/s\nFile3=http://a.example/128.mp3\n"), 0o644)
+	for track, want := range map[string]string{
+		pls:           "mpg123 --no-control --timeout 10 http://radio.example/stream",
+		two:           "mpg123 --no-control --timeout 10 http://a.example/128.mp3 http://b.example/s",
+		"/m/a.MP3":    "mpg123 --no-control /m/a.MP3",
+		"/m/b.ogg":    "ogg123 /m/b.ogg",
+		"/m/c.wav":    "aplay /m/c.wav",
+		"/m/d.mid":    "aplaymidi --port=128:0 /m/d.mid",
+		"/m/e.vgm.gz": "vgmplay /m/e.vgm.gz",
+	} {
+		if got := strings.Join(command(track), " "); got != want {
+			t.Errorf("%s: %q", track, got)
+		}
+	}
+}
+
+// fakePlayer logs each track it is started with, prints a radio title,
+// and plays for a minute (or until killed).
+func fakePlayer(log string) func(string) []string {
+	return func(track string) []string {
+		return []string{"sh", "-c", `echo "$1" >> "$2"; echo "ICY-META: StreamTitle='Song $(basename "$1")';"; exec sleep 60`, "sh", track, log}
+	}
+}
+
+func lines(p string) int {
+	b, _ := os.ReadFile(p)
+	return strings.Count(string(b), "\n")
+}
+
+func TestMusicPlaysPausesStops(t *testing.T) {
+	dir := t.TempDir()
+	put(t, filepath.Join(dir, "music/a.mp3"))
+	put(t, filepath.Join(dir, "music/b.mp3"))
+	log, pid := filepath.Join(dir, "log"), filepath.Join(dir, "bgm.pid")
+	m := &Music{Dir: filepath.Join(dir, "music"), PidFile: pid, Command: fakePlayer(log)}
+	if err := m.Start(); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool { return strings.HasPrefix(m.Playing(), "Song ") })
+	if _, err := os.Stat(pid); err != nil {
+		t.Fatal("no pid file")
+	}
+	m.Pause()
+	waitFor(t, func() bool { return m.Playing() == "" })
+	time.Sleep(100 * time.Millisecond)
+	if n := lines(log); n != 1 {
+		t.Fatalf("%d tracks before resuming", n)
+	}
+	m.Resume()
+	waitFor(t, func() bool { return lines(log) == 2 && m.Playing() != "" })
+	m.Stop()
+	if m.Playing() != "" {
+		t.Fatal("still playing after Stop")
+	}
+	if _, err := os.Stat(pid); !os.IsNotExist(err) {
+		t.Fatal("pid file left")
+	}
+	// Starting again works.
+	if err := m.Start(); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool { return lines(log) == 3 })
+	m.Stop()
+}
+
+func TestMusicGivesUpOnBrokenTracks(t *testing.T) {
+	dir := t.TempDir()
+	put(t, filepath.Join(dir, "a.mp3"))
+	var mu sync.Mutex
+	var logged []string
+	m := &Music{Dir: dir, Command: func(string) []string { return []string{"false"} },
+		Log: func(f string, a ...any) { mu.Lock(); logged = append(logged, fmt.Sprintf(f, a...)); mu.Unlock() }}
+	m.Start()
+	waitFor(t, func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(logged) > 0 && strings.Contains(logged[len(logged)-1], "music off")
+	})
+	m.Stop()
+}
+
+// wizzo's bgm.sh is paused while SAM plays only if it was playing, and
+// given "play" back at the end; nothing else is ever sent to it.
+func TestMusicLeavesWizzoAlone(t *testing.T) {
+	for _, status := range []string{"yes\trandom\tnone\tsong.mp3", "no\trandom\tnone\t"} {
+		dir := t.TempDir()
+		put(t, filepath.Join(dir, "a.mp3"))
+		sock := filepath.Join(dir, "bgm.sock")
+		s := serveBGM(t, sock, status)
+		m := &Music{Dir: dir, Wizzo: sock, Command: fakePlayer(filepath.Join(dir, "log"))}
+		m.Start()
+		waitFor(t, func() bool { return m.Playing() != "" })
+		m.Stop()
+		want := "status"
+		if strings.HasPrefix(status, "yes") {
+			want = "status,stop,play"
+		}
+		waitFor(t, func() bool { return s.got() == want })
+		time.Sleep(50 * time.Millisecond)
+		if got := s.got(); got != want {
+			t.Errorf("%q: sent %q", status, got)
+		}
+	}
+	// No bgm.sh at all: SAM's music plays anyway.
+	dir := t.TempDir()
+	put(t, filepath.Join(dir, "a.mp3"))
+	m := &Music{Dir: dir, Wizzo: filepath.Join(dir, "none.sock"), Command: fakePlayer(filepath.Join(dir, "log"))}
+	m.Start()
+	waitFor(t, func() bool { return m.Playing() != "" })
+	m.Stop()
+}
+
+// A radio's metadata, as MiSTer's mpg123 1.25 prints it.
+func TestMusicStreamMetadata(t *testing.T) {
+	dir := t.TempDir()
+	put(t, filepath.Join(dir, "80s.pls"))
+	out := filepath.Join(dir, "out")
+	step := filepath.Join(dir, "step")
+	os.WriteFile(out, []byte("Directory: http://listen.181fm.com/\nICY-NAME: 181.FM Awesome 80s\nICY-URL: http://181.fm\n\nMPEG 1.0 L III cbr128 44100 j-s\n"), 0o644)
+	m := &Music{Dir: dir, Command: func(string) []string {
+		// The header, then a title once "step" exists.
+		return []string{"sh", "-c", `cat "$1"; while [ ! -e "$2" ]; do sleep 0.02; done; ` +
+			`echo "ICY-META: StreamTitle='Guns N' Roses - Paradise City ';StreamUrl='';StreamArtwork='';"; exec sleep 60`, "sh", out, step}
+	}}
+	m.Start()
+	defer m.Stop()
+	waitFor(t, func() bool { return m.Playing() == "181.FM Awesome 80s" })
+	os.WriteFile(step, nil, 0o644)
+	waitFor(t, func() bool { return m.Playing() == "Guns N' Roses - Paradise City" })
+}
+
+// bgm.sh's loop playback keeps one track; an X##_ track plays ## times.
+func TestMusicLoopAndRepeats(t *testing.T) {
+	if n := repeats("/m/X03_theme.mp3"); n != 3 {
+		t.Fatalf("X03_: %d", n)
+	}
+	if n := repeats("/m/theme.mp3"); n != 1 {
+		t.Fatalf("plain: %d", n)
+	}
+	for _, loop := range []bool{true, false} {
+		dir := t.TempDir()
+		// Ten tracks: the last two played are never picked again.
+		for i := 0; i < 10; i++ {
+			put(t, filepath.Join(dir, fmt.Sprintf("music/%d.mp3", i)))
+		}
+		log := filepath.Join(dir, "log")
+		m := &Music{Dir: filepath.Join(dir, "music"), Loop: loop, Command: func(track string) []string {
+			return []string{"sh", "-c", `echo "$1" >> "$2"; sleep 2.2`, "sh", track, log}
+		}}
+		m.Start()
+		for i := 0; i < 1000 && lines(log) < 3; i++ {
+			time.Sleep(10 * time.Millisecond)
+		}
+		m.Stop()
+		b, _ := os.ReadFile(log)
+		l := strings.Fields(string(b))
+		if len(l) < 3 {
+			t.Fatalf("loop %v: %v", loop, l)
+		}
+		same := l[0] == l[1] && l[1] == l[2]
+		if same != loop {
+			t.Errorf("loop %v: %v", loop, l)
+		}
+	}
+}
+
+// MiSTer's uartmode runs "killall mpg123" as a core with a serial or MIDI
+// mode loads: the same track plays again, not a new one, and the music
+// carries on.
+func TestMusicReplaysAfterOutsideKill(t *testing.T) {
+	dir := t.TempDir()
+	for i := 0; i < 10; i++ {
+		put(t, filepath.Join(dir, fmt.Sprintf("t%d.mp3", i)))
+	}
+	pid := filepath.Join(dir, "pid")
+	var mu sync.Mutex
+	var played []string
+	m := &Music{Dir: dir, PidFile: pid, Command: func(track string) []string {
+		mu.Lock()
+		played = append(played, filepath.Base(track))
+		mu.Unlock()
+		return []string{"sleep", "30"}
+	}, Log: func(string, ...any) {}}
+	m.Start()
+	defer m.Stop()
+	kill := func(sig syscall.Signal) {
+		var p int
+		waitFor(t, func() bool {
+			b, _ := os.ReadFile(pid)
+			p, _ = strconv.Atoi(string(b))
+			return p > 0
+		})
+		os.Remove(pid)
+		syscall.Kill(p, sig)
+	}
+	count := func() int { mu.Lock(); defer mu.Unlock(); return len(played) }
+	waitFor(t, func() bool { return count() == 1 })
+	kill(syscall.SIGKILL)
+	waitFor(t, func() bool { return count() == 2 })
+	kill(syscall.SIGTERM) // killall's own signal
+	waitFor(t, func() bool { return count() == 3 })
+	time.Sleep(100 * time.Millisecond)
+	mu.Lock()
+	defer mu.Unlock()
+	if played[1] != played[0] || played[2] != played[0] {
+		t.Fatalf("a new track after an outside kill: %v", played)
+	}
+	if m.Playing() == "" {
+		t.Fatal("music stopped")
+	}
 }

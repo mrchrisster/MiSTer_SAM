@@ -17,7 +17,8 @@ type Filters struct {
 	ArcadeOrient    string                   // arcadeorient: horizontal or vertical (arcade only)
 	DupeMode        string                   // dupe_mode: normal (same file name) or strict (same title)
 	Exclude         []string                 // exclude=( ... ): drop paths with these whole words
-	CategoryExclude []string                 // <core>_gamelist_exclude.txt: exact lines to drop
+	CategoryExclude []string                 // <core>_gamelist_exclude.txt: exact lines to drop (old menus)
+	ExcludeCats     []string                 // .excludetags: categories switched off (category.go)
 	UserExclude     []string                 // <core>_excludelist.txt: games the user ignored
 	Rating          string                   // rating: no, kids or mature
 	Rated           []string                 // SAM_Rated/<core>_rated.txt or _mature.txt
@@ -72,6 +73,12 @@ func Apply(games []string, f Filters) Result {
 		} else {
 			note("arcade orientation " + f.ArcadeOrient + " matched nothing, ignored")
 		}
+	}
+	if len(f.ExcludeCats) > 0 {
+		// Before the duplicates: a hack and the original often share a
+		// file name, and the hack must not be the one kept.
+		r.Games = ExcludeCategories(r.Games, f.ExcludeCats)
+		note("categories off: " + strings.Join(f.ExcludeCats, ", "))
 	}
 	if strings.EqualFold(f.DupeMode, "strict") {
 		r.Games = dedupeStrict(r.Games)

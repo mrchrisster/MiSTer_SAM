@@ -1,7 +1,10 @@
 package main
 
 import (
+	"time"
+
 	"fmt"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/daemon"
 	"os"
 	"regexp"
 	"strings"
@@ -314,6 +317,63 @@ func TestControllerModeCorner(t *testing.T) {
 	}
 }
 
+// Background music is a third corner line: the track while one plays.
+func TestControllerMusicCorner(t *testing.T) {
+	st := map[string]any{"active": true, "core": "nes", "game": "Zelda", "mode": "normal", "music": "Take On Me"}
+	c := &ctrl{call: func(r control.Request) (control.Reply, error) { return control.OK(st), nil }, color: true}
+	c.refresh()
+	var b strings.Builder
+	c.render(&b, 24, 80, nil)
+	ls := strings.Split(ansi.ReplaceAllString(strings.TrimPrefix(b.String(), "\x1b[H\x1b[2J"), ""), "\r\n")
+	if !strings.HasSuffix(ls[1], "Music Take On Me") {
+		t.Errorf("corner %q / %q", ls[0], ls[1])
+	}
+	st = map[string]any{"active": false, "mode": "normal", "music": "on"}
+	c.refresh()
+	b.Reset()
+	c.render(&b, 12, 60, nil)
+	if top := ansi.ReplaceAllString(strings.Split(b.String(), "\r\n")[0], ""); !strings.HasSuffix(top, "Mode Normal  Music On") {
+		t.Errorf("top line %q", top)
+	}
+}
+
+// m mutes or unmutes the session's games, + and - change the global
+// volume; the corner shows both controls as they are.
+func TestControllerSoundKeys(t *testing.T) {
+	var sent []control.Request
+	st := map[string]any{"active": true, "core": "nes", "game": "Zelda", "mode": "normal", "muted": true, "core_muted": true, "volume": 5}
+	c := &ctrl{call: func(r control.Request) (control.Reply, error) {
+		sent = append(sent, r)
+		return control.OK(st), nil
+	}, color: true}
+	c.refresh()
+	for key, want := range map[string]control.Request{"m": {Cmd: "sound"}, "+": {Cmd: "volume", Core: "up"}, "-": {Cmd: "volume", Core: "down"}} {
+		c.key(key)
+		if got := sent[len(sent)-1]; got != want {
+			t.Errorf("%s sent %+v", key, got)
+		}
+	}
+	render := func() string {
+		c.refresh()
+		var b strings.Builder
+		c.render(&b, 24, 120, nil)
+		return ansi.ReplaceAllString(b.String(), "")
+	}
+	out := render()
+	for _, want := range []string{"Volume 5/7", "Core volume Muted", "m unmute", "+/- volume"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q:\n%s", want, out)
+		}
+	}
+	st["muted"], st["core_muted"], st["volume_off"] = false, false, true
+	out = render()
+	for _, want := range []string{"Volume Off", "Core volume Normal", "m mute"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q:\n%s", want, out)
+		}
+	}
+}
+
 // The cores are a section at the bottom, like Input and Earlier: while
 // SAM plays, those that dropped out are marked; while it waits, the
 // corelist. A long list wraps onto two lines and is cut after them.
@@ -368,5 +428,118 @@ func TestControllerCores(t *testing.T) {
 	all = strings.Join(render(24, 80), "\n")
 	if !strings.Contains(all, "   Cores\n     nes snes") || strings.Contains(all, "-nes") {
 		t.Errorf("idle:\n%s", all)
+	}
+}
+
+// The last key's result shows just under the state at the top, not on the
+// key line (which keeps it only in debug).
+func TestControllerNoteUnderState(t *testing.T) {
+	var sent []control.Request
+	c := &ctrl{call: fakeDaemon(&sent), color: true}
+	c.refresh()
+	c.key("n")
+	for _, size := range [][2]int{{24, 80}, {12, 60}} {
+		var b strings.Builder
+		c.render(&b, size[0], size[1], nil)
+		ls := strings.Split(ansi.ReplaceAllString(strings.TrimPrefix(b.String(), "\x1b[H\x1b[2J"), ""), "\r\n")
+		at := 4
+		if size[0] < 20 {
+			at = 0
+		}
+		if !strings.Contains(ls[at], "[next: ok]") || strings.Contains(ls[len(ls)-1], "[next") {
+			t.Errorf("%v: note at %q, key line %q", size, ls[at], ls[len(ls)-1])
+		}
+		for _, l := range ls {
+			if n := len([]rune(l)); n > size[1] {
+				t.Errorf("%d columns at width %d: %q", n, size[1], l)
+			}
+		}
+	}
+	c.note = strings.Repeat("a very long result ", 10)
+	var b strings.Builder
+	c.render(&b, 24, 80, nil)
+	for _, l := range strings.Split(ansi.ReplaceAllString(b.String(), ""), "\r\n") {
+		if n := len([]rune(l)); n > 80 {
+			t.Errorf("long note: %d columns: %q", n, l)
+		}
+	}
+}
+
+// Up next shows under the timer when samd knows it, and not otherwise.
+func TestControllerUpNext(t *testing.T) {
+	st := map[string]any{"active": true, "core": "nes", "game": "Zelda", "remaining": 41, "playing": "game",
+		"next": "commercial", "next_core": "snes", "next_system": "Super Nintendo", "next_game": "Super Metroid"}
+	c := &ctrl{call: func(r control.Request) (control.Reply, error) { return control.OK(st), nil }}
+	c.refresh()
+	var b strings.Builder
+	c.render(&b, 24, 80, nil)
+	if !strings.Contains(b.String(), "Up next       a commercial for Super Nintendo - Super Metroid") {
+		t.Errorf("commercial:\n%s", b.String())
+	}
+	st = map[string]any{"active": true, "core": "nes", "game": "Mario", "remaining": 3, "playing": "commercial",
+		"next": "game", "next_core": "nes", "next_system": "NES", "next_game": "Super Mario Bros"}
+	c.refresh()
+	b.Reset()
+	c.render(&b, 24, 80, nil)
+	if !strings.Contains(b.String(), "Up next       NES - Super Mario Bros") {
+		t.Errorf("game:\n%s", b.String())
+	}
+	st = map[string]any{"active": true, "core": "nes", "game": "Mario", "remaining": 3}
+	c.refresh()
+	b.Reset()
+	c.render(&b, 24, 80, nil)
+	if strings.Contains(b.String(), "Up next") {
+		t.Errorf("nothing known:\n%s", b.String())
+	}
+}
+
+// A start that could launch nothing says why, in the state and above the
+// countdown, which then says it tries again.
+func TestControllerStoppedError(t *testing.T) {
+	st := map[string]any{"active": false, "idle_in": 7, "mode": "normal",
+		"stopped_error": "no game could be launched: no core has a playable game (amigacd32: no games found)", "stopped_at": 1}
+	c := &ctrl{call: func(r control.Request) (control.Reply, error) { return control.OK(st), nil }}
+	c.refresh()
+	for _, cols := range []int{140, 60} {
+		var b strings.Builder
+		c.render(&b, 40, cols, nil)
+		if os.Getenv("SAM_PREVIEW") != "" {
+			fmt.Println(b.String())
+		}
+		out := b.String()
+		for _, want := range []string{"* stopped on an error", "SAM stopped   no game could be launched", "amigacd32: no games found", "Next try in   0:07"} {
+			if !strings.Contains(out, want) {
+				t.Errorf("%d columns: missing %q in\n%s", cols, want, out)
+			}
+		}
+		for _, l := range strings.Split(strings.TrimPrefix(out, "\x1b[H\x1b[2J"), "\r\n") {
+			if n := len([]rune(l)); n > cols {
+				t.Errorf("%d columns at width %d: %q", n, cols, l)
+			}
+		}
+	}
+}
+
+func TestWaitStarted(t *testing.T) {
+	since := time.Unix(1000, 0)
+	seq := func(s ...daemon.StatusData) func() (daemon.StatusData, error) {
+		i := 0
+		return func() (daemon.StatusData, error) {
+			if i < len(s)-1 {
+				i++
+				return s[i-1], nil
+			}
+			return s[len(s)-1], nil
+		}
+	}
+	old := daemon.StatusData{StoppedError: "earlier", StoppedAt: 900}
+	if n := waitStarted(seq(old, daemon.StatusData{Active: true}, daemon.StatusData{Active: true, Game: "Zelda"}), since, time.Second, time.Millisecond); n != 0 {
+		t.Fatal("a game launched:", n)
+	}
+	if n := waitStarted(seq(old, daemon.StatusData{Active: true}, daemon.StatusData{StoppedError: "no core has a playable game", StoppedAt: 1000}), since, time.Second, time.Millisecond); n != 1 {
+		t.Fatal("the failure:", n)
+	}
+	if n := waitStarted(seq(old), since, 20*time.Millisecond, time.Millisecond); n != 0 {
+		t.Fatal("an older failure, then the wait ran out:", n)
 	}
 }

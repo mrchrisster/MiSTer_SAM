@@ -20,6 +20,7 @@ import (
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/audio"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/control"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/cores"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/extras"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/index"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/ini"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/launch"
@@ -52,15 +53,17 @@ const StopWait = 25 * time.Second
 
 // Options configures a daemon. Zero values are the real device.
 type Options struct {
-	Root      string
-	Version   string
-	Log       func(format string, a ...any)
-	Cmd       mister.Commander // default /dev/MiSTer_cmd
-	Mount     mounts.Mounter   // default real bind mounts
-	Keys      launch.Keys      // default mbc
-	NoWatcher bool             // tests: no input devices
-	MenuWait  time.Duration
-	Gamelists string // game list folder; default SAM_Gamelists (tests on a live MiSTer use /tmp)
+	Root    string
+	Version string
+	Log     func(format string, a ...any)
+	Cmd     mister.Commander // default /dev/MiSTer_cmd
+	Mount   mounts.Mounter   // default real bind mounts
+	// MusicCommand, when set, replaces the music players (tests).
+	MusicCommand func(track string) []string
+	Keys         launch.Keys // default mbc
+	NoWatcher    bool        // tests: no input devices
+	MenuWait     time.Duration
+	Gamelists    string // game list folder; default SAM_Gamelists (tests on a live MiSTer use /tmp)
 	// LaunchVerify is how long a launch waits for Main to restart into the
 	// core; default 15s with the real command FIFO, off with a test Cmd.
 	LaunchVerify time.Duration
@@ -82,12 +85,16 @@ type Options struct {
 type Daemon struct {
 	o Options
 
-	mu     sync.Mutex
-	cur    *session.Session
-	done   chan struct{} // closed when cur has ended and cleaned up
-	events chan session.Event
-	wg     sync.WaitGroup
-	ctx    context.Context
+	mu  sync.Mutex
+	cur *session.Session
+	// failed is why the last session ended on an error, until a game
+	// launches again; failedAt when (status: stopped_error).
+	failed   string
+	failedAt time.Time
+	done     chan struct{} // closed when cur has ended and cleaned up
+	events   chan session.Event
+	wg       sync.WaitGroup
+	ctx      context.Context
 
 	catalog *search.Catalog
 
@@ -98,6 +105,12 @@ type Daemon struct {
 	wmu       sync.Mutex // the idle watcher, restarted when its settings change
 	watcher   *watch.Watcher
 	tvcRecent video.Recent // commercials played lately, across sessions
+
+	mmu       sync.Mutex // the music player, which outlives a settings reload
+	player    *extras.Music
+	vmu       sync.Mutex // the volume the controller set last (volume.go)
+	vol       int
+	volAt     time.Time
 	watchKey  string
 	watchStop context.CancelFunc
 	watchDone chan struct{}
@@ -145,6 +158,9 @@ func (d *Daemon) Run(ctx context.Context, ready func()) error {
 		return err
 	}
 	d.repair()
+	if err := picker.WriteCustomExample(d.o.Gamelists); err != nil {
+		d.o.Log("custom list instructions: %v", err)
+	}
 
 	inputs := make(chan session.Event, 8)
 	if err := session.WatchActivity(ctx, d.j(TmpDir), inputs); err != nil {
@@ -193,6 +209,7 @@ func (d *Daemon) repair() {
 	if err := d.bootROMs().Show(); err != nil {
 		d.o.Log("repairing boot ROMs: %v", err)
 	}
+	extras.StopLeftover(d.j(TmpDir + "/bgm.pid"))
 }
 
 // samMounts lists mount points SAM could have made: config files and boot
@@ -362,9 +379,42 @@ func (d *Daemon) startGame(core, path string, idle bool) error {
 		}
 		d.mu.Lock()
 		d.cur = nil
+		if err != nil && d.ctx.Err() == nil {
+			d.failed, d.failedAt = err.Error(), time.Now()
+		}
 		d.mu.Unlock()
 	}()
 	return nil
+}
+
+// applySound puts the sound setting the mute key chose on the game
+// showing: the global mute flips at once; a core reads its own volume only
+// as it loads, so a core muted or unmuted is loaded again.
+func (d *Daemon) applySound(l *launch.Launcher, a *audio.Audio, g launch.Game) {
+	mode := l.MuteMode()
+	reload := a.CoreMuted() || mode == audio.Core
+	var err error
+	if mode == audio.Off {
+		err = a.Restore()
+	} else if g.MuteTarget != "" {
+		err = a.Mute(mode, g.MuteTarget)
+	}
+	if err != nil {
+		d.o.Log("sound: %v", err)
+	}
+	if reload && g.Cmd != "" {
+		if err := l.Relaunch(g); err != nil {
+			d.o.Log("reloading %s for its sound: %v", g.Name, err)
+		}
+	}
+}
+
+// musicOn is the ini's music setting: music=, or the older bgm=.
+func musicOn(v ini.Values) bool {
+	if _, ok := v["music"]; ok {
+		return v.Bool("music", false)
+	}
+	return v.Bool("bgm", false)
 }
 
 // build reads the ini fresh, as main's sam_start does, and wires a session.
@@ -388,11 +438,17 @@ func (d *Daemon) build() (*session.Session, error) {
 	}
 	root := d.o.Root
 	sc := index.Scanner{Root: root}
-	b := picker.Builder{Root: root, Scanner: sc, MGLDirs: v.List("mgls_dirs"), AmigaSelect: v.Lower("amigaselect", "all")}
+	b := picker.Builder{Root: root, Scanner: sc, MGLDirs: v.List("mgls_dirs"), AmigaSelect: v.Lower("amigaselect", "all"), NeoGeoSets: v.Bool("neogeoromsets", true)}
 	store := picker.FileStore{Dir: d.o.Gamelists, Root: b.Root, Sources: b.Sources, Log: d.o.Log}
 	corelist := picker.SessionCorelist(v, d.j(SessionDir), d.j(Rated))
 	sources := picker.SessionSources(d.j(SessionDir), corelist)
-	if v.Bool("sam_goat_list", false) {
+	custom := map[string]bool{}
+	if !v.Bool("sam_goat_list", false) {
+		for _, c := range picker.CustomSources(d.o.Gamelists, corelist, sources,
+			func(core string) []string { return d.master(store, b, core) }, d.o.Log) {
+			custom[c] = true
+		}
+	} else {
 		text, err := d.readList("sam_goat_list.txt")
 		if err != nil {
 			return nil, fmt.Errorf("GOAT mode: %w", err)
@@ -400,7 +456,7 @@ func (d *Daemon) build() (*session.Session, error) {
 		corelist, sources = modes.GOAT(text, func(core string) []string { return d.master(store, b, core) })
 		mode = "goat"
 	}
-	bgmOn := v.Bool("bgm", false)
+	bgmOn := musicOn(v)
 	if bgmOn {
 		// As main: N64 and PSX games don't mix with background music.
 		corelist = without(corelist, "n64", "psx")
@@ -413,20 +469,30 @@ func (d *Daemon) build() (*session.Session, error) {
 		Norepeat:   v.Bool("norepeat", true),
 		CoreWeight: v.Bool("coreweight", false),
 		Sources:    sources,
+		Custom:     custom,
 		Filters:    picker.FiltersFromIni(v, d.o.Gamelists, d.j(Rated)),
 		Build:      b.Build,
+		Quick:      b.Quick,
+		Background: true,
 		Store:      store,
 		Exists:     func(p string) bool { _, err := os.Stat(root + p); return err == nil },
 		Log:        d.o.Log,
 	})
 
 	muteMode := audio.ParseMode(v["mute"])
-	if v.Bool("bgm", false) {
-		// As main: with BGM the games are always muted, the music never.
-		// (The menu's BGM switch sets mute=No, so mute can't decide this.)
+	if bgmOn {
+		// With music the games are always muted per core, the music never:
+		// the global mute would silence the music too. (The menu's music
+		// switch sets mute=No, so mute can't decide this.)
 		muteMode = audio.Core
 	}
 	a := d.audio()
+	// With music, through the silent filter alone (Main applies it to the
+	// core's audio only, before Linux's is mixed in). Not the volume byte:
+	// a core without filter support folds its volume into the global one,
+	// and the music went quiet for that game. Such a core (rare, old)
+	// plays its own sound under the music instead.
+	a.FilterOnly = bgmOn
 	br := d.bootROMs()
 	l := &launch.Launcher{
 		Root: root, StateDir: "/tmp", Cmd: d.o.Cmd, Audio: a, Mute: muteMode, Keys: d.o.Keys,
@@ -476,6 +542,10 @@ func (d *Daemon) build() (*session.Session, error) {
 			}
 		}
 	}
+	mutedMode := muteMode
+	if mutedMode == audio.Off {
+		mutedMode = audio.Global
+	}
 	hideBoot := v.Bool("disablebootrom", true)
 	ext := d.extras(v, bgmOn)
 	static := d.staticWatch(v, mode, gameTimer)
@@ -484,6 +554,7 @@ func (d *Daemon) build() (*session.Session, error) {
 		Takeover: d.o.LaunchVerify > 0,
 		Picker:   sp, Launcher: l, Cmd: d.o.Cmd, Extend: extend, GameTimer: gameTimer, Mode: mode,
 		Rating:   picker.Rating(v),
+		Music:    ext.musicNow,
 		Corelist: sessionCores(mode, pk.Active()),
 		Cores: func() []string {
 			if mode == "m82" {
@@ -504,6 +575,18 @@ func (d *Daemon) build() (*session.Session, error) {
 		PlayCurrent:    v.Bool("playcurrentgame", false),
 		IgnoreWhenSkip: v.Bool("ignore_when_skip", false),
 		MuteCore:       muteMode == audio.Core,
+		// The controller's mute key: sound on, or this session's mute (the
+		// global one when the ini has none), until the session ends.
+		CoreMuted: func() bool { return l.MuteMode() == audio.Core },
+		SoundOn:   func() bool { return l.MuteMode() == audio.Off },
+		SetSound: func(on bool) {
+			if on {
+				l.SetMute(audio.Off)
+			} else {
+				l.SetMute(mutedMode)
+			}
+		},
+		Sound: func(g launch.Game) { d.applySound(l, a, g) },
 		Prepare: func() error {
 			ext.start()
 			// After a reload the old settings' mute and boot ROM binds are
@@ -519,6 +602,9 @@ func (d *Daemon) build() (*session.Session, error) {
 		ClearActivity: d.clearActivity,
 		Ignore:        d.ignore,
 		OnLaunch: func(g launch.Game) {
+			d.mu.Lock()
+			d.failed = ""
+			d.mu.Unlock()
 			if err := state.Playing(mode, gameTimer, time.Now(), g, g.TTYCore); err != nil {
 				d.o.Log("SAM_state: %v", err)
 			}
@@ -706,15 +792,54 @@ type StatusData struct {
 	// Both are absent in M82 mode.
 	Corelist []string `json:"corelist,omitempty"`
 	Cores    []string `json:"cores,omitempty"`
+	// Music is the background music (music=yes): what plays, or "on" when
+	// the player names nothing; absent without BGM. While no session
+	// runs, "on" when the ini turns BGM on.
+	Music string `json:"music,omitempty"`
+	// Muted: games play muted now (the ini's mute, or the controller's
+	// mute key), while a session runs.
+	Muted bool `json:"muted,omitempty"`
+	// Volume is MiSTer's global volume, 0 (quietest) to 7, absent when
+	// unknown; VolumeOff, the global mute (Main's, or SAM's mute=yes). The
+	// controller's + and - change the level.
+	Volume    *int `json:"volume,omitempty"`
+	VolumeOff bool `json:"volume_off,omitempty"`
+	// CoreMuted: the session holds each game's own (core) volume at its
+	// minimum (mute=core, music on, or the controller's m key).
+	CoreMuted bool `json:"core_muted,omitempty"`
+	// Next is what plays next, when SAM already knows (nothing is picked
+	// ahead for it): while a commercial plays, its game ("game"); while a
+	// game plays in commercials mode, the next commercial once it is
+	// downloaded ("commercial", NextGame the game it advertises). Absent
+	// otherwise.
+	// StoppedError: why SAM last stopped on an error (no game could be
+	// launched, say), with StoppedAt (Unix seconds), while no session runs
+	// and until a game launches again.
+	StoppedError string `json:"stopped_error,omitempty"`
+	StoppedAt    int64  `json:"stopped_at,omitempty"`
+	Next         string `json:"next,omitempty"`
+	NextCore     string `json:"next_core,omitempty"`
+	NextSystem   string `json:"next_system,omitempty"`
+	NextGame     string `json:"next_game,omitempty"`
 }
 
 func (d *Daemon) status() StatusData {
 	d.mu.Lock()
 	s := d.cur
+	failed, failedAt := d.failed, d.failedAt
 	d.mu.Unlock()
 	out := StatusData{Version: d.o.Version}
+	if v, off, ok := d.volumeState(); ok {
+		out.Volume, out.VolumeOff = &v, off
+	}
 	if s == nil {
+		if failed != "" {
+			out.StoppedError, out.StoppedAt = failed, failedAt.Unix()
+		}
 		out.Mode, out.Rating, out.Corelist = d.iniMode()
+		if v, err := ini.Load(d.j(IniPath)); err == nil && musicOn(v) {
+			out.Music = "on"
+		}
 		d.wmu.Lock()
 		w := d.watcher
 		d.wmu.Unlock()
@@ -728,7 +853,8 @@ func (d *Daemon) status() StatusData {
 	}
 	st := s.Status()
 	out.Active = true
-	out.Mode, out.Rating = s.Mode(), s.Rating()
+	out.Mode, out.Rating, out.Music = s.Mode(), s.Rating(), s.Music()
+	out.Muted, out.CoreMuted = !s.SoundOn(), s.CoreMuted()
 	out.Corelist, out.Cores = s.Cores()
 	if out.Rating == "no" {
 		out.Rating = ""
@@ -748,6 +874,18 @@ func (d *Daemon) status() StatusData {
 		}
 		if p, ok := d.history.Previous(); ok {
 			out.PrevGame, out.PrevCore = p.Name, p.Core
+		}
+		switch {
+		case st.Playing != "game" && st.NextCore != "":
+			out.Next, out.NextCore = "game", st.NextCore
+			out.NextGame = strings.TrimSuffix(filepath.Base(st.NextPath), filepath.Ext(st.NextPath))
+		case st.Playing == "game":
+			if pk, ok := s.Upcoming(); ok {
+				out.Next, out.NextCore, out.NextGame = "commercial", pk.VideoCore, pk.VideoGame
+			}
+		}
+		if c, ok := cores.Get(out.NextCore); ok {
+			out.NextSystem = c.Pretty
 		}
 	}
 	return out
@@ -825,6 +963,28 @@ func (d *Daemon) handle(r control.Request) control.Reply {
 			return control.Fail("SAM is not running")
 		}
 		return control.OK(nil)
+	case "volume":
+		v, err := d.setVolume(r.Core)
+		if err != nil {
+			return control.Fail("%v", err)
+		}
+		return control.OK(map[string]int{"volume": v})
+	case "mute", "unmute", "sound":
+		// The controller's mute key: "sound" toggles. The session keeps it
+		// until it ends; the ini's mute is never changed.
+		d.mu.Lock()
+		s := d.cur
+		d.mu.Unlock()
+		if s == nil {
+			return control.Fail("SAM is not running")
+		}
+		on := r.Cmd == "unmute" || r.Cmd == "sound" && !s.SoundOn()
+		if !s.SetSound(on) {
+			return control.Fail("no sound setting to change")
+		}
+		d.o.Log("sound %s (the controller)", map[bool]string{true: "on", false: "muted"}[on])
+		d.deliver(session.Event{Kind: session.CmdSound})
+		return control.OK(map[string]bool{"muted": !on})
 	case "next", "skip", "play", "playcurrent", "ignore", "pause":
 		kind := map[string]session.EventKind{"next": session.CmdNext, "skip": session.CmdNext,
 			"play": session.CmdPlay, "playcurrent": session.CmdPlay, "ignore": session.CmdIgnore,
