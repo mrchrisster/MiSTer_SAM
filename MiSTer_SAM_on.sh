@@ -3266,7 +3266,11 @@ function check_and_update() {
 # download that does not run is not installed.
 function get_samd() {
 	local tmp="/tmp/samd.new" was_running=0
-	echo -n " Downloading samd from ${raw_base}/.MiSTer_SAM/samd..."
+	if bundle_file "${raw_base}/.MiSTer_SAM/samd" >/dev/null; then
+		echo -n " Installing samd from the update bundle..."
+	else
+		echo -n " Downloading samd from ${raw_base}/.MiSTer_SAM/samd..."
+	fi
 	if ! curl_download "${tmp}" "${raw_base}/.MiSTer_SAM/samd"; then
 		echo " failed."
 		rm -f "${tmp}"
