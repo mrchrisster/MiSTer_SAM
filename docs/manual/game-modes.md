@@ -1,4 +1,4 @@
-[Manual](README.md) › All game modes · [← GOAT mode](goat.md) · Next: [Kids Safe →](kids-safe.md)
+[Manual](README.md) › All game modes · [← M82 mode](m82.md) · Next: [Kids Safe →](kids-safe.md)
 
 # All game modes
 
@@ -42,18 +42,9 @@ turned off.
 
 ## M82 kiosk
 
-![A Nintendo M82 store demo unit: a grey cabinet with twelve numbered game slots, two NES controllers and a Game Select button](../images/m82_unit.png)
-
-`mode="m82"`. Turns your MiSTer into a **Nintendo M82** store display unit: the M82
-menu, then one game from the kiosk list, then the menu again, in order, 21 seconds each.
-Press any button during a game (Start too) to play it, for `m82_game_timer` seconds
-(180 by default). **Next** (Select, unless you mapped it elsewhere) is the cabinet's
-Game Select button: it goes straight to the next game. Buttons do nothing on the M82
-menu, and no button ends SAM: open the OSD to leave.
-With `m82_muted="Yes"` the kiosk stays silent until someone presses a button.
-
-You need an NES ROM whose name contains "M82 Game". The kiosk's games are listed in
-`SAM_Gamelists/m82_list.txt`.
+`mode="m82"`. Your MiSTer as a **Nintendo M82** store demo unit: the M82 menu, then
+each game from the kiosk list in turn; press a button and the game is yours for a few
+minutes. **[Its own page](m82.md).**
 
 ## Game Roulette
 
@@ -69,4 +60,4 @@ game. Combine with **Only videos** for a non-stop commercial reel. See
 [Video settings](commercials.md#video-settings).
 
 ---
-[Manual](README.md) · [← GOAT mode](goat.md) · Next: [Kids Safe →](kids-safe.md)
+[Manual](README.md) · [← M82 mode](m82.md) · Next: [Kids Safe →](kids-safe.md)
