@@ -530,21 +530,23 @@ func (d *Daemon) build() (*session.Session, error) {
 	gameTimer := time.Duration(v.Int("gametimer", 120)) * time.Second
 	var sp session.Picker = pk
 	var extend func(session.Event, launch.Game) (time.Duration, bool)
+	var skip func(launch.Game)
 	listenJoy := v.Bool("listenjoy", true)
 	if v.Bool("m82", false) {
 		m, err := d.m82(v, b, store)
 		if err != nil {
 			return nil, err
 		}
-		mode, sp, extend, gameTimer = "m82", m, m.Extend, m.Show
+		mode, sp, extend, skip, gameTimer = "m82", m, m.Extend, m.Skip, m.Show
 		muteMode = audio.Off
 		if v.Bool("m82_muted", false) {
 			muteMode = audio.Global
 			m.Unmute = a.RestoreGlobal
 		}
 		l.Mute = muteMode
-		// main turns listenjoy off here, which leaves its M82 button code
-		// unreachable; buttons are what make a kiosk playable, so keep them.
+		// main's bash turned listenjoy off here and left the buttons to its
+		// M82 code (and later the MCP's); buttons are what make a kiosk
+		// playable, so keep them.
 		listenJoy = true
 	}
 	var playVideo func(context.Context, string) error
@@ -570,7 +572,7 @@ func (d *Daemon) build() (*session.Session, error) {
 	afterVideo := false
 	return session.New(session.Config{
 		Takeover: d.o.LaunchVerify > 0,
-		Picker:   sp, Launcher: l, Cmd: d.o.Cmd, Extend: extend, GameTimer: gameTimer, Mode: mode,
+		Picker:   sp, Launcher: l, Cmd: d.o.Cmd, Extend: extend, Skip: skip, GameTimer: gameTimer, Mode: mode,
 		Rating:   picker.Rating(v),
 		Music:    ext.musicNow,
 		Corelist: sessionCores(mode, pk.Active()),
@@ -591,7 +593,8 @@ func (d *Daemon) build() (*session.Session, error) {
 		ListenKeyboard: v.Bool("listenkeyboard", true),
 		ListenMouse:    v.Bool("listenmouse", true),
 		PlayCurrent:    v.Bool("playcurrentgame", false),
-		IgnoreWhenSkip: v.Bool("ignore_when_skip", false),
+		// M82's Game Select never ignored a game.
+		IgnoreWhenSkip: v.Bool("ignore_when_skip", false) && mode != "m82",
 		MuteCore:       muteMode == audio.Core,
 		// The controller's mute key: sound on, or this session's mute (the
 		// global one when the ini has none), until the session ends.

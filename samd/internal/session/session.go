@@ -137,6 +137,9 @@ type Config struct {
 	// m82_game_timer to play it). It returns true to keep counting down,
 	// with the new time left, or 0 to leave the timer as it is.
 	Extend func(ev Event, g launch.Game) (time.Duration, bool)
+	// Skip tells the mode that Next (the button or the command) left g, before
+	// the next pick (M82: Game Select goes past the menu to the next game).
+	Skip func(g launch.Game)
 
 	// Video plays a pick's video (SAM video, TV commercials) and returns
 	// when it ends or ctx is cancelled. BeforeVideo runs first (sound on).
@@ -413,10 +416,22 @@ func (s *Session) RunGame(ctx context.Context, events <-chan Event, first, first
 		if pending != nil {
 			ev, ok = *pending, true
 		}
+		timer := s.cfg.GameTimer
+		if ok && !s.stopped() {
+			// A mode's input (M82: a button pressed while the game
+			// loaded) is handled as in the countdown, not as an ending.
+			if left, keep := s.modeInput(ev, game); keep {
+				ok = false
+				if left > 0 {
+					timer = left
+					s.setTimer(left)
+				}
+			}
+		}
 		if s.stopped() {
 			ev, ok = Event{Kind: CmdStop}, true
 		} else if !ok {
-			ev, ok = s.countdown(gameCtx, events, game)
+			ev, ok = s.countdown(gameCtx, events, game, timer)
 		}
 		if s.cfg.GameDone != nil {
 			s.cfg.GameDone(game)
@@ -621,8 +636,8 @@ wait:
 
 // countdown waits for the game's time to run out (ok false) or for an event
 // that matters (ok true). Input the user turned off in the ini is ignored.
-func (s *Session) countdown(ctx context.Context, events <-chan Event, g launch.Game) (Event, bool) {
-	t := time.NewTimer(s.cfg.GameTimer)
+func (s *Session) countdown(ctx context.Context, events <-chan Event, g launch.Game, timer time.Duration) (Event, bool) {
+	t := time.NewTimer(timer)
 	defer t.Stop()
 	var check <-chan time.Time
 	// The Main SAM loaded this game with (from the launch check), or the
@@ -669,7 +684,7 @@ func (s *Session) countdown(ctx context.Context, events <-chan Event, g launch.G
 				newPID = m.PID
 			}
 		case ev := <-events:
-			if !s.listening(ev.Kind) || !s.usable(ev) {
+			if !s.listening(ev.Kind) {
 				continue
 			}
 			if ev.Kind == CmdSound {
@@ -704,27 +719,51 @@ func (s *Session) countdown(ctx context.Context, events <-chan Event, g launch.G
 				s.mu.Unlock()
 				continue
 			}
-			if s.cfg.Extend != nil && (ev.Kind == InputOther || ev.Kind == InputKeyboard || ev.Kind == InputMouse) {
-				if left, keep := s.cfg.Extend(ev, g); keep {
-					if left <= 0 {
-						continue // input that changes nothing
-					}
-					if !t.Stop() {
-						select {
-						case <-t.C:
-						default:
-						}
-					}
-					t.Reset(left)
-					s.mu.Lock()
-					s.status.StartedAt, s.status.Timer = s.cfg.Now(), left
-					s.mu.Unlock()
-					continue
+			if left, keep := s.modeInput(ev, g); keep {
+				if left <= 0 {
+					continue // input that changes nothing
 				}
+				if !t.Stop() {
+					select {
+					case <-t.C:
+					default:
+					}
+				}
+				t.Reset(left)
+				s.setTimer(left)
+				continue
+			}
+			if !s.usable(ev) {
+				continue
 			}
 			return ev, true
 		}
 	}
+}
+
+// modeInput hands a player's input to the mode's Extend hook (M82): every
+// button but Next, a key or the mouse. keep true means the mode took it and
+// the game stays, for left more if left > 0.
+func (s *Session) modeInput(ev Event, g launch.Game) (time.Duration, bool) {
+	if !s.modeTakes(ev.Kind) {
+		return 0, false
+	}
+	return s.cfg.Extend(ev, g)
+}
+
+func (s *Session) modeTakes(k EventKind) bool {
+	switch k {
+	case InputStart, InputOther, InputKeyboard, InputMouse, InputPrev:
+		return s.cfg.Extend != nil
+	}
+	return false
+}
+
+// setTimer restarts the status's countdown at left.
+func (s *Session) setTimer(left time.Duration) {
+	s.mu.Lock()
+	s.status.StartedAt, s.status.Timer = s.cfg.Now(), left
+	s.mu.Unlock()
 }
 
 func (s *Session) listening(k EventKind) bool {
@@ -755,6 +794,9 @@ func (s *Session) react(ev Event, g launch.Game) (Ending, string, string) {
 			s.ignore(g)
 		}
 		if ev.Core == "" {
+			if ev.Kind != CmdIgnore && s.cfg.Skip != nil {
+				s.cfg.Skip(g)
+			}
 			return -1, "", ""
 		}
 		return -1, ev.Core, ev.Path
@@ -918,7 +960,7 @@ func (s *Session) firstEvent(events <-chan Event) (Event, bool) {
 	for {
 		select {
 		case ev := <-events:
-			if !ev.Kind.local() && s.listening(ev.Kind) && s.usable(ev) {
+			if !ev.Kind.local() && s.listening(ev.Kind) && (s.modeTakes(ev.Kind) || s.usable(ev)) {
 				return ev, true
 			}
 		default:

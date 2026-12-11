@@ -13,11 +13,15 @@ import (
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/session"
 )
 
-// M82 turns MiSTer into an M82 kiosk, as main's build_m82_list does: the
-// M82 menu ROM, then the next game from m82_list.txt, then the menu again,
-// in order, starting over at the end. Each shows for 21 seconds. A button
-// on a game hands it to the player for m82_game_timer seconds, with sound
-// if m82_muted kept it quiet until then.
+// M82 turns MiSTer into an M82 kiosk, as the bash SAM did (main-pre-samd:
+// build_m82_list, check_list, handle_joy_activity and the MCP's M82 branch;
+// ai_docs/m82.md): the M82 menu ROM, then the next game from m82_list.txt,
+// then the menu again, in order, starting over at the end. Each shows for
+// 21 seconds. Any button but Next (Start included), a key or the mouse on a
+// game hands it to the player for m82_game_timer seconds, once, with sound
+// if m82_muted kept it quiet until then; on the menu ROM they do nothing.
+// Next is the cabinet's Game Select: from a game it goes past the menu ROM
+// straight to the next game. No input ends SAM; the OSD does.
 type M82 struct {
 	Bios     string        // the "M82 Game" ROM path
 	Games    []string      // one NES path per m82_list.txt title, in order
@@ -91,6 +95,17 @@ func (m *M82) Exclude(_, game string) {
 			m.next %= 2 * len(m.Games)
 			return
 		}
+	}
+}
+
+// Skip is the session's Next hook, main's "Skipping M82 and jump to next
+// game": Next on a game drops the menu ROM that follows it, so the next
+// game comes straight up. Next on the menu ROM goes to its game as usual.
+func (m *M82) Skip(g launch.Game) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if g.Path != m.Bios && m.next%2 == 0 {
+		m.next = (m.next + 1) % (2 * len(m.Games))
 	}
 }
 

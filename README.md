@@ -141,7 +141,8 @@ To change settings, run `MiSTer_SAM_on.sh` from the Scripts menu: it opens the
 
 Turn your MiSTer into a **Nintendo M82**, the demo unit that sat in toy stores in the
 1980s. SAM plays the M82 menu, then each kiosk game in turn; press a button and that
-game is yours to play for a few minutes, just like in the store. You need an NES ROM
+game is yours to play for a few minutes, just like in the store; Select is the
+Game Select button. You need an NES ROM
 whose name contains "M82 Game". **[Read more](docs/manual/game-modes.md#m82-kiosk)**
 
 ## Features

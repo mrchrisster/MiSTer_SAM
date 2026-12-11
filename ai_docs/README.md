@@ -18,6 +18,7 @@ The pages here are the engineering reference behind it.
 | [go-packages.md](go-packages.md) | Developers | Each package under `samd/internal/` and `samd/cmd/samd/` |
 | [file-formats.md](file-formats.md) | Developers | Game lists and their stamps, filter lists, orientation lists, commercial lists, controller maps, runtime files in `/tmp` |
 | [development.md](development.md) | Developers | Building, tests, CI, the bridge test, testing on a MiSTer, shipping a new samd |
+| [m82.md](m82.md) | Developers | M82 mode as the bash SAM ran it (list, order, timers, buttons, mute) and how samd matches it |
 
 ## In one paragraph
 

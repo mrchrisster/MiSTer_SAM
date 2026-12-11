@@ -174,7 +174,7 @@ the legacy `_Console/Amiga CD32.mgl` (cfg patch + B key); the picker's
 ## internal/session
 
 `Session.RunGame` (the loop), `launchNext`, `playVideo`, `countdown` (timer,
-events, pause, M82 extend, takeover check), `react`, `finish`, `loadMenu`.
+events, pause, a mode's input hook (M82's Extend), takeover check), `react`, `finish`, `loadMenu`.
 `activity.go`: `ParseActivity`, `WatchActivity` (inotify on the activity files).
 Event kinds and endings are listed at the top of `session.go`.
 `history.go`: `History`, the last 20 games launched (owned by the daemon, so it
@@ -184,8 +184,8 @@ screen and launch the one before. Amiga games (no path) are passed over.
 ## internal/modes
 
 `GOAT(text, master)` turns `sam_goat_list.txt` into a corelist and per-core
-lists. `M82` (`BuildM82`, `Next`, `Extend`): the kiosk sequence, implementing
-`session.Picker`.
+lists. `M82` (`BuildM82`, `Next`, `Extend`, `Skip`): the kiosk sequence, implementing
+`session.Picker`; the old behaviour it matches is in `m82.md`.
 
 ## internal/video
 

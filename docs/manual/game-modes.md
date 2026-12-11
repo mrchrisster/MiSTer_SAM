@@ -46,7 +46,10 @@ turned off.
 
 `mode="m82"`. Turns your MiSTer into a **Nintendo M82** store display unit: the M82
 menu, then one game from the kiosk list, then the menu again, in order, 21 seconds each.
-Press a button during a game to play it, for `m82_game_timer` seconds (180 by default).
+Press any button during a game (Start too) to play it, for `m82_game_timer` seconds
+(180 by default). **Next** (Select, unless you mapped it elsewhere) is the cabinet's
+Game Select button: it goes straight to the next game. Buttons do nothing on the M82
+menu, and no button ends SAM: open the OSD to leave.
 With `m82_muted="Yes"` the kiosk stays silent until someone presses a button.
 
 You need an NES ROM whose name contains "M82 Game". The kiosk's games are listed in

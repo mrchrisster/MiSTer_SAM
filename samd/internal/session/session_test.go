@@ -635,6 +635,50 @@ func TestUnavailableGameExcluded(t *testing.T) {
 	}
 	if len(r.p.excluded) != 1 || len(r.p.dropped) != 0 {
 		t.Fatal(r.p.excluded, r.p.dropped)
+
+// A mode's input hook (M82) sees Start and a press made while the game
+// loaded, so neither ends the session; Next tells the mode it skipped.
+func TestModeInputKeepsTheSession(t *testing.T) {
+	r := newRig("nes")
+	var seen []EventKind
+	var skipped []string
+	r.s.cfg.Extend = func(ev Event, g launch.Game) (time.Duration, bool) {
+		seen = append(seen, ev.Kind)
+		return time.Hour, true
+	}
+	r.s.cfg.Skip = func(g launch.Game) { skipped = append(skipped, g.Path) }
+	r.l.during = func(n int) {
+		if n == 2 { // a press while the second game loads
+			r.events <- Event{Kind: InputOther}
+		}
+	}
+	done := r.start(context.Background(), "")
+	g := r.waitLaunch(t)
+	r.events <- Event{Kind: InputStart}
+	r.events <- Event{Kind: InputOther}
+	time.Sleep(50 * time.Millisecond)
+	select {
+	case res := <-done:
+		t.Fatalf("a button ended the session: %+v", res)
+	default:
+	}
+	if len(seen) != 2 || seen[0] != InputStart {
+		t.Fatalf("mode saw %v", seen)
+	}
+	// A press made while the next game loads goes to the mode too.
+	r.events <- Event{Kind: InputNext}
+	r.waitLaunch(t)
+	time.Sleep(50 * time.Millisecond)
+	select {
+	case res := <-done:
+		t.Fatalf("input during load ended the session: %+v", res)
+	default:
+	}
+	if len(skipped) != 1 || skipped[0] != g.Path {
+		t.Fatalf("skip hook got %v", skipped)
+	}
+	if len(seen) != 3 {
+		t.Fatalf("mode saw %v", seen)
 	}
 	r.events <- Event{Kind: CmdStop}
 	r.finish(t, done)
