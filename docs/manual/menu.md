@@ -58,7 +58,8 @@ one-category choice when one is active, updated as you change them.
 
 - **Presets for Core List**: arcade and consoles, arcade and Neo Geo, handhelds,
   computers, 1990s systems and more.
-- **Enable/Disable cores**: a checklist of every system.
+- **Enable/Disable cores**: every system with `[ on ]` or `[ OFF ]`; press A on one to
+  switch it (a gamepad works), **Done** when finished.
 - **Only play games from one core**: one system, until SAM is stopped or the MiSTer
   restarts.
 
