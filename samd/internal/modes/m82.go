@@ -21,7 +21,8 @@ import (
 // game hands it to the player for m82_game_timer seconds, once, with sound
 // if m82_muted kept it quiet until then; on the menu ROM they do nothing.
 // Next is the cabinet's Game Select: from a game it goes past the menu ROM
-// straight to the next game. No input ends SAM; the OSD does.
+// straight to the next game. Start on the menu ROM quits to MiSTer's menu
+// (decided 2026-12-12; the old SAM had only the OSD), as does the OSD.
 type M82 struct {
 	Bios     string        // the "M82 Game" ROM path
 	Games    []string      // one NES path per m82_list.txt title, in order
@@ -107,6 +108,13 @@ func (m *M82) Skip(g launch.Game) {
 	if g.Path != m.Bios && m.next%2 == 0 {
 		m.next = (m.next + 1) % (2 * len(m.Games))
 	}
+}
+
+// Quit is the session's quit hook: Start on the M82 menu ROM ends the kiosk
+// and goes back to MiSTer's menu. Other buttons there do nothing, and Start
+// on a game hands it over like any button, so a passer-by can't end it.
+func (m *M82) Quit(ev session.Event, g launch.Game) bool {
+	return ev.Kind == session.InputStart && g.Path == m.Bios
 }
 
 // Extend is the session hook: a button on a game (not the M82 menu) gives

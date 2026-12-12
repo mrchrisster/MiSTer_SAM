@@ -140,6 +140,9 @@ type Config struct {
 	// Skip tells the mode that Next (the button or the command) left g, before
 	// the next pick (M82: Game Select goes past the menu to the next game).
 	Skip func(g launch.Game)
+	// Quit says that a player's input ends the session to the menu, before
+	// Extend sees it (M82: Start on the M82 menu ROM).
+	Quit func(ev Event, g launch.Game) bool
 
 	// Video plays a pick's video (SAM video, TV commercials) and returns
 	// when it ends or ctx is cancelled. BeforeVideo runs first (sound on).
@@ -434,7 +437,9 @@ func (s *Session) RunGame(ctx context.Context, events <-chan Event, first, first
 		if ok && !s.stopped() {
 			// A mode's input (M82: a button pressed while the game
 			// loaded) is handled as in the countdown, not as an ending.
-			if left, keep := s.modeInput(ev, game); keep {
+			if s.modeQuits(ev, game) {
+				ev = Event{Kind: CmdStop}
+			} else if left, keep := s.modeInput(ev, game); keep {
 				ok = false
 				if left > 0 {
 					timer = left
@@ -735,6 +740,9 @@ func (s *Session) countdown(ctx context.Context, events <-chan Event, g launch.G
 				s.mu.Unlock()
 				continue
 			}
+			if s.modeQuits(ev, g) {
+				return Event{Kind: CmdStop}, true
+			}
 			if left, keep := s.modeInput(ev, g); keep {
 				if left <= 0 {
 					continue // input that changes nothing
@@ -765,6 +773,12 @@ func (s *Session) modeInput(ev Event, g launch.Game) (time.Duration, bool) {
 		return 0, false
 	}
 	return s.cfg.Extend(ev, g)
+}
+
+// modeQuits asks the mode's Quit hook whether this input ends the session
+// to the menu (M82: Start on the M82 menu ROM).
+func (s *Session) modeQuits(ev Event, g launch.Game) bool {
+	return s.cfg.Quit != nil && s.listening(ev.Kind) && s.cfg.Quit(ev, g)
 }
 
 func (s *Session) modeTakes(k EventKind) bool {

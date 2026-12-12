@@ -212,7 +212,7 @@ first time samd starts (or by Update SAM), with a backup at
 |---|---|
 | `normal` | Random games from every core in `corelist`, filtered as you set |
 | `goat` | Only the games in `SAM_Gamelists/sam_goat_list.txt` that you own |
-| `m82` | The NES M82 kiosk: the M82 menu ROM, then one game from `m82_list.txt`, then the menu ROM again, in order, 21 seconds each. Press a button (Start too) on a game to play it for `m82_game_timer` seconds; Next is the cabinet's Game Select and goes straight to the next game. With `m82_muted="Yes"` the kiosk is silent until you press a button. Needs an NES ROM whose name contains "M82 Game" |
+| `m82` | The NES M82 kiosk: the M82 menu ROM, then one game from `m82_list.txt`, then the menu ROM again, in order, 21 seconds each. Press a button (Start too) on a game to play it for `m82_game_timer` seconds; Next is the cabinet's Game Select and goes straight to the next game; Start on the M82 menu ROM quits. With `m82_muted="Yes"` the kiosk is silent until you press a button. Needs an NES ROM whose name contains "M82 Game" |
 | `video` | Videos between games (see below) |
 | `commercials` | A TV commercial, then the game it advertises |
 
@@ -221,8 +221,8 @@ Notes:
 - GOAT: each title in the list is matched (case-insensitively) against your
   game list for that core; the first file containing the title is used. Titles
   you do not own are skipped.
-- M82: no button ends SAM; open the OSD to leave. Presses on the M82 menu do
-  nothing, `ignore_when_skip` does not apply to Game Select. Static screen
+- M82: Start on the M82 menu quits (or open the OSD); other presses on the M82
+  menu do nothing, `ignore_when_skip` does not apply to Game Select. Static screen
   detection, ratings, arcade orientation and video are not used in M82. The
   old engine's behaviour, which this matches, is in `m82.md`.
 - To change the GOAT or M82 games, edit `sam_goat_list.txt` or `m82_list.txt`.

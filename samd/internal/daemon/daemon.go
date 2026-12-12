@@ -614,13 +614,14 @@ func (d *Daemon) build() (*session.Session, error) {
 	var sp session.Picker = pk
 	var extend func(session.Event, launch.Game) (time.Duration, bool)
 	var skip func(launch.Game)
+	var quit func(session.Event, launch.Game) bool
 	listenJoy := v.Bool("listenjoy", true)
 	if v.Bool("m82", false) {
 		m, err := d.m82(v, b, store)
 		if err != nil {
 			return nil, err
 		}
-		mode, sp, extend, skip, gameTimer = "m82", m, m.Extend, m.Skip, m.Show
+		mode, sp, extend, skip, quit, gameTimer = "m82", m, m.Extend, m.Skip, m.Quit, m.Show
 		muteMode = audio.Off
 		if v.Bool("m82_muted", false) {
 			muteMode = audio.Global
@@ -655,7 +656,7 @@ func (d *Daemon) build() (*session.Session, error) {
 	afterVideo := false
 	return session.New(session.Config{
 		Takeover: d.o.LaunchVerify > 0,
-		Picker:   sp, Launcher: l, Cmd: d.o.Cmd, Extend: extend, Skip: skip, GameTimer: gameTimer, Mode: mode,
+		Picker:   sp, Launcher: l, Cmd: d.o.Cmd, Extend: extend, Skip: skip, Quit: quit, GameTimer: gameTimer, Mode: mode,
 		Rating:   picker.Rating(v),
 		Music:    ext.musicNow,
 		Corelist: sessionCores(mode, pk.Active()),

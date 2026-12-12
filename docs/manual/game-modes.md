@@ -44,7 +44,7 @@ turned off.
 
 `mode="m82"`. Your MiSTer as a **Nintendo M82** store demo unit: the M82 menu, then
 each game from the kiosk list in turn; press a button and the game is yours for a few
-minutes. **[Its own page](m82.md).**
+minutes; Start on the M82 menu quits. **[Its own page](m82.md).**
 
 ## Game Roulette
 
