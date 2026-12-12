@@ -60,8 +60,10 @@ jobs:
       - name: go vet
         run: go vet ./...
 
+      # -race: three tests once shared counters with the goroutines they
+      # watched and failed now and then; the detector catches the next one.
       - name: go test
-        run: go test -count=1 ./...
+        run: go test -race -count=1 ./...
 
       # The audio tests with real bind mounts need root; they skip otherwise.
       - name: go test (root, bind mounts)

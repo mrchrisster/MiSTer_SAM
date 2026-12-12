@@ -9,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -107,9 +109,9 @@ func TestFindGame(t *testing.T) {
 }
 
 func TestFetchDownloadsCachesAndPrunes(t *testing.T) {
-	hits := 0
+	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		hits++
+		hits.Add(1)
 		if r.URL.Path == "/missing.mp4" {
 			http.NotFound(w, r)
 			return
@@ -127,8 +129,8 @@ func TestFetchDownloadsCachesAndPrunes(t *testing.T) {
 	if b, _ := os.ReadFile(p); string(b) != "video:/a.mp4" {
 		t.Fatalf("content %q", b)
 	}
-	if _, err := f.Fetch(ctx, Video{Name: "a.mp4", URL: srv.URL + "/a.mp4"}); err != nil || hits != 1 {
-		t.Fatalf("cached fetch: err=%v hits=%d", err, hits)
+	if _, err := f.Fetch(ctx, Video{Name: "a.mp4", URL: srv.URL + "/a.mp4"}); err != nil || hits.Load() != 1 {
+		t.Fatalf("cached fetch: err=%v hits=%d", err, hits.Load())
 	}
 	old := time.Now().Add(-time.Hour)
 	os.Chtimes(p, old, old)
@@ -301,9 +303,13 @@ func TestPickerCoreFrequency(t *testing.T) {
 }
 
 func TestListingFallsBackAndCaches(t *testing.T) {
+	// The handler runs on the server's goroutines: guard the counts.
+	var mu sync.Mutex
 	hits := map[string]int{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
 		hits[r.URL.Path]++
+		mu.Unlock()
 		switch r.URL.Path {
 		case "/new/new_files.xml":
 			w.Write([]byte(`<files><file name="only.txt"/></files>`))
@@ -321,8 +327,11 @@ func TestListingFallsBackAndCaches(t *testing.T) {
 			t.Fatalf("v=%+v item=%s err=%v", v, item, err)
 		}
 	}
-	if hits["/old/old_files.xml"] != 1 || hits["/gone/gone_files.xml"] != 2 {
-		t.Fatalf("hits %v", hits)
+	mu.Lock()
+	old, gone := hits["/old/old_files.xml"], hits["/gone/gone_files.xml"]
+	mu.Unlock()
+	if old != 1 || gone != 2 {
+		t.Fatalf("hits old=%d gone=%d", old, gone)
 	}
 	if _, _, err := l.Videos(context.Background(), "gone"); err == nil {
 		t.Fatal("no error when nothing is reachable")

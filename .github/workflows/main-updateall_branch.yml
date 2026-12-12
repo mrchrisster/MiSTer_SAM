@@ -7,6 +7,13 @@ on:
     paths-ignore:
       - 'README.md'
 
+# Two pushes to main a few seconds apart start two runs; the second one used
+# to find updateall already holding that tree and fail on an empty commit.
+# One run at a time, in order, and a run with nothing to copy succeeds.
+concurrency:
+  group: updateall
+  cancel-in-progress: false
+
 jobs:
   update-main:
     runs-on: ubuntu-latest
@@ -85,7 +92,7 @@ jobs:
         git add -A
         git config --local user.email "github-actions@github.com"
         git config --local user.name "Github Actions"
-        git commit -m "Copy Files from main"
+        git diff --staged --quiet && echo "updateall already matches main" || git commit -m "Copy Files from main"
 
     - name: Push changes
       uses: ad-m/github-push-action@master
