@@ -1,11 +1,14 @@
-name: Update and Copy Files from main to updateall
+name: Release to update_all
 
+# Publishes main to update_all users: copies main to the updateall branch and
+# rebuilds the Downloader database (the db branch) that update_all reads.
+# Manual only (2026-12-12): a push to main used to publish at once, up to
+# several times a day. Run it from Actions > "Release to update_all" > Run
+# workflow when main is ready for users. It always publishes main, whichever
+# branch is picked in the Run workflow box. Update SAM from the menu still
+# follows every push through the update bundle (bundle.yml).
 on:
-  push:
-    branches:
-      - main
-    paths-ignore:
-      - 'README.md'
+  workflow_dispatch:
 
 # Two pushes to main a few seconds apart start two runs; the second one used
 # to find updateall already holding that tree and fail on an empty commit.

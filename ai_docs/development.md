@@ -130,8 +130,12 @@ requests that touch `samd/**`, `MiSTer_SAM_on.sh`, `MiSTer_SAM.ini` or
    uploaded as the artifact `samd-arm-<sha>` (30 days). Nothing is committed or
    released by CI.
 
-`main-updateall_branch.yml` belongs to main's update_all packaging and is not
-part of the rewrite.
+`main-updateall_branch.yml` ("Release to update_all") publishes main to
+update_all users: it copies main to the `updateall` branch and rebuilds the
+Downloader database on the `db` branch. It runs only when started by hand
+(Actions > Release to update_all > Run workflow), so update_all users get a
+release when main is ready, not every push. `bundle.yml` still rebuilds the
+Update SAM bundle on every push to main and test.
 
 ## Trying it on a MiSTer
 
