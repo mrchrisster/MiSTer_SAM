@@ -21,9 +21,9 @@ type bestofLists struct {
 	mu    sync.Mutex
 	found map[string]int // core -> games matched, once its list is built
 	// filters are the session's (ratings, exclusions, categories,
-	// blacklists), run on the full list before the match: a title whose
-	// chosen copy is filtered out (a blacklisted region) takes another copy
-	// or drops out, and found counts only games that can play.
+	// blacklists): a title whose chosen copy they filter out drops out (no
+	// other region's copy instead), and found counts only games that can
+	// play.
 	filters func(core string) lists.Filters
 	log     func(string, ...any)
 }
@@ -64,10 +64,24 @@ func (bl *bestofLists) transform() func(string, []string) []string {
 		return nil
 	}
 	return func(core string, games []string) []string {
-		if bl.filters != nil {
-			games = lists.Apply(games, bl.filters(core)).Games
-		}
+		// The copy is chosen from every file, then kept only if the filters
+		// keep it: a title whose chosen copy is blacklisted drops out rather
+		// than playing another region's copy, which most likely sits on the
+		// same still screen.
 		out := modes.BestOf(bl.text[core], games)
+		if bl.filters != nil {
+			keep := map[string]bool{}
+			for _, g := range lists.Apply(games, bl.filters(core)).Games {
+				keep[g] = true
+			}
+			kept := out[:0]
+			for _, g := range out {
+				if keep[g] {
+					kept = append(kept, g)
+				}
+			}
+			out = kept
+		}
 		bl.mu.Lock()
 		bl.found[core] = len(out)
 		bl.mu.Unlock()

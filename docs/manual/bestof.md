@@ -59,8 +59,8 @@ adds it to your blacklist.
 When you switch Best of on, SAM asks whether to show them:
 
 - **Skip them** (the default): the blacklists and the static screen check apply as in
-  every other mode. A title whose chosen copy is blacklisted plays from another region's
-  copy if you have one.
+  every other mode. A title whose copy is blacklisted is left out, not replaced by another
+  region's copy (which most likely sits on the same title screen).
 - **Show them**: in Best of mode the blacklists don't apply, and the static screen check
   neither skips nor blacklists games. Other modes still use the blacklists.
 
