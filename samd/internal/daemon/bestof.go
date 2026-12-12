@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"sync"
 
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/lists"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/modes"
 )
 
@@ -18,11 +19,16 @@ type bestofLists struct {
 	text  map[string]string // core -> list text
 	mu    sync.Mutex
 	found map[string]int // core -> games matched, once its list is built
-	log   func(string, ...any)
+	// filters are the session's (ratings, exclusions, categories,
+	// blacklists), run on the full list before the match: a title whose
+	// chosen copy is filtered out (a blacklisted region) takes another copy
+	// or drops out, and found counts only games that can play.
+	filters func(core string) lists.Filters
+	log     func(string, ...any)
 }
 
-func (d *Daemon) bestofLists(corelist []string) *bestofLists {
-	bl := &bestofLists{text: map[string]string{}, found: map[string]int{}, log: d.o.Log}
+func (d *Daemon) bestofLists(corelist []string, filters func(string) lists.Filters) *bestofLists {
+	bl := &bestofLists{text: map[string]string{}, found: map[string]int{}, filters: filters, log: d.o.Log}
 	var none []string
 	for _, c := range corelist {
 		var text string
@@ -48,12 +54,18 @@ func (d *Daemon) bestofLists(corelist []string) *bestofLists {
 	return bl
 }
 
-// transform is the picker's Transform: a core's games on its list.
+// transform is the picker's Transform: a core's games on its list, from
+// those the filters leave. It runs again each time the core's shuffle
+// list refills, so a game the static check blacklists drops out of the
+// weight too.
 func (bl *bestofLists) transform() func(string, []string) []string {
 	if bl == nil {
 		return nil
 	}
 	return func(core string, games []string) []string {
+		if bl.filters != nil {
+			games = lists.Apply(games, bl.filters(core)).Games
+		}
 		out := modes.BestOf(bl.text[core], games)
 		bl.mu.Lock()
 		bl.found[core] = len(out)
@@ -63,7 +75,7 @@ func (bl *bestofLists) transform() func(string, []string) []string {
 	}
 }
 
-// weight is the picker's Weight: the games a core's list matched, or
+// weight is the picker's Weight: the playable games a core's list matched, or
 // before its list is built, the titles on the list. A 100-game system
 // comes up ten times as often as a 10-game one, and a system where the
 // user has few of the titles comes up as often as it has games.
