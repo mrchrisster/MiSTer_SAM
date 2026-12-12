@@ -57,7 +57,10 @@ The first run downloads everything else into `/media/fat/Scripts/.MiSTer_SAM/`:
 the samd engine, the menu, the boot hook, the key presser (`mbc`), controller
 maps, blacklists, rating lists, the GOAT / M82 / arcade orientation lists, and
 `MiSTer_SAM.ini` next to the script. It then adds one line to
-`/media/fat/linux/user-startup.sh` so SAM starts at every boot ("autoplay").
+`/media/fat/linux/user-startup.sh` so SAM starts at every boot ("autoplay"),
+right below its `#!` line, and records the choice as `autoplay="Yes"` in the ini.
+If another program later drops the line, SAM puts it back the next time it starts
+or its menu opens; after Disable (`autoplay="No"`) it never does.
 
 **Offline:** copy `MiSTer_SAM_on.sh` and `MiSTer_SAM.ini` to
 `/media/fat/Scripts/`, and the whole `.MiSTer_SAM` folder to
