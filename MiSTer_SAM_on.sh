@@ -2555,7 +2555,8 @@ function autoplay_rewrite() {
 			printf '#!/bin/sh\n' > "${f}" || return 1
 		fi
 	fi
-	awk -v mode="${mode}" -v cmt="${autoplay_cmt}" -v line="${line}" '
+	# LC_ALL=C: byte-wise, so a byte order mark is three bytes in gawk too.
+	LC_ALL=C awk -v mode="${mode}" -v cmt="${autoplay_cmt}" -v line="${line}" '
 		{ gsub(/\r/, "") }
 		NR == 1 && substr($0, 1, 3) == "\357\273\277" { $0 = substr($0, 4) }
 		tolower($0) ~ /mister_sam/ { next }
