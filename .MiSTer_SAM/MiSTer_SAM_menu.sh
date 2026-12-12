@@ -767,7 +767,7 @@ function menu_addons_samd() {
 
     dialog --clear --ascii-lines --no-cancel \
            --backtitle "Super Attract Mode" --title "[ SAMVIDEO, MUSIC & TTY2OLED ]" \
-           --msgbox "Changes saved! They apply the next time SAM starts." 0 0
+           --msgbox "Changes saved! They apply from the next game." 0 0
   done
 }
 
