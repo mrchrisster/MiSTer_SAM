@@ -46,6 +46,7 @@ MiSTer_SAM.ini                   the ini a fresh install downloads (must equal t
   sam_controllers.json           gamepad maps (Start / Next buttons) by USB id
   SAM_Gamelists/                 shipped lists: blacklists, GOAT, M82, arcade orientation, commercials
   SAM_Rated/                     ESRB lists for the kids / mature rating filter
+  SAM_Bestof/                    Best of mode's per-core lists (tools/bestof_lists builds them)
   tvc/                           commercial lists (JSON)
   mbc                            key presser used to skip BIOS screens
 samd/                            Go source of the engine (module github.com/mrchrisster/MiSTer_SAM/samd)
@@ -70,6 +71,7 @@ MiSTer_SAM.ini                   the ini a fresh install downloads (must equal t
   sam_controllers.json           gamepad maps (Start / Next buttons) by USB id
   SAM_Gamelists/                 shipped lists: blacklists, GOAT, M82, arcade orientation, commercials
   SAM_Rated/                     ESRB lists for the kids / mature rating filter
+  SAM_Bestof/                    Best of mode's per-core lists (tools/bestof_lists builds them)
   tvc/                           commercial lists (JSON)
   mbc                            key presser used to skip BIOS screens
 samd/                            Go source of the engine (module github.com/mrchrisster/MiSTer_SAM/samd)

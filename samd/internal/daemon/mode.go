@@ -9,10 +9,10 @@ import (
 )
 
 // Modes are SAM's ways of playing, chosen by the one mode= key. The older
-// switches (m82, sam_goat_list, samvideo, samvideo_tvc) are what samd
+// switches (m82, sam_goat_list, sam_bestof, samvideo, samvideo_tvc) are what samd
 // reads underneath; when mode= is set it decides all of them, so two
 // switches can never ask for two modes at once.
-var Modes = []string{"normal", "goat", "m82", "video", "commercials"}
+var Modes = []string{"normal", "goat", "bestof", "m82", "video", "commercials"}
 
 // applyMode sets the old switches from mode=, in memory only. An empty or
 // unknown mode leaves the ini as it is (an ini from before mode=).
@@ -33,6 +33,7 @@ func applyMode(v ini.Values) {
 	}
 	v["m82"] = yes(mode == "m82")
 	v["sam_goat_list"] = yes(mode == "goat")
+	v["sam_bestof"] = yes(mode == "bestof")
 	v["samvideo"] = yes(mode == "video" || mode == "commercials")
 	if mode == "video" || mode == "commercials" {
 		v["samvideo_tvc"] = yes(mode == "commercials")

@@ -1,4 +1,4 @@
-[Manual](README.md) › GOAT mode · [← TV Commercials](commercials.md) · Next: [M82 mode →](m82.md)
+[Manual](README.md) › GOAT mode · [← TV Commercials](commercials.md) · Next: [Best of mode →](bestof.md)
 
 # 🐐 GOAT mode
 
@@ -71,4 +71,4 @@ Have a favourite that belongs on the list?
 [Suggest it in an issue](https://github.com/mrchrisster/MiSTer_SAM/issues/new/choose).
 
 ---
-[Manual](README.md) · [← TV Commercials](commercials.md) · Next: [M82 mode →](m82.md)
+[Manual](README.md) · [← TV Commercials](commercials.md) · Next: [Best of mode →](bestof.md)

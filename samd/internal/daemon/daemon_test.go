@@ -341,6 +341,36 @@ func TestGOATMode(t *testing.T) {
 	r.waitFor(t, "stop", func() bool { return !r.status(t).Active })
 }
 
+// Best-of mode plays only the games on each core's best-of list, from the
+// ini's corelist; a core with no list sits out and a custom list wins.
+func TestBestOfMode(t *testing.T) {
+	r := newRig(t, `corelist="nes,snes,gb"
+gametimer="120"
+mute="Yes"
+disablebootrom="Yes"
+skipmessage="No"
+mode="bestof"
+`)
+	defer r.shutdown(t)
+	put(t, r.root, "/media/fat/games/NES/Zelda (USA) (Beta).nes", "x")
+	put(t, r.root, Bestof+"/nes_bestof.txt", "# NES\nZelda\nNot Owned\n")
+	put(t, r.root, Bestof+"/snes_bestof.txt", "Mario World\n")
+	put(t, r.root, Bestof+"/snes_bestof_custom.txt", "Nothing I Have\n")
+	if rep := r.call(t, "start", ""); !rep.OK {
+		t.Fatal(rep.Error)
+	}
+	for i := 0; i < 4; i++ {
+		r.waitFor(t, "the best-of game", func() bool { return strings.HasSuffix(r.status(t).Path, "NES/Zelda.nes") })
+		if m := r.status(t).Mode; m != "bestof" {
+			t.Fatal(m)
+		}
+		r.call(t, "next", "")
+		time.Sleep(30 * time.Millisecond)
+	}
+	r.call(t, "stop", "")
+	r.waitFor(t, "stop", func() bool { return !r.status(t).Active })
+}
+
 // stop answers only after the session has cleaned up, so a script can
 // tidy /tmp right after it.
 func TestStopWaitsForCleanup(t *testing.T) {

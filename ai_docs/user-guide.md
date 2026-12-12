@@ -147,7 +147,7 @@ Start SAM
 SAM controller: watch, skip, search (SSH)
 Stop SAM
 -----------------------------
-Game Modes          normal, TV commercials, GOAT, 80s, mature TGFX-CD, kids, M82, Game Roulette
+Game Modes          normal, TV commercials, GOAT, Best of, 80s, mature TGFX-CD, kids, M82, Game Roulette
 Cores               which systems SAM picks from
 Game categories     switch hacks, betas, prototypes, demos, unlicensed... on or off
 Filters             category include, horizontal / vertical arcade
@@ -166,6 +166,7 @@ and similar are replaced) and then starts SAM:
 |---|---|
 | TV commercials | `mode=commercials`: a commercial, then the advertised game. Installs the H264 video core if needed |
 | GOAT | `mode=goat`: only the curated *Greatest Of All Time attract modes* list |
+| Best of | `mode=bestof`: only each system's top games (`SAM_Bestof`) |
 | 80s | 80s-era corelist, horizontal arcade only, background music on |
 | Mature TGFX | `rating=mature`, TurboGrafx-16 CD only, blacklist off |
 | Kids | `rating=kids` and a corelist of every core that has a rated list |
@@ -215,6 +216,7 @@ first time samd starts (or by Update SAM), with a backup at
 |---|---|
 | `normal` | Random games from every core in `corelist`, filtered as you set |
 | `goat` | Only the games in `SAM_Gamelists/sam_goat_list.txt` that you own |
+| `bestof` | Only the games on each core's best-of list (`SAM_Bestof/<core>_bestof.txt`, or your `<core>_bestof_custom.txt`) that you own, from the cores in `corelist`; cores weighted by their list's size, never one twice in a row |
 | `m82` | The NES M82 kiosk: the M82 menu ROM, then one game from `m82_list.txt`, then the menu ROM again, in order, 21 seconds each. Press a button (Start too) on a game to play it for `m82_game_timer` seconds; Next is the cabinet's Game Select and goes straight to the next game; Start on the M82 menu ROM quits. With `m82_muted="Yes"` the kiosk is silent until you press a button. Needs an NES ROM whose name contains "M82 Game" |
 | `video` | Videos between games (see below) |
 | `commercials` | A TV commercial, then the game it advertises |
@@ -224,6 +226,11 @@ Notes:
 - GOAT: each title in the list is matched (case-insensitively) against your
   game list for that core; the first file containing the title is used. Titles
   you do not own are skipped.
+- Best of: each line is an exact title (the file name before ` (` or ` [`, ignoring
+  case, punctuation and a No-Intro article moved to the end); ` | ` separates other
+  names. One copy per title: release before beta or hack, then USA, World, Europe,
+  Japan. Ratings, exclusions, categories, blacklists and path filters still apply.
+  A core with no list sits the mode out.
 - M82: Start on the M82 menu quits (or open the OSD); other presses on the M82
   menu do nothing, `ignore_when_skip` does not apply to Game Select. Static screen
   detection, ratings, arcade orientation and video are not used in M82. The

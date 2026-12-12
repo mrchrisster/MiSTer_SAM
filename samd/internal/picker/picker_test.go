@@ -194,6 +194,37 @@ func TestWeighted(t *testing.T) {
 	}
 }
 
+// Best-of mode: Transform narrows each full list, Weight sets the odds
+// without building lists, and WeightNoRepeat never plays a core twice in
+// a row.
+func TestTransformWeightNoRepeat(t *testing.T) {
+	store := MemStore{"nes": games("nes", 9, ".nes"), "gb": games("gb", 9, ".gb"), "sms": games("sms", 9, ".sms")}
+	p := testPicker(Config{Corelist: []string{"nes", "gb", "sms"}, Store: store, CoreWeight: true, WeightNoRepeat: true,
+		Transform: func(core string, g []string) []string { return g[:1] },
+		Weight:    func(core string) int { return map[string]int{"nes": 100, "gb": 10, "sms": 10}[core] },
+	})
+	n, last := map[string]int{}, ""
+	for i := 0; i < 3000; i++ {
+		pk, err := p.Next()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if pk.Core == last {
+			t.Fatalf("%s twice in a row", last)
+		}
+		if pk.Path != store[pk.Core][0] {
+			t.Fatalf("not transformed: %s", pk.Path)
+		}
+		last = pk.Core
+		n[pk.Core]++
+	}
+	// nes is picked whenever it may be (after gb or sms: 100 of 110), so
+	// about half the picks; gb and sms a quarter each.
+	if n["nes"] < 1250 || n["gb"] < 600 || n["sms"] < 600 {
+		t.Errorf("weights off: %v", n)
+	}
+}
+
 func TestFileStoreAndBuilder(t *testing.T) {
 	root := t.TempDir()
 	mk := func(rel string) {

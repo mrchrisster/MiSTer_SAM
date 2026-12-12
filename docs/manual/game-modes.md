@@ -24,6 +24,12 @@ A real commercial from back in the day, then the game it advertised.
 
 Only the Greatest Of All Time attract modes. **[Its own page](goat.md).**
 
+## 🏆 Best of
+
+`mode="bestof"`. Only the top games of each system in your core list: the top 100 for big
+libraries, the top 50, 20 or 10 for smaller ones, the bigger lists coming up more often.
+**[Its own page](bestof.md).**
+
 ## 80s
 
 The 1980s look and sound: systems of the era, horizontal arcade games only, and

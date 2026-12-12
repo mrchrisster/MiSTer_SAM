@@ -1,0 +1,83 @@
+package daemon
+
+import (
+	"os"
+	"path/filepath"
+	"sync"
+
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/modes"
+)
+
+// bestofLists are a best-of session's lists: SAM_Bestof/<core>_bestof.txt
+// (shipped, replaced by Update SAM) or the user's own
+// <core>_bestof_custom.txt beside it, which wins. Each core's full list is
+// narrowed to its best-of games when the session first needs it, so the
+// scans stay in the background as in normal mode.
+type bestofLists struct {
+	cores []string          // the corelist's cores that have a list, in order
+	text  map[string]string // core -> list text
+	mu    sync.Mutex
+	found map[string]int // core -> games matched, once its list is built
+	log   func(string, ...any)
+}
+
+func (d *Daemon) bestofLists(corelist []string) *bestofLists {
+	bl := &bestofLists{text: map[string]string{}, found: map[string]int{}, log: d.o.Log}
+	var none []string
+	for _, c := range corelist {
+		var text string
+		for _, name := range []string{c + "_bestof_custom.txt", c + "_bestof.txt"} {
+			if b, err := os.ReadFile(filepath.Join(d.j(Bestof), name)); err == nil && modes.BestOfCount(string(b)) > 0 {
+				text = string(b)
+				if name != c+"_bestof.txt" {
+					d.o.Log("%s: best-of list from %s", c, name)
+				}
+				break
+			}
+		}
+		if text == "" {
+			none = append(none, c)
+			continue
+		}
+		bl.cores = append(bl.cores, c)
+		bl.text[c] = text
+	}
+	if len(none) > 0 {
+		d.o.Log("best-of mode: no best-of list for %v; they sit this mode out", none)
+	}
+	return bl
+}
+
+// transform is the picker's Transform: a core's games on its list.
+func (bl *bestofLists) transform() func(string, []string) []string {
+	if bl == nil {
+		return nil
+	}
+	return func(core string, games []string) []string {
+		out := modes.BestOf(bl.text[core], games)
+		bl.mu.Lock()
+		bl.found[core] = len(out)
+		bl.mu.Unlock()
+		bl.log("%s: %d of the %d best-of titles found", core, len(out), modes.BestOfCount(bl.text[core]))
+		return out
+	}
+}
+
+// weight is the picker's Weight: the games a core's list matched, or
+// before its list is built, the titles on the list. A 100-game system
+// comes up ten times as often as a 10-game one, and a system where the
+// user has few of the titles comes up as often as it has games.
+func (bl *bestofLists) weight() func(string) int {
+	if bl == nil {
+		return nil
+	}
+	return func(core string) int {
+		bl.mu.Lock()
+		n, ok := bl.found[core]
+		bl.mu.Unlock()
+		if ok {
+			return n
+		}
+		return modes.BestOfCount(bl.text[core])
+	}
+}

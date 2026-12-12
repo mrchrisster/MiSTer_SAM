@@ -46,6 +46,7 @@ the defaults for that mode, then starts SAM.
 |---|---|
 | Play TV commercials... | [TV Commercials](commercials.md): a commercial, then its game |
 | Play the Greatest of All Time... | [GOAT](goat.md): only the best attract modes |
+| Play the best games of each system | [Best of](bestof.md): each system's top games |
 | Play 80s Music... | 80s systems, horizontal arcade, music |
 | Play Games rated mature for TurboGrafx-CD | Mature-rated TurboGrafx-16 CD games |
 | All-Ages ESRB games only | [Kids Safe](kids-safe.md) |

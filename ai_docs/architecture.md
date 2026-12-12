@@ -80,8 +80,8 @@ graph LR
    serves commands until SIGTERM / SIGINT / SIGHUP.
 
 `MiSTer_SAM_on.sh start` (menu or command line) goes through the same
-`samd_daemon`, then `samd_video_setup`, `samd_mode_lists` (fetch a missing GOAT
-or M82 list), `samd stop` (start means restart, as on main) and `samd start`.
+`samd_daemon`, then `samd_video_setup`, `samd_mode_lists` (fetch a missing GOAT,
+M82 or best-of list), `samd stop` (start means restart, as on main) and `samd start`.
 
 There is no real-time clock on most MiSTers: the clock may say 1970 until NTP.
 Nothing in samd compares wall-clock times across a boot (see
@@ -131,7 +131,7 @@ reply line per connection:
 | `cmd` | Fields | Reply / effect |
 |---|---|---|
 | `ping`, `version` | | `{"version":...}` |
-| `status` | | `{"active", "core", "system", "game", "path", "started", "remaining", "paused", "version"}`, plus `prev_game` / `prev_core` while there is a game to go back to, `idle_in` / `idle_note` while SAM waits, and `mode` (normal, roulette, goat, m82, video, commercials) and `rating` (kids, mature; absent without a filter), the session's while one runs, the ini's otherwise (the controller shows them in its top right corner); `corelist` (the controller's Cores section) (after the rating filter; absent in M82 mode), and while a session runs `cores`, those of it still in play (a core with no playable game drops out the first time it is picked) ; `next` / `next_core` / `next_system` / `next_game`, what plays next when samd already knows it (a commercial's game; in commercials mode the next commercial once downloaded; nothing is picked ahead for it) ; `stopped_error` / `stopped_at`, why SAM last stopped on an error, while no session runs and until a game launches (`samd start` waits up to 20 s for the first game and prints this, exiting 1) |
+| `status` | | `{"active", "core", "system", "game", "path", "started", "remaining", "paused", "version"}`, plus `prev_game` / `prev_core` while there is a game to go back to, `idle_in` / `idle_note` while SAM waits, and `mode` (normal, roulette, goat, bestof, m82, video, commercials) and `rating` (kids, mature; absent without a filter), the session's while one runs, the ini's otherwise (the controller shows them in its top right corner); `corelist` (the controller's Cores section) (after the rating filter; absent in M82 mode), and while a session runs `cores`, those of it still in play (a core with no playable game drops out the first time it is picked) ; `next` / `next_core` / `next_system` / `next_game`, what plays next when samd already knows it (a commercial's game; in commercials mode the next commercial once downloaded; nothing is picked ahead for it) ; `stopped_error` / `stopped_at`, why SAM last stopped on an error, while no session runs and until a game launches (`samd start` waits up to 20 s for the first game and prints this, exiting 1) |
 | `start` | `core` optional | Start a session; with a core while running, play that core next |
 | `launch` | `core`, `path` | Play that game next, or start a session on it |
 | `find` | `text` | Up to 50 search results `[{"core","name","path"}]` |
@@ -185,11 +185,12 @@ starts, so a restarted watcher waits the full timeout.
 
 `daemon.build()` makes a `session.Session` from a fresh read of the ini:
 
-1. `applyMode`: `mode=` sets `m82`, `sam_goat_list`, `samvideo`, `samvideo_tvc`.
+1. `applyMode`: `mode=` sets `m82`, `sam_goat_list`, `sam_bestof`, `samvideo`, `samvideo_tvc`.
 2. Game Roulette: if `/tmp/.SAM_tmp/gameroulette.ini` exists its keys override
    the ini and the mode is `roulette`.
 3. Picker: corelist (ini, or `/tmp/.SAM_List/corelist.single` / `corelist`),
-   rating narrowing, session sources (category include), GOAT lists, minus
+   rating narrowing, session sources (category include), GOAT lists, best-of
+   lists (a Transform on each core's full list, cores weighted by list size), minus
    n64/psx with music. Filters per core from the ini and list files.
 4. Mute mode (`mute`, forced to `core` by music, M82's own rule), boot ROM hiding,
    launcher options.
