@@ -55,6 +55,7 @@ type rig struct {
 	cmd  *syncRec
 	m    *mounts.Fake
 	sock string
+	d    *Daemon
 	stop context.CancelFunc
 	done chan error
 }
@@ -80,6 +81,7 @@ func newRigWith(t *testing.T, iniText string, setup func(root string), opt func(
 		opt(&o)
 	}
 	d := New(o)
+	r.d = d
 	ctx, cancel := context.WithCancel(context.Background())
 	ready := make(chan struct{})
 	r.stop, r.done = cancel, make(chan error, 1)
@@ -674,4 +676,73 @@ func TestM82StartAndGameSelect(t *testing.T) {
 	r.waitFor(t, "Zelda again", func() bool { return strings.Contains(r.status(t).Path, "Zelda") })
 	r.call(t, "stop", "")
 	r.waitFor(t, "stop", func() bool { return !r.status(t).Active })
+}
+
+type logRec struct {
+	mu    sync.Mutex
+	lines []string
+}
+
+func (l *logRec) log(t *testing.T) func(string, ...any) {
+	return func(f string, a ...any) {
+		l.mu.Lock()
+		l.lines = append(l.lines, fmt.Sprintf(f, a...))
+		l.mu.Unlock()
+		t.Logf(f, a...)
+	}
+}
+
+func (l *logRec) has(s string) string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, x := range l.lines {
+		if strings.Contains(x, s) {
+			return x
+		}
+	}
+	return ""
+}
+
+// The countdown's prepare picks the first game; the start launches it
+// without building again.
+func TestStartUsesThePreparedGame(t *testing.T) {
+	lr := &logRec{}
+	r := newRigWith(t, baseIni, nil, func(o *Options) { o.Log = lr.log(t) })
+	defer r.shutdown(t)
+	r.d.prepare()
+	line := lr.has("next start prepared")
+	if line == "" {
+		t.Fatal("nothing prepared")
+	}
+	r.d.prepare() // same settings: kept, not built again
+	if rep := r.call(t, "start", ""); !rep.OK {
+		t.Fatal(rep.Error)
+	}
+	r.waitFor(t, "a game", func() bool { return r.status(t).Core != "" })
+	if lr.has("starting with the game picked during the countdown") == "" {
+		t.Fatal("the prepared session was not used")
+	}
+	st := r.status(t)
+	if !strings.Contains(line, st.Core+" "+filepath.Base(st.Path)) {
+		t.Fatalf("prepared %q, played %s %s", line, st.Core, st.Path)
+	}
+}
+
+// Settings changed after the prepare: the start builds with the new ones.
+func TestPreparedGameDroppedWhenTheIniChanges(t *testing.T) {
+	lr := &logRec{}
+	r := newRigWith(t, baseIni, nil, func(o *Options) { o.Log = lr.log(t) })
+	defer r.shutdown(t)
+	r.d.prepare()
+	put(t, r.root, IniPath, strings.Replace(baseIni, `corelist="nes,snes"`, `corelist="snes"`, 1))
+	if rep := r.call(t, "start", ""); !rep.OK {
+		t.Fatal(rep.Error)
+	}
+	r.waitFor(t, "a game", func() bool { return r.status(t).Core != "" })
+	if c := r.status(t).Core; c != "snes" {
+		t.Fatalf("played %s with corelist snes", c)
+	}
+	if lr.has("starting with the game picked") != "" {
+		t.Fatal("used a session built with the old settings")
+	}
 }

@@ -21,20 +21,25 @@ import (
 // Config is everything the watcher needs. Paths are on the MiSTer; Root
 // lets tests use a fake tree.
 type Config struct {
-	Root       string
-	SamDir     string // /media/fat/Scripts/.MiSTer_SAM
-	OnScript   string // /media/fat/Scripts/MiSTer_SAM_on.sh
-	Rules      IdleRules
-	Poll       time.Duration // pad poll interval; default 50 ms
-	Rescan     time.Duration // wait after a hotplug before rescanning; default 1 s
-	Tick       time.Duration // idle check interval; default 1 s
-	DryRun     bool          // log only: write nothing and never start SAM
-	Activity   Activity
-	Log        func(format string, args ...any)
-	StartSAM   func(ctx context.Context) error // default runs OnScript start
-	Running    func() bool                     // SAM is running or starting: not idle
-	MouseInput bool                            // watch /dev/input/mice
-	Main       func() mister.MainState         // default <Root>/proc
+	Root     string
+	SamDir   string // /media/fat/Scripts/.MiSTer_SAM
+	OnScript string // /media/fat/Scripts/MiSTer_SAM_on.sh
+	Rules    IdleRules
+	Poll     time.Duration // pad poll interval; default 50 ms
+	Rescan   time.Duration // wait after a hotplug before rescanning; default 1 s
+	Tick     time.Duration // idle check interval; default 1 s
+	DryRun   bool          // log only: write nothing and never start SAM
+	Activity Activity
+	Log      func(format string, args ...any)
+	StartSAM func(ctx context.Context) error // default runs OnScript start
+	// Prepare, when set, is called once PrepareAhead before an idle start
+	// (and again after input restarts the countdown): it gets the next
+	// session ready, so the start itself is quick.
+	Prepare      func()
+	PrepareAhead time.Duration
+	Running      func() bool             // SAM is running or starting: not idle
+	MouseInput   bool                    // watch /dev/input/mice
+	Main         func() mister.MainState // default <Root>/proc
 }
 
 // Watcher owns every reader. All of them stop when Run's context ends.
@@ -49,6 +54,7 @@ type Watcher struct {
 	starting bool
 	idle     IdleState // the idle loop's last look, for Idle
 	idleSeen bool
+	prepared time.Time // the countdown (by its last activity) Prepare ran for
 
 	gone atomic.Int32 // readers that lost their device since the last scan
 }
@@ -402,6 +408,7 @@ func (w *Watcher) idleLoop(ctx context.Context) {
 		w.idle, w.idleSeen = s, true
 		w.mu.Unlock()
 		if !ShouldStart(s, w.cfg.Rules) {
+			w.maybePrepare(s)
 			continue
 		}
 		w.mu.Lock()
@@ -434,6 +441,33 @@ func (w *Watcher) idleLoop(ctx context.Context) {
 			w.mu.Unlock()
 		}()
 	}
+}
+
+// maybePrepare calls Prepare once a countdown gets within PrepareAhead of
+// its start; input that restarts the countdown arms it again.
+func (w *Watcher) maybePrepare(s IdleState) {
+	if w.cfg.Prepare == nil || w.cfg.DryRun {
+		return
+	}
+	left, why := IdleLeft(s, w.cfg.Rules)
+	if why != "" || left > w.cfg.PrepareAhead {
+		w.prepared = time.Time{}
+		return
+	}
+	if w.prepared.Equal(s.LastActivity) {
+		return
+	}
+	w.mu.Lock()
+	busy := w.starting
+	w.mu.Unlock()
+	if busy || w.cfg.Running != nil && w.cfg.Running() {
+		return
+	}
+	if blockingProcess(w.p.J("/proc"), os.Getpid()) != "" {
+		return
+	}
+	w.prepared = s.LastActivity
+	w.cfg.Prepare()
 }
 
 func (w *Watcher) runOnScript(ctx context.Context) error {
