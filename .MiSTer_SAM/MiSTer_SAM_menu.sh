@@ -1013,7 +1013,7 @@ function menu_rating() {
   samini_mod kids_safe No
   rating="${choice}" kids_safe="no"
   dialog --clear --ascii-lines --no-cancel --backtitle "Super Attract Mode" --title "[ Rating filter ]" \
-         --msgbox "Rating filter: ${choice}. It applies the next time SAM starts." 0 0
+         --msgbox "Rating filter: ${choice}. It applies from the next game." 0 0
 }
 
 #-------------------------------------------------------------------------------
