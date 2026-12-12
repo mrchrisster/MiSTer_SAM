@@ -606,3 +606,112 @@ func TestPickerUpcomingCommercial(t *testing.T) {
 		t.Fatal("upcoming outside alternate")
 	}
 }
+
+// Two commercials download ahead, of different systems; one given up on
+// (maxWaits turns) has its download stopped so another can start; a
+// stand-in is never one of the recent ones (Christoph, 2026-12-12: the
+// same few played while one download crawled).
+func TestCommercialsDownloadAheadAndUnstick(t *testing.T) {
+	p, g, _ := newPicker("alternate")
+	p.TVC = true
+	p.Cores = []string{"nes", "snes", "n64"}
+	p.Master = func(core string) []string { return []string{"/games/" + core + "/Game (USA).rom"} }
+	for _, c := range []string{"nes", "snes", "n64"} {
+		for i := 0; i < 3; i++ {
+			p.Commercials = append(p.Commercials, Commercial{Video: Video{Name: fmt.Sprintf("%s-%d.mp4", c, i)}, Core: c, Title: "Game"})
+		}
+	}
+	here := map[string]bool{}
+	downloading := map[string]bool{}
+	var cancelled []string
+	p.Cached = func(v Video) (string, bool) { return "/tmp/" + v.Name, here[v.Name] }
+	p.Prefetch = func(v Video) { downloading[v.Name] = true } // never finish
+	p.CancelFetch = func(v Video) { cancelled = append(cancelled, v.Name); delete(downloading, v.Name) }
+	if pk, _ := p.Next(); pk.Video != "" {
+		t.Fatalf("nothing here yet, want a game: %+v", pk)
+	}
+	if len(downloading) != 2 {
+		t.Fatalf("downloading %v, want two ahead", downloading)
+	}
+	sys := map[string]bool{}
+	for n := range downloading {
+		sys[strings.SplitN(n, "-", 2)[0]] = true
+	}
+	if len(sys) != 2 {
+		t.Fatalf("the two ahead are of one system: %v", downloading)
+	}
+	q := p.queued.Video.Name
+	for i := 0; i < maxWaits+1; i++ {
+		p.Next()
+	}
+	if len(cancelled) == 0 || cancelled[0] != q {
+		t.Fatalf("the given-up %s was not stopped: %v", q, cancelled)
+	}
+	// A stand-in from the recent ones never plays: only recent ones here.
+	for n := range downloading {
+		here[n] = true
+	}
+	pk, _ := p.Next()
+	if pk.Video == "" {
+		t.Fatal("a downloaded commercial did not play")
+	}
+	for k := range here {
+		delete(here, k)
+	}
+	// snes-0 played lately but not last: it is here, yet must not stand in.
+	p.remember("snes-0.mp4")
+	p.remember("n64-0.mp4")
+	here["snes-0.mp4"] = true
+	p.queued = &Commercial{Video: Video{Name: "nes-9.mp4"}, Core: "nes", Title: "Game"}
+	p.Commercials = append(p.Commercials, *p.queued)
+	before := g.n
+	for i := 0; i < 2; i++ {
+		if pk, _ := p.Next(); pk.Video == "/tmp/snes-0.mp4" {
+			t.Fatalf("a recent commercial played again as a stand-in: %+v", pk)
+		}
+	}
+	if g.n == before {
+		t.Fatal("no game while the queued one downloads")
+	}
+}
+
+// Background downloads: at most MaxDownloads at once, and Cancel stops
+// one (its slot frees, no file is left).
+func TestPrefetchSlotsAndCancel(t *testing.T) {
+	block := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte("x"))
+		w.(http.Flusher).Flush()
+		select {
+		case <-block:
+		case <-r.Context().Done():
+		}
+	}))
+	defer srv.Close()
+	defer close(block)
+	dir := t.TempDir()
+	f := NewFetcher(dir, false, nil)
+	vids := []Video{{Name: "a.mp4", URL: srv.URL + "/a"}, {Name: "b.mp4", URL: srv.URL + "/b"}, {Name: "c.mp4", URL: srv.URL + "/c"}}
+	for _, v := range vids {
+		f.Prefetch(v)
+	}
+	if n := f.downloading(); n != MaxDownloads {
+		t.Fatalf("%d downloads, want %d", n, MaxDownloads)
+	}
+	f.Cancel(vids[0])
+	for i := 0; i < 200 && f.downloading() == MaxDownloads; i++ {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if n := f.downloading(); n != MaxDownloads-1 {
+		t.Fatalf("cancel did not free the slot: %d running", n)
+	}
+	if _, ok := f.Cached(vids[0]); ok {
+		t.Fatal("a cancelled download left its file")
+	}
+	f.Prefetch(vids[2])
+	if n := f.downloading(); n != MaxDownloads {
+		t.Fatalf("the freed slot was not taken: %d", n)
+	}
+	f.Cancel(vids[1])
+	f.Cancel(vids[2])
+}
