@@ -15,7 +15,8 @@ if [ ! -x "${sam}" ]; then
 	sleep 10
 	exit 1
 fi
-if grep -qi "mister_sam" /media/fat/linux/user-startup.sh 2>/dev/null; then
+# On: an active line that starts SAM's init (a comment naming SAM is not).
+if tr -d '\r' < /media/fat/linux/user-startup.sh 2>/dev/null | grep -qiE '^[^#]*mister_sam_init'; then
 	exec "${sam}"
 fi
 exec "${sam}" enable
