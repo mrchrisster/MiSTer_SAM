@@ -30,13 +30,26 @@ func TestModeKeyDecidesTheSwitches(t *testing.T) {
 func TestModeFromLegacy(t *testing.T) {
 	for want, v := range map[string]ini.Values{
 		"m82":         {"m82": "Yes", "sam_goat_list": "yes"},
-		"goat":        {"sam_goat_list": "yes", "samvideo": "yes"},
+		"goat":        {"sam_goat_list": "yes", "samvideo": "yes", "sam_bestof": "yes"},
+		"bestof":      {"sam_bestof": "yes", "samvideo": "yes"},
 		"commercials": {"samvideo": "yes", "samvideo_tvc": "yes"},
 		"video":       {"samvideo": "yes"},
 		"normal":      {},
 	} {
 		if got := ModeFromLegacy(v); got != want {
 			t.Errorf("%v: got %s want %s", v, got, want)
+		}
+	}
+}
+
+// Every mode= value reads back as itself: the controller's Mode while
+// SAM is stopped (Best of showed as Normal, 2026-12-12).
+func TestModeKeyReadsBack(t *testing.T) {
+	for _, m := range Modes {
+		v := ini.Values{"mode": m}
+		applyMode(v)
+		if got := ModeFromLegacy(v); got != m {
+			t.Errorf("mode=%s reads back as %s", m, got)
 		}
 	}
 }

@@ -48,6 +48,10 @@ func ModeFromLegacy(v ini.Values) string {
 		return "m82"
 	case v.Bool("sam_goat_list", false):
 		return "goat"
+	case v.Bool("sam_bestof", false):
+		// Missing until 2026-12-12: the controller showed a stopped
+		// Best of SAM as Normal (iniMode reads the mode back from here).
+		return "bestof"
 	case v.Bool("samvideo", false) && v.Bool("samvideo_tvc", false):
 		return "commercials"
 	case v.Bool("samvideo", false):
