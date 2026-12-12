@@ -633,3 +633,45 @@ func TestPrevGoesBackToTheGameBefore(t *testing.T) {
 	}
 	r.call(t, "stop", "")
 }
+
+// M82 as the bash SAM ran it (ai_docs/m82.md): Start is just another
+// button on a kiosk (it hands the game over, it does not end SAM), presses
+// on the menu ROM do nothing, and Next (Game Select) on a game goes straight
+// to the next game, past the menu ROM, without ignoring the game.
+func TestM82StartAndGameSelect(t *testing.T) {
+	r := newRig(t, baseIni+"mode=\"m82\"\nignore_when_skip=\"Yes\"\nm82_game_timer=\"300\"\n")
+	defer r.shutdown(t)
+	put(t, r.root, "/media/fat/games/NES/M82 Game Selectable Working Product Display (USA).nes", "x")
+	put(t, r.root, Gamelists+"/m82_list.txt", "Zelda\nMario\n")
+	if rep := r.call(t, "start", ""); !rep.OK {
+		t.Fatal(rep.Error)
+	}
+	r.waitFor(t, "the M82 menu", func() bool { return strings.Contains(r.status(t).Path, "M82 Game") })
+	time.Sleep(50 * time.Millisecond)
+	put(t, r.root, TmpDir+"/SAM_Joy_Activity", "Start")
+	time.Sleep(100 * time.Millisecond)
+	if st := r.status(t); !st.Active || !strings.Contains(st.Path, "M82 Game") || st.Remaining > 21 {
+		t.Fatalf("Start on the M82 menu changed something: %+v", st)
+	}
+	r.call(t, "next", "")
+	r.waitFor(t, "Zelda", func() bool { return strings.Contains(r.status(t).Path, "Zelda") })
+	time.Sleep(50 * time.Millisecond)
+	put(t, r.root, TmpDir+"/SAM_Joy_Activity", "Start")
+	r.waitFor(t, "hand-over", func() bool { return r.status(t).Remaining > 250 })
+	if st := r.status(t); !st.Active || !strings.Contains(st.Path, "Zelda") {
+		t.Fatal("Start ended the kiosk")
+	}
+	for _, c := range r.cmd.all() {
+		if strings.Contains(c, "menu.rbf") {
+			t.Fatal("Start went to the menu")
+		}
+	}
+	put(t, r.root, TmpDir+"/SAM_Joy_Activity", "Next")
+	r.waitFor(t, "Mario, past the menu ROM", func() bool { return strings.Contains(r.status(t).Path, "Mario") })
+	// From the last game it wraps to the first, still past the menu; Zelda
+	// comes back, so Game Select did not ignore it (ignore_when_skip=Yes).
+	put(t, r.root, TmpDir+"/SAM_Joy_Activity", "Next")
+	r.waitFor(t, "Zelda again", func() bool { return strings.Contains(r.status(t).Path, "Zelda") })
+	r.call(t, "stop", "")
+	r.waitFor(t, "stop", func() bool { return !r.status(t).Active })
+}

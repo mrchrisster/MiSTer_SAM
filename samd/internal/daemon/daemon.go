@@ -442,9 +442,19 @@ func (d *Daemon) build() (*session.Session, error) {
 	}
 	root := d.o.Root
 	sc := index.Scanner{Root: root}
-	b := picker.Builder{Root: root, Scanner: sc, MGLDirs: v.List("mgls_dirs"), AmigaSelect: v.Lower("amigaselect", "all"), NeoGeoSets: v.Bool("neogeoromsets", true)}
+	b := picker.Builder{Root: root, Scanner: sc, MGLDirs: v.List("mgls_dirs"), AmigaSelect: v.Lower("amigaselect", "all"), NeoGeoSets: v.Bool("neogeoromsets", true), Log: d.o.Log}
 	store := picker.FileStore{Dir: d.o.Gamelists, Root: b.Root, Sources: b.Sources, Log: d.o.Log}
-	corelist := picker.SessionCorelist(v, d.j(SessionDir), d.j(Rated))
+	corelist, from := picker.SessionCorelistFrom(v, d.j(SessionDir), d.j(Rated))
+	var fallback []string
+	if from != "" {
+		// A one-off list from the menu (one core, a category) wins over the
+		// ini's corelist until SAM is stopped from the menu or the MiSTer
+		// restarts: say so, as it is why a core the ini leaves out plays.
+		from = strings.TrimPrefix(from, root)
+		d.o.Log("corelist from %s, not the ini (left by the menu or MiSTer_SAM_on.sh <core>; kept until SAM is stopped from there or the MiSTer restarts): %s",
+			from, strings.Join(corelist, ","))
+		fallback = picker.IniCorelist(v, d.j(Rated))
+	}
 	sources := picker.SessionSources(d.j(SessionDir), corelist)
 	custom := map[string]bool{}
 	if !v.Bool("sam_goat_list", false) {
@@ -458,12 +468,13 @@ func (d *Daemon) build() (*session.Session, error) {
 			return nil, fmt.Errorf("GOAT mode: %w", err)
 		}
 		corelist, sources = modes.GOAT(text, func(core string) []string { return d.master(store, b, core) })
-		mode = "goat"
+		mode, fallback = "goat", nil
 	}
 	bgmOn := musicOn(v)
 	if bgmOn {
 		// As main: N64 and PSX games don't mix with background music.
 		corelist = without(corelist, "n64", "psx")
+		fallback = without(fallback, "n64", "psx")
 	}
 	if len(corelist) == 0 {
 		return nil, errors.New("the corelist is empty")
@@ -480,6 +491,8 @@ func (d *Daemon) build() (*session.Session, error) {
 		Background:      true,
 		BackgroundDelay: 20 * time.Second,
 		Store:           store,
+		Fallback:        fallback,
+		FallbackWhy:     from,
 		Exists:          func(p string) bool { _, err := os.Stat(root + p); return err == nil },
 		Log:             d.o.Log,
 	})
@@ -517,21 +530,23 @@ func (d *Daemon) build() (*session.Session, error) {
 	gameTimer := time.Duration(v.Int("gametimer", 120)) * time.Second
 	var sp session.Picker = pk
 	var extend func(session.Event, launch.Game) (time.Duration, bool)
+	var skip func(launch.Game)
 	listenJoy := v.Bool("listenjoy", true)
 	if v.Bool("m82", false) {
 		m, err := d.m82(v, b, store)
 		if err != nil {
 			return nil, err
 		}
-		mode, sp, extend, gameTimer = "m82", m, m.Extend, m.Show
+		mode, sp, extend, skip, gameTimer = "m82", m, m.Extend, m.Skip, m.Show
 		muteMode = audio.Off
 		if v.Bool("m82_muted", false) {
 			muteMode = audio.Global
 			m.Unmute = a.RestoreGlobal
 		}
 		l.Mute = muteMode
-		// main turns listenjoy off here, which leaves its M82 button code
-		// unreachable; buttons are what make a kiosk playable, so keep them.
+		// main's bash turned listenjoy off here and left the buttons to its
+		// M82 code (and later the MCP's); buttons are what make a kiosk
+		// playable, so keep them.
 		listenJoy = true
 	}
 	var playVideo func(context.Context, string) error
@@ -557,7 +572,7 @@ func (d *Daemon) build() (*session.Session, error) {
 	afterVideo := false
 	return session.New(session.Config{
 		Takeover: d.o.LaunchVerify > 0,
-		Picker:   sp, Launcher: l, Cmd: d.o.Cmd, Extend: extend, GameTimer: gameTimer, Mode: mode,
+		Picker:   sp, Launcher: l, Cmd: d.o.Cmd, Extend: extend, Skip: skip, GameTimer: gameTimer, Mode: mode,
 		Rating:   picker.Rating(v),
 		Music:    ext.musicNow,
 		Corelist: sessionCores(mode, pk.Active()),
@@ -578,7 +593,8 @@ func (d *Daemon) build() (*session.Session, error) {
 		ListenKeyboard: v.Bool("listenkeyboard", true),
 		ListenMouse:    v.Bool("listenmouse", true),
 		PlayCurrent:    v.Bool("playcurrentgame", false),
-		IgnoreWhenSkip: v.Bool("ignore_when_skip", false),
+		// M82's Game Select never ignored a game.
+		IgnoreWhenSkip: v.Bool("ignore_when_skip", false) && mode != "m82",
 		MuteCore:       muteMode == audio.Core,
 		// The controller's mute key: sound on, or this session's mute (the
 		// global one when the ini has none), until the session ends.
@@ -797,6 +813,10 @@ type StatusData struct {
 	// Both are absent in M82 mode.
 	Corelist []string `json:"corelist,omitempty"`
 	Cores    []string `json:"cores,omitempty"`
+	// CorelistFrom names the one-off list in /tmp/.SAM_List that Corelist
+	// comes from instead of the ini's corelist (the menu's "only one
+	// core" or a category); absent when it is the ini's.
+	CorelistFrom string `json:"corelist_from,omitempty"`
 	// Music is the background music (music=yes): what plays, or "on" when
 	// the player names nothing; absent without BGM. While no session
 	// runs, "on" when the ini turns BGM on.
@@ -842,6 +862,9 @@ func (d *Daemon) status() StatusData {
 			out.StoppedError, out.StoppedAt = failed, failedAt.Unix()
 		}
 		out.Mode, out.Rating, out.Corelist = d.iniMode()
+		if out.Mode != "m82" {
+			out.CorelistFrom = d.corelistFrom()
+		}
 		if v, err := ini.Load(d.j(IniPath)); err == nil && musicOn(v) {
 			out.Music = "on"
 		}
@@ -861,6 +884,9 @@ func (d *Daemon) status() StatusData {
 	out.Mode, out.Rating, out.Music = s.Mode(), s.Rating(), s.Music()
 	out.Muted, out.CoreMuted = !s.SoundOn(), s.CoreMuted()
 	out.Corelist, out.Cores = s.Cores()
+	if m := out.Mode; m != "m82" && m != "goat" {
+		out.CorelistFrom = d.corelistFrom()
+	}
 	if out.Rating == "no" {
 		out.Rating = ""
 	}

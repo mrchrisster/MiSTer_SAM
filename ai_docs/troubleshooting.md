@@ -77,8 +77,25 @@ session", "core unavailable", or "unknown core in corelist". Usual causes:
   network). `samd index -s nes -o /tmp` builds a list in `/tmp` to check.
 - A filter removed everything (path filter, rating, category include).
 - Amiga needs MegaAGS or AmigaVision (`MegaAGS.hdf` / `AmigaVision.hdf`) and a
-  Minimig core; Amiga CD32 needs `_Console/Amiga CD32.mgl` and
-  `config/AmigaCD32.cfg`.
+  Minimig core. Amiga CD32 needs AmigaVision's CD32 package: with its per-game
+  launchers (`_Console/_Amiga CD32 Games/<Name (Year)>.mgl`, 2026.05.20 and
+  later) a disc plays only if a launcher has the same name (the log names the
+  discs without one, and launchers without a disc are not listed); with the
+  older single `_Console/Amiga CD32.mgl`, also `config/AmigaCD32.cfg`. With
+  neither, CD32 drops out with "AmigaVision CD32 not installed".
+- A core that fails to launch twice in a row (Main never loads it) leaves the
+  session; the other cores play on.
+
+## A core plays that is not in the corelist
+
+A one-off list wins over the ini's `corelist`: `/tmp/.SAM_List/corelist.single`
+(*Only play games from one core*, or `MiSTer_SAM_on.sh <core>`) or
+`/tmp/.SAM_List/corelist` (a category or preset choice from the menu). It stays
+until SAM is stopped through `MiSTer_SAM_on.sh stop` or the menu, or the MiSTer
+restarts; stopping from the controller or a pad keeps it. The log says so at
+each start ("corelist from /tmp/.SAM_List/corelist.single, not the ini ..."), and
+`samd status` shows it as `corelist_from`. If nothing in such a list can play,
+SAM plays the ini's corelist for that session instead of stopping.
 - Music drops n64 and psx on purpose.
 
 ## New games don't show up

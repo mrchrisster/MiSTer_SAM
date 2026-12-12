@@ -27,6 +27,10 @@ import (
 // config); the caller drops it from the corelist, as main does.
 var ErrUnavailable = errors.New("core unavailable")
 
+// ErrGame means this one game cannot be launched here (a CD32 disc with
+// no launcher of its own); the caller leaves it out and picks another.
+var ErrGame = errors.New("game unavailable")
+
 // ErrNotLoaded means Main took load_core but never restarted into the new
 // core: Main is hung or ignoring commands. The device run found Main stuck
 // at 100% CPU while SAM kept "launching" games into it all night.
@@ -61,6 +65,7 @@ type Game struct {
 	Cmd        string // the command sent to Main
 	MainPID    int    // the Main that loaded it, when the launch was checked
 	agsBoot    string
+	cd32MGL    string // the game's own AmigaVision CD32 launcher
 }
 
 // Launcher holds what load_core reads from the ini and the system.
@@ -230,16 +235,20 @@ func (l *Launcher) Prepare(core, path string) (Game, error) {
 			return g, fmt.Errorf("launch: no Minimig core: %w", ErrUnavailable)
 		}
 	case cores.KindAmigaCD32:
-		mgl := "/media/fat/_Console/Amiga CD32.mgl"
-		if !exists(l.Root + mgl) {
-			return g, fmt.Errorf("launch: %s missing: %w", mgl, ErrUnavailable)
+		g.Name = stem(path)
+		g.TTYCore = c.TTYPic
+		switch cores.DetectCD32(l.Root) {
+		case cores.CD32Current:
+			return l.prepareCD32(g)
+		case cores.CD32None:
+			return g, fmt.Errorf("launch: AmigaVision CD32 not installed (neither %s nor %s): %w", cores.CD32GamesDir, cores.CD32LegacyMGL, ErrUnavailable)
 		}
+		// legacy: as main, the disc patched into AmigaCD32.cfg
 		if !exists(l.Root + amigaCD32Cfg) {
 			return g, fmt.Errorf("launch: %s missing: %w", amigaCD32Cfg, ErrUnavailable)
 		}
-		g.Name = stem(path)
-		g.TTYCore, g.MuteTarget = c.TTYPic, "amigacd32"
-		g.Cmd = "load_core " + mgl
+		g.MuteTarget = "amigacd32"
+		g.Cmd = "load_core " + cores.CD32LegacyMGL
 	default:
 		g.Name = stem(path)
 		if c.ID == "neogeo" && l.NeoGeoName {
@@ -270,6 +279,53 @@ func (l *Launcher) Prepare(core, path string) (Game, error) {
 }
 
 const amigaCD32Cfg = "/media/fat/config/AmigaCD32.cfg"
+
+// cd32Disc finds the disc path in a Minimig config: "../fat/games/
+// AmigaCD32/X.chd", relative to /media/fat, so /media/fat/games/....
+var cd32Disc = regexp.MustCompile(`(?i)\.\./[^\x00]+?\.(?:chd|cue|iso)`)
+
+// prepareCD32 launches a disc through its own AmigaVision launcher, as the
+// MiSTer menu does: load_core on the MGL, whose setname picks the config
+// that names the disc. Nothing of AmigaVision's is written, and no key is
+// pressed: the game boots by itself. The game recorded stays the disc
+// (ACTIVEGAME, status), which the Monitor and the Echo find covers by.
+func (l *Launcher) prepareCD32(g Game) (Game, error) {
+	mgl, ok := cores.CD32Launchers(l.Root)[cores.CD32Key(g.Path)]
+	if !ok {
+		return g, fmt.Errorf("launch: no launcher %s/%s.mgl for this disc: %w", cores.CD32GamesDir, stem(g.Path), ErrGame)
+	}
+	data, err := os.ReadFile(l.Root + mgl)
+	if err != nil {
+		return g, fmt.Errorf("launch: %w: %w", err, ErrGame)
+	}
+	// The setname renames the core (CD32-Alien Breed - Towe (1994): cut
+	// short, so read, never derived) and names its config and volume files.
+	set := ""
+	if m := mglSetname.FindSubmatch(data); m != nil {
+		set = strings.TrimSpace(string(m[1]))
+	}
+	if set == "" {
+		return g, fmt.Errorf("launch: %s has no setname: %w", mgl, ErrGame)
+	}
+	cfg := "/media/fat/config/" + set + ".cfg"
+	conf, err := os.ReadFile(l.Root + cfg)
+	if err != nil {
+		return g, fmt.Errorf("launch: %s missing for %s: %w", cfg, mgl, ErrGame)
+	}
+	// The disc the launcher really loads must be there: a list holding a
+	// copy elsewhere (USB) would boot the launcher into an empty drive.
+	if m := cd32Disc.Find(conf); m != nil {
+		disc := "/media/" + strings.TrimPrefix(string(m), "../")
+		if !exists(l.Root + disc) {
+			return g, fmt.Errorf("launch: %s loads %s, which is missing: %w", mgl, disc, ErrGame)
+		}
+		g.Path = disc
+	}
+	g.cd32MGL = mgl
+	g.MuteTarget = set
+	g.Cmd = "load_core " + mgl
+	return g, nil
+}
 
 // NeoGeoTitle returns the English title for a Neo Geo set: an exact set
 // name match on the file or folder name first, then the longest set name
@@ -473,6 +529,9 @@ func (l *Launcher) stage(g Game) error {
 	case cores.KindAmiga:
 		return l.writeAgsBoot(g.agsBoot)
 	case cores.KindAmigaCD32:
+		if g.cd32MGL != "" {
+			return nil // the launcher's own config names the disc
+		}
 		return patchCD32(l.Root+amigaCD32Cfg, g.Path)
 	}
 	return nil
@@ -569,6 +628,8 @@ func (l *Launcher) Skip(g Game) (time.Duration, []byte) {
 	switch {
 	case g.Core == "ao486":
 		return l.SkipTime, seqAO486
+	case g.Core == "amigacd32" && g.cd32MGL != "":
+		return 0, nil // a per-game launcher boots the disc by itself
 	case g.Core == "amigacd32":
 		return 10 * time.Second, seqCD32
 	case !l.SkipBIOS || !c.SkipBIOS:

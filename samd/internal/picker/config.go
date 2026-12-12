@@ -87,13 +87,32 @@ func FiltersFromIni(v ini.Values, gamelistDir, ratedDir string) func(core string
 // one core", corelist for category and GOAT selections), narrowed to cores
 // with a ratings list when a ratings mode is on.
 func SessionCorelist(v ini.Values, sessionDir, ratedDir string) []string {
-	list := v.List("corelist")
+	l, _ := SessionCorelistFrom(v, sessionDir, ratedDir)
+	return l
+}
+
+// SessionCorelistFrom is SessionCorelist with where the list came from:
+// "" for the ini's corelist, else the one-off file in sessionDir. That
+// file wins over the ini until it is removed (SAM's stop from the bash
+// side, a reboot), which is why a core the ini leaves out can still play.
+func SessionCorelistFrom(v ini.Values, sessionDir, ratedDir string) (list []string, from string) {
+	list = v.List("corelist")
 	for _, name := range []string{"corelist.single", "corelist"} {
 		if l := lists.ReadLines(filepath.Join(sessionDir, name)); len(nonEmpty(l)) > 0 {
-			list = nonEmpty(l)
+			list, from = nonEmpty(l), filepath.Join(sessionDir, name)
 			break
 		}
 	}
+	return narrowRated(v, list, ratedDir), from
+}
+
+// IniCorelist is the ini's own corelist, narrowed as a session's is.
+func IniCorelist(v ini.Values, ratedDir string) []string {
+	return narrowRated(v, v.List("corelist"), ratedDir)
+}
+
+func narrowRated(v ini.Values, list []string, ratedDir string) []string {
+	list = append([]string(nil), list...)
 	for i, c := range list {
 		list[i] = strings.ToLower(strings.TrimSpace(c))
 	}

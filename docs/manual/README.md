@@ -17,6 +17,7 @@ from your phone.
 | 🎮 | [The SAM controller](controller.md) | The full-screen "now playing" view: skip, go back, pause, ignore, search |
 | 📺 | [TV Commercials](commercials.md) | Commercials, then the game they advertise. Video settings, downloads, the SD card |
 | 🐐 | [GOAT mode](goat.md) | The Greatest Of All Time attract modes, and your own list |
+| 🏪 | [M82 mode](m82.md) | Your MiSTer as a Nintendo M82 store kiosk: the list, timers, buttons and sound |
 | 🎲 | [All game modes](game-modes.md) | Normal, 80s, Kids, Mature, M82 kiosk, Game Roulette, video only |
 | 👪 | [Kids Safe](kids-safe.md) | All-ages games only, from ESRB ratings, commercials included |
 | 🎵 | [Music](music.md) | Your music, game soundtracks or 80s radio over the games; volume and mute keys |

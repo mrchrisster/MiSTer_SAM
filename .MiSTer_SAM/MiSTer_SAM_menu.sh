@@ -147,7 +147,7 @@ menu_preset_m82_mode() {
 	reset_ini
 	dialog --clear --no-cancel --ascii-lines \
 		--backtitle "Super Attract Mode" --title "[ M82 MODE ]" \
-		--msgbox "SAM will act as an M82 unit for NES. To disable this, go to MiSTer_SAM.ini and set mode to normal or pick another preset.\n\nStart and Select on your pad are Start and Next, as defined in MiSTer's menu\n\nGame Timer is set to ${m82_game_timer}s per Game - Change m82_game_timer in SAM's ini" 0 0
+		--msgbox "SAM will act as an M82 unit for NES. To disable this, go to MiSTer_SAM.ini and set mode to normal or pick another preset.\n\nAny button on a game plays it. Select (Next) is the Game Select button: the next game. Open the OSD to leave.\n\nGame Timer is set to ${m82_game_timer}s per Game - Change m82_game_timer in SAM's ini" 0 0
 		samini_mod mode m82
 		sam_menu_start; return
 	

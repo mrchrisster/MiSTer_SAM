@@ -48,7 +48,7 @@ the defaults for that mode, then starts SAM.
 | Play 80s Music... | 80s systems, horizontal arcade, music |
 | Play Games rated mature for TurboGrafx-CD | Mature-rated TurboGrafx-16 CD games |
 | All-Ages ESRB games only | [Kids Safe](kids-safe.md) |
-| Turn your MiSTer into a NES M82 unit | The [M82 store kiosk](game-modes.md#m82-kiosk) |
+| Turn your MiSTer into a NES M82 unit | The [M82 store kiosk](m82.md) |
 | Game Roulette | [Timed random games](game-modes.md#game-roulette) to actually play |
 
 ## Cores

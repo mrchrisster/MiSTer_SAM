@@ -220,7 +220,8 @@ graph TD
 Details worth knowing:
 
 - **Launch** (`launch.Launcher.Launch`): write `/tmp/SAM_Game.mgl` (or use the
-  MRA / MGL as is; Amiga writes `ags_boot`; CD32 patches `AmigaCD32.cfg`), mute,
+  MRA / MGL as is; Amiga writes `ags_boot`; CD32 loads the
+  game's own AmigaVision launcher, or on the legacy layout patches `AmigaCD32.cfg`), mute,
   record `/tmp/SAM_Game.txt`, `SAM_Games.log`, `ACTIVEGAME`, send
   `load_core`, then **verify**: a new Main pid seen on two polls in a row within
   15 s. A Main that never restarts gives `ErrNotLoaded` (found on the device:

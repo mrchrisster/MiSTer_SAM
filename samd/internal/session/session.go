@@ -137,6 +137,9 @@ type Config struct {
 	// m82_game_timer to play it). It returns true to keep counting down,
 	// with the new time left, or 0 to leave the timer as it is.
 	Extend func(ev Event, g launch.Game) (time.Duration, bool)
+	// Skip tells the mode that Next (the button or the command) left g, before
+	// the next pick (M82: Game Select goes past the menu to the next game).
+	Skip func(g launch.Game)
 
 	// Video plays a pick's video (SAM video, TV commercials) and returns
 	// when it ends or ctx is cancelled. BeforeVideo runs first (sound on).
@@ -169,6 +172,10 @@ type Config struct {
 	EarlyInput   bool
 	MenuWait     time.Duration // how long Main may take to restart on the menu; default 20s
 	LaunchFailed int           // consecutive launch failures before giving up; default 3
+	// CoreFailed is how many failed launches in a row drop a core for the
+	// session (default 2), so one core that fails (say Main never restarts
+	// into it) never ends the session while others play.
+	CoreFailed int
 
 	Now func() time.Time
 	Log func(format string, a ...any)
@@ -207,6 +214,8 @@ type Session struct {
 	stop     chan struct{}
 
 	carryCore, carryPath string // see Carried
+
+	coreFails map[string]int // failed launches in a row, per core (launchNext's goroutine only)
 }
 
 func New(cfg Config) *Session {
@@ -223,6 +232,9 @@ func New(cfg Config) *Session {
 	}
 	if cfg.LaunchFailed == 0 {
 		cfg.LaunchFailed = 3
+	}
+	if cfg.CoreFailed == 0 {
+		cfg.CoreFailed = 2
 	}
 	if cfg.CoreCheck == 0 {
 		cfg.CoreCheck = 2 * time.Second
@@ -404,10 +416,22 @@ func (s *Session) RunGame(ctx context.Context, events <-chan Event, first, first
 		if pending != nil {
 			ev, ok = *pending, true
 		}
+		timer := s.cfg.GameTimer
+		if ok && !s.stopped() {
+			// A mode's input (M82: a button pressed while the game
+			// loaded) is handled as in the countdown, not as an ending.
+			if left, keep := s.modeInput(ev, game); keep {
+				ok = false
+				if left > 0 {
+					timer = left
+					s.setTimer(left)
+				}
+			}
+		}
 		if s.stopped() {
 			ev, ok = Event{Kind: CmdStop}, true
 		} else if !ok {
-			ev, ok = s.countdown(gameCtx, events, game)
+			ev, ok = s.countdown(gameCtx, events, game, timer)
 		}
 		if s.cfg.GameDone != nil {
 			s.cfg.GameDone(game)
@@ -442,7 +466,7 @@ func (s *Session) RunGame(ctx context.Context, events <-chan Event, first, first
 // ends the session comes back as pending (with no game context if no game
 // was launched).
 func (s *Session) launchNext(ctx context.Context, core, path string, events <-chan Event) (launch.Game, context.Context, context.CancelFunc, *Event, error) {
-	failures := 0
+	failures, gameFails := 0, 0
 	for {
 		if err := ctx.Err(); err != nil {
 			return launch.Game{}, nil, nil, nil, err
@@ -498,6 +522,7 @@ func (s *Session) launchNext(ctx context.Context, core, path string, events <-ch
 		}()
 		game, err := s.cfg.Launcher.Launch(gctx, pick.Core, pick.Path)
 		if err == nil {
+			delete(s.coreFails, pick.Core)
 			st := Status{Active: true, Game: game, StartedAt: s.cfg.Now(), Timer: s.cfg.GameTimer, Playing: "game"}
 			s.setStatus(st)
 			s.cfg.History.Push(game)
@@ -517,11 +542,16 @@ func (s *Session) launchNext(ctx context.Context, core, path string, events <-ch
 		}
 		s.cfg.Log("%s: launching %s: %v", pick.Core, pick.Path, err)
 		if errors.Is(err, launch.ErrUnavailable) {
-			// The picker keeps why, for the error when no core is left.
-			if d, ok := s.cfg.Picker.(interface{ DropBecause(string, error) }); ok {
-				d.DropBecause(pick.Core, err)
-			} else {
-				s.cfg.Picker.Drop(pick.Core)
+			s.dropCore(pick.Core, err)
+			continue
+		}
+		if errors.Is(err, launch.ErrGame) {
+			// This game only (a CD32 disc without its launcher): leave it
+			// out and pick again, not counted against Main.
+			s.cfg.Picker.Exclude(pick.Core, pick.Path)
+			if gameFails++; gameFails >= 20 {
+				s.dropCore(pick.Core, err)
+				gameFails = 0
 			}
 			continue
 		}
@@ -533,9 +563,28 @@ func (s *Session) launchNext(ctx context.Context, core, path string, events <-ch
 			s.mu.Unlock()
 			return launch.Game{}, nil, nil, nil, fmt.Errorf("%w: %w", ErrNothingToPlay, err)
 		}
+		if s.coreFails == nil {
+			s.coreFails = map[string]int{}
+		}
+		if s.coreFails[pick.Core]++; s.coreFails[pick.Core] >= s.cfg.CoreFailed {
+			// One system failing must not end SAM: it leaves the session
+			// and the others play on.
+			s.cfg.Log("%s: %d launches in a row failed; leaving it out for this session", pick.Core, s.coreFails[pick.Core])
+			s.dropCore(pick.Core, err)
+		}
 		if failures++; failures >= s.cfg.LaunchFailed {
 			return launch.Game{}, nil, nil, nil, fmt.Errorf("%w: %d launches failed, last: %v", ErrNothingToPlay, failures, err)
 		}
+	}
+}
+
+// dropCore takes a core out of the session; the picker keeps why, for the
+// error when no core is left.
+func (s *Session) dropCore(core string, why error) {
+	if d, ok := s.cfg.Picker.(interface{ DropBecause(string, error) }); ok {
+		d.DropBecause(core, why)
+	} else {
+		s.cfg.Picker.Drop(core)
 	}
 }
 
@@ -587,8 +636,8 @@ wait:
 
 // countdown waits for the game's time to run out (ok false) or for an event
 // that matters (ok true). Input the user turned off in the ini is ignored.
-func (s *Session) countdown(ctx context.Context, events <-chan Event, g launch.Game) (Event, bool) {
-	t := time.NewTimer(s.cfg.GameTimer)
+func (s *Session) countdown(ctx context.Context, events <-chan Event, g launch.Game, timer time.Duration) (Event, bool) {
+	t := time.NewTimer(timer)
 	defer t.Stop()
 	var check <-chan time.Time
 	// The Main SAM loaded this game with (from the launch check), or the
@@ -635,7 +684,7 @@ func (s *Session) countdown(ctx context.Context, events <-chan Event, g launch.G
 				newPID = m.PID
 			}
 		case ev := <-events:
-			if !s.listening(ev.Kind) || !s.usable(ev) {
+			if !s.listening(ev.Kind) {
 				continue
 			}
 			if ev.Kind == CmdSound {
@@ -670,27 +719,51 @@ func (s *Session) countdown(ctx context.Context, events <-chan Event, g launch.G
 				s.mu.Unlock()
 				continue
 			}
-			if s.cfg.Extend != nil && (ev.Kind == InputOther || ev.Kind == InputKeyboard || ev.Kind == InputMouse) {
-				if left, keep := s.cfg.Extend(ev, g); keep {
-					if left <= 0 {
-						continue // input that changes nothing
-					}
-					if !t.Stop() {
-						select {
-						case <-t.C:
-						default:
-						}
-					}
-					t.Reset(left)
-					s.mu.Lock()
-					s.status.StartedAt, s.status.Timer = s.cfg.Now(), left
-					s.mu.Unlock()
-					continue
+			if left, keep := s.modeInput(ev, g); keep {
+				if left <= 0 {
+					continue // input that changes nothing
 				}
+				if !t.Stop() {
+					select {
+					case <-t.C:
+					default:
+					}
+				}
+				t.Reset(left)
+				s.setTimer(left)
+				continue
+			}
+			if !s.usable(ev) {
+				continue
 			}
 			return ev, true
 		}
 	}
+}
+
+// modeInput hands a player's input to the mode's Extend hook (M82): every
+// button but Next, a key or the mouse. keep true means the mode took it and
+// the game stays, for left more if left > 0.
+func (s *Session) modeInput(ev Event, g launch.Game) (time.Duration, bool) {
+	if !s.modeTakes(ev.Kind) {
+		return 0, false
+	}
+	return s.cfg.Extend(ev, g)
+}
+
+func (s *Session) modeTakes(k EventKind) bool {
+	switch k {
+	case InputStart, InputOther, InputKeyboard, InputMouse, InputPrev:
+		return s.cfg.Extend != nil
+	}
+	return false
+}
+
+// setTimer restarts the status's countdown at left.
+func (s *Session) setTimer(left time.Duration) {
+	s.mu.Lock()
+	s.status.StartedAt, s.status.Timer = s.cfg.Now(), left
+	s.mu.Unlock()
 }
 
 func (s *Session) listening(k EventKind) bool {
@@ -721,6 +794,9 @@ func (s *Session) react(ev Event, g launch.Game) (Ending, string, string) {
 			s.ignore(g)
 		}
 		if ev.Core == "" {
+			if ev.Kind != CmdIgnore && s.cfg.Skip != nil {
+				s.cfg.Skip(g)
+			}
 			return -1, "", ""
 		}
 		return -1, ev.Core, ev.Path
@@ -884,7 +960,7 @@ func (s *Session) firstEvent(events <-chan Event) (Event, bool) {
 	for {
 		select {
 		case ev := <-events:
-			if !ev.Kind.local() && s.listening(ev.Kind) && s.usable(ev) {
+			if !ev.Kind.local() && s.listening(ev.Kind) && (s.modeTakes(ev.Kind) || s.usable(ev)) {
 				return ev, true
 			}
 		default:

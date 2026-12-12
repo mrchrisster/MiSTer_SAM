@@ -20,6 +20,7 @@ https://github.com/user-attachments/assets/b6f267fc-cf3d-45da-8d48-3d6ad1f1732e
 **Showcase modes**
 - 📺 [TV Commercials](docs/manual/commercials.md)
 - 🐐 [GOAT mode](docs/manual/goat.md)
+- 🏪 [M82 mode](docs/manual/m82.md)
 - [All game modes](docs/manual/game-modes.md)
 
 **Make it yours**
@@ -141,8 +142,9 @@ To change settings, run `MiSTer_SAM_on.sh` from the Scripts menu: it opens the
 
 Turn your MiSTer into a **Nintendo M82**, the demo unit that sat in toy stores in the
 1980s. SAM plays the M82 menu, then each kiosk game in turn; press a button and that
-game is yours to play for a few minutes, just like in the store. You need an NES ROM
-whose name contains "M82 Game". **[Read more](docs/manual/game-modes.md#m82-kiosk)**
+game is yours to play for a few minutes, just like in the store; Select is the
+Game Select button. You need an NES ROM
+whose name contains "M82 Game". **[Read more](docs/manual/m82.md)**
 
 ## Features
 
