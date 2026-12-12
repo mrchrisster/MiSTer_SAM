@@ -17,11 +17,12 @@ sam_menu_file="/tmp/.sam_menu_choice"
 #-------------------------------------------------------------------------------
 function menu_presets() {
   inmenu=1
+  # The reset (Default Setting) stays last, under a divider: add new modes
+  # above the divider (Christoph, 2026-12-12).
   while true; do
     dialog --clear --ascii-lines --no-tags --ok-label "Select" --cancel-label "Exit" \
            --backtitle "Super Attract Mode" --title "[ Game Modes ]" \
            --menu "Use the arrow keys or d-pad+A to navigate" 0 0 0 \
-             menu_preset_standard      "Default Setting - Play all cores muted" \
              menu_preset_svc           "Play TV commercials and then show the advertised game." \
              menu_preset_goat_mode     "Play the Greatest of All Time Attract modes." \
              menu_preset_80s           "Play 80s Music, no Handhelds and only Horiz. games." \
@@ -29,11 +30,14 @@ function menu_presets() {
              menu_preset_kids          "All-Ages ESRB games only (Kids Safe)" \
              menu_preset_m82_mode      "Turn your MiSTer into a NES M82 unit." \
              menu_preset_roulette_mode "Game Roulette (timed random games)" \
+             -----                     "-----------------------------" \
+             menu_preset_standard      "Default Setting - Play all cores muted" \
       2> "${sam_menu_file}"
 
     local rc=$? choice=$(<"${sam_menu_file}")
     clear
     (( rc != 0 )) && return    # Back/Exit
+    [[ "$choice" == ----- ]] && continue    # the divider
 
     # If the function exists, just call it:
     if declare -F "$choice" >/dev/null; then
