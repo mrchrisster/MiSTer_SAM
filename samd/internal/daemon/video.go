@@ -100,17 +100,18 @@ func (d *Daemon) withVideo(v ini.Values, inner session.Picker, cores []string, p
 		return videoSetup{}, false
 	}
 	vp := &video.Picker{
-		Inner:    inner,
-		Freq:     v.Lower("samvideo_freq", "alternate"),
-		Videos:   vids,
-		Cores:    cores,
-		Master:   playable,
-		Fetch:    f.Fetch,
-		Cached:   f.Cached,
-		Prefetch: f.Prefetch,
-		Recent:   &d.tvcRecent,
-		Rand:     rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0)),
-		Log:      d.o.Log,
+		Inner:       inner,
+		Freq:        v.Lower("samvideo_freq", "alternate"),
+		Videos:      vids,
+		Cores:       cores,
+		Master:      playable,
+		Fetch:       f.Fetch,
+		Cached:      f.Cached,
+		Prefetch:    f.Prefetch,
+		CancelFetch: f.Cancel,
+		Recent:      &d.tvcRecent,
+		Rand:        rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0)),
+		Log:         d.o.Log,
 	}
 	// Every video is named by the commercial lists when it is in them
 	// (the state file's core / system), with samvideo_tvc off too.

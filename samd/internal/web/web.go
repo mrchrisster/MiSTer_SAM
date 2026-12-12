@@ -70,6 +70,12 @@ func Get(ctx context.Context, url string, timeout time.Duration, w io.Writer, ma
 // three tries of 300 s each had a session wait 15 minutes for nothing).
 // A file over max bytes (0: no limit) is refused.
 func GetFile(ctx context.Context, url, dst string, limit time.Duration, max int64) error {
+	return GetFileMin(ctx, url, dst, limit, max, 4096)
+}
+
+// GetFileMin is GetFile giving up below minSpeed bytes a second over a
+// minute instead of 4 KB/s.
+func GetFileMin(ctx context.Context, url, dst string, limit time.Duration, max int64, minSpeed int) error {
 	start := time.Now()
 	var err error
 	for try := 0; try < 5; try++ {
@@ -77,7 +83,7 @@ func GetFile(ctx context.Context, url, dst string, limit time.Duration, max int6
 		if left < time.Second {
 			break
 		}
-		args := []string{"-fsSL", "--connect-timeout", "15", "--speed-limit", "4096", "--speed-time", "60",
+		args := []string{"-fsSL", "--connect-timeout", "15", "--speed-limit", strconv.Itoa(minSpeed), "--speed-time", "60",
 			"--max-time", strconv.Itoa(int(left.Seconds())), "-o", dst}
 		if max > 0 {
 			args = append(args, "--max-filesize", strconv.FormatInt(max, 10))

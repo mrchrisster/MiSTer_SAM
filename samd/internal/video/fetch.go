@@ -20,7 +20,7 @@ import (
 type Fetcher struct {
 	Dir    string
 	Keep   bool // keep_local_copy: never prune
-	MaxTmp int  // files kept in a /tmp Dir; default 2
+	MaxTmp int  // files in a /tmp Dir, downloads included; default 4
 	// MaxSize refuses a download over this many bytes (0: no limit): in
 	// /tmp a video takes the MiSTer's RAM.
 	MaxSize int64
@@ -32,23 +32,38 @@ type Fetcher struct {
 	bg *background
 }
 
-// background is the one download running behind the picks.
+// background is the downloads running behind the picks, one set per
+// folder: shared by every session's Fetcher, so a session can stop a
+// download an earlier one started.
 type background struct {
 	mu      sync.Mutex
-	running bool
-	full    bool // ErrNoSpace logged
+	running map[string]context.CancelFunc // video name -> stop
+	full    bool                          // ErrNoSpace logged
 }
+
+var backgrounds sync.Map // Dir -> *background
 
 // TmpMaxSize is the largest video downloaded into /tmp, which is RAM: the
 // MiSTer has 491 MB and no swap, and three cached 138 MB videos (Christoph's
-// home MiSTer, 2026-12-09) leave too little for anything to start. With two
-// kept and one downloading, videos hold at most 120 MB.
+// home MiSTer, 2026-12-09) leave too little for anything to start. With at
+// most four files there (kept or downloading), videos hold at most 160 MB.
 const TmpMaxSize = 40 << 20
+
+// MaxDownloads run at once (Prefetch): the next commercial and the one
+// after it (Christoph, 2026-12-12).
+const MaxDownloads = 2
+
+// PrefetchMinSpeed is the slowest a background download may go, over a
+// minute, before it is dropped: one crawling download held the only slot
+// for up to 30 minutes, and every commercial after it waited (Christoph's
+// home MiSTer: the same few played as stand-ins).
+const PrefetchMinSpeed = 50 << 10
 
 // NewFetcher is a Fetcher that can download in the background. Without
 // keep (downloads in /tmp, RAM), files over TmpMaxSize are refused.
 func NewFetcher(dir string, keep bool, log func(string, ...any)) *Fetcher {
-	f := &Fetcher{Dir: dir, Keep: keep, Log: log, bg: &background{}}
+	bg, _ := backgrounds.LoadOrStore(dir, &background{})
+	f := &Fetcher{Dir: dir, Keep: keep, Log: log, bg: bg.(*background)}
 	if !keep {
 		f.MaxSize = TmpMaxSize
 	}
@@ -79,11 +94,12 @@ func (f *Fetcher) Cached(v Video) (string, bool) {
 	return "", false
 }
 
-// Prefetch downloads v in the background, one download at a time (a
-// second call while one runs does nothing), so that no pick waits on the
-// network: the session plays a game meanwhile, and the video once it is
-// here (Christoph's home MiSTer: 15 minutes of black screen on a 138 MB
-// video over slow Wi-Fi).
+// Prefetch downloads v in the background, at most MaxDownloads at a time
+// (a call past that, or for one already downloading, does nothing), so that
+// no pick waits on the network: the session plays a game meanwhile, and the
+// video once it is here (Christoph's home MiSTer: 15 minutes of black
+// screen on a 138 MB video over slow Wi-Fi). A download slower than
+// PrefetchMinSpeed is dropped.
 func (f *Fetcher) Prefetch(v Video) {
 	if f.bg == nil {
 		return
@@ -91,21 +107,33 @@ func (f *Fetcher) Prefetch(v Video) {
 	if _, ok := f.Cached(v); ok {
 		return
 	}
+	name := safeName(v.Name)
 	f.bg.mu.Lock()
-	if f.bg.running {
+	if f.bg.running == nil {
+		f.bg.running = map[string]context.CancelFunc{}
+	}
+	if _, ok := f.bg.running[name]; ok || len(f.bg.running) >= MaxDownloads {
 		f.bg.mu.Unlock()
 		return
 	}
-	f.bg.running = true
+	ctx, cancel := context.WithCancel(context.Background())
+	f.bg.running[name] = cancel
 	f.bg.mu.Unlock()
 	go func() {
 		defer func() {
+			cancel()
 			f.bg.mu.Lock()
-			f.bg.running = false
+			delete(f.bg.running, name)
 			f.bg.mu.Unlock()
 		}()
 		start := time.Now()
-		if _, err := f.Fetch(context.Background(), v); err != nil {
+		if _, err := f.fetch(ctx, v, PrefetchMinSpeed); err != nil {
+			if ctx.Err() != nil {
+				if f.Log != nil {
+					f.Log("SAM video: stopped downloading %s (given up on)", v.Name)
+				}
+				return
+			}
 			if errors.Is(err, ErrNoSpace) {
 				f.bg.mu.Lock()
 				said := f.bg.full
@@ -127,8 +155,35 @@ func (f *Fetcher) Prefetch(v Video) {
 	}()
 }
 
+// Cancel stops v's background download, if one runs: the session gave up
+// waiting for it, so it no longer holds a download slot.
+func (f *Fetcher) Cancel(v Video) {
+	if f.bg == nil {
+		return
+	}
+	f.bg.mu.Lock()
+	defer f.bg.mu.Unlock()
+	if c, ok := f.bg.running[safeName(v.Name)]; ok {
+		c()
+	}
+}
+
+// downloading is how many background downloads run.
+func (f *Fetcher) downloading() int {
+	if f.bg == nil {
+		return 0
+	}
+	f.bg.mu.Lock()
+	defer f.bg.mu.Unlock()
+	return len(f.bg.running)
+}
+
 // Fetch returns a local path for v, downloading it if needed.
 func (f *Fetcher) Fetch(ctx context.Context, v Video) (string, error) {
+	return f.fetch(ctx, v, 4096)
+}
+
+func (f *Fetcher) fetch(ctx context.Context, v Video, minSpeed int) (string, error) {
 	if v.Path != "" {
 		return v.Path, nil
 	}
@@ -157,7 +212,7 @@ func (f *Fetcher) Fetch(ctx context.Context, v Video) (string, error) {
 		}
 		max = room
 	}
-	if err := web.GetFile(ctx, v.URL, tmp, fetchLimit, max); err != nil {
+	if err := web.GetFileMin(ctx, v.URL, tmp, fetchLimit, max, minSpeed); err != nil {
 		os.Remove(tmp)
 		return "", err
 	}
@@ -180,11 +235,18 @@ func safeName(n string) string {
 	}, n)
 }
 
-// prune keeps the newest MaxTmp downloads (and keep) in Dir.
+// prune keeps the newest downloads (and keep) in Dir: MaxTmp files with
+// the other downloads still running, so RAM holds at most MaxTmp videos.
 func (f *Fetcher) prune(keep string) {
 	max := f.MaxTmp
 	if max == 0 {
-		max = 2
+		max = 4
+	}
+	if others := f.downloading() - 1; others > 0 {
+		max -= others // this one's own entry is still in running
+	}
+	if max < 1 {
+		max = 1
 	}
 	entries, _ := os.ReadDir(f.Dir)
 	type fi struct {
