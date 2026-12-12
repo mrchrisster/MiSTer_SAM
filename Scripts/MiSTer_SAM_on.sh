@@ -2405,6 +2405,13 @@ function sam_start() {
 		fi
 		return 1
 	fi
+	# Started from the menu on the MiSTer's own screen (Scripts, not SSH):
+	# the game takes the screen, so the menu ends here. Left waiting unseen
+	# on tty2 it held off SAM's idle start for good once a button press
+	# sent the MiSTer to its menu (2026-12-12). Over SSH it stays open.
+	if (( MENU_LOADED == 1 )) && [[ "$(tty 2>/dev/null)" != /dev/pts/* ]]; then
+		exit 0
+	fi
 }
 
 
