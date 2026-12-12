@@ -24,6 +24,7 @@ from your phone.
 | 🎵 | [Music](music.md) | Your music, game soundtracks or 80s radio over the games; volume and mute keys |
 | 🗂️ | [Cores, filters and sound](games-and-filters.md) | Which systems and games play, custom game lists (favourites or exclusions), static screens, mute, new games, USB and network |
 | 🕹️ | [Buttons and controllers](controls.md) | What each button does, mapping Start / Next / Prev, which devices stop SAM |
+| 📟 | [tty2oled](tty2oled.md) | The system logo and game name on a small OLED display |
 | 📡 | [Remote control](remote-control.md) | SSH commands, the samd socket for apps, files to read, the Echo Show screen |
 
 ### Reference
