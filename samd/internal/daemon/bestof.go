@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"sync"
 
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/ini"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/lists"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/modes"
 )
@@ -92,4 +93,12 @@ func (bl *bestofLists) weight() func(string) int {
 		}
 		return modes.BestOfCount(bl.text[core])
 	}
+}
+
+// bestofNoAttract says whether a best-of session shows the games without an
+// attract mode (bestof_noattract, asked when Best of is switched on; default
+// no): the blacklists don't filter its lists and the static check doesn't
+// skip or blacklist its games. mode is the session's before Best of sets it.
+func bestofNoAttract(v ini.Values, mode string) bool {
+	return v.Bool("sam_bestof", false) && mode != "goat" && mode != "m82" && v.Bool("bestof_noattract", false)
 }

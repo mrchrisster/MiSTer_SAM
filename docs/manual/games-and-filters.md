@@ -56,7 +56,8 @@ Applied in this order to each system's games:
 7. **Rating**: [Kids Safe](kids-safe.md) or Mature.
 8. **Excluded words**: `exclude=( readme unsupported bios )`, whole words, any case.
 9. **Blacklist**: games known to sit on a static screen. Turn off with
-   `disable_blacklist="Yes"`.
+   `disable_blacklist="Yes"`, or for [Best of mode](bestof.md#games-without-an-attract-mode)
+   alone with `bestof_noattract="Yes"`.
 
 A filter that would leave a system with nothing is ignored for orientation and the
 blacklist, so SAM never goes dark.

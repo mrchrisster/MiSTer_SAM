@@ -10,7 +10,8 @@ Genesis, *Snatcher* on the Mega CD, *Metal Slug 3* on the Neo Geo.
 ## Turn it on
 
 In the [SAM menu](menu.md), open **Game Modes** and choose **Play the best games of each
-system**. SAM downloads the lists the first time and starts.
+system**. SAM asks whether to show the best games that have no attract mode (more below),
+downloads the lists the first time and starts.
 
 (Or set `mode="bestof"` in `MiSTer_SAM.ini`.)
 
@@ -28,7 +29,8 @@ The size of a system's list follows the size of its library:
 Systems with longer lists come up more often: a system with a top 100 comes up about ten
 times as often as one with a top 10, so the big libraries get the screen time they
 deserve. The same system never plays twice in a row. A system where you own only a few
-of its top games comes up only as often as the games you have.
+of its top games comes up only as often as the games you have that can play (not
+blacklisted or filtered out).
 
 ## Where the lists come from
 
@@ -46,6 +48,24 @@ of its top games comes up only as often as the games you have.
 Best of mode plays only the systems in your [core list](games-and-filters.md), and your
 rating filter ([Kids Safe](kids-safe.md)), exclusions, game categories, blacklists and
 path filters still apply. With Kids Safe on, you get the best all-ages games.
+
+## Games without an attract mode
+
+Some of the best games never start an attract mode: they sit on their title screen
+(*Snatcher* on the Mega CD, for example). SAM normally keeps such games out: they are on
+its blacklists, and the static screen check skips one that stays still for a minute and
+adds it to your blacklist.
+
+When you switch Best of on, SAM asks whether to show them:
+
+- **Skip them** (the default): the blacklists and the static screen check apply as in
+  every other mode. A title whose chosen copy is blacklisted plays from another region's
+  copy if you have one.
+- **Show them**: in Best of mode the blacklists don't apply, and the static screen check
+  neither skips nor blacklists games. Other modes still use the blacklists.
+
+Change it later in **Settings** (*Best of: show games without attract mode*), or with
+`bestof_noattract="Yes"` in `MiSTer_SAM.ini`.
 
 SAM plays the games you have: each title on a list is matched to your files by its exact
 name (*Contra* never picks *Contra Force*), one copy each, the USA release first, then
