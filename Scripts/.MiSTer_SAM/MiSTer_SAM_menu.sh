@@ -25,6 +25,7 @@ function menu_presets() {
            --menu "Use the arrow keys or d-pad+A to navigate" 0 0 0 \
              menu_preset_svc           "Play TV commercials and then show the advertised game." \
              menu_preset_goat_mode     "Play the Greatest of All Time Attract modes." \
+             menu_preset_bestof_mode   "Play the best games of each system." \
              menu_preset_80s           "Play 80s Music, no Handhelds and only Horiz. games." \
              menu_preset_maturetgfx    "Play Games rated mature for TurboGrafx-CD." \
              menu_preset_kids          "All-Ages ESRB games only (Kids Safe)" \
@@ -102,6 +103,20 @@ function menu_preset_goat_mode() {
   samini_mod mode goat
 
   # 4) Back to main menu
+  tmp_reset
+  sam_menu_start; return
+}
+
+# Best of: the top games of each system in the corelist, from the best-of
+# lists (SAM_Bestof), systems weighted by the size of their list.
+function menu_preset_bestof_mode() {
+  reset_ini
+  dialog --clear --ascii-lines --no-cancel \
+         --backtitle "Super Attract Mode" --title "[ BEST OF MODE ]" \
+         --msgbox "Best of mode plays only the best games of each system: the top 100 for big libraries, the top 50, 20 or 10 for smaller ones.\n\nSystems with longer lists come up more often. Your corelist, rating and exclusion settings still apply." \
+         0 0
+  samini_mod mode bestof
+  get_bestof_lists
   tmp_reset
   sam_menu_start; return
 }
@@ -1025,7 +1040,7 @@ function menu_rating() {
 #-------------------------------------------------------------------------------
 # key|kind|choices|label   kind: bool, num, choice (choices space separated)
 SAM_SETTINGS=(
-  "mode|choice|normal goat m82 video commercials|Game mode (video: SAM video; commercials: then their game)"
+  "mode|choice|normal goat bestof m82 video commercials|Game mode (video: SAM video; commercials: then their game)"
   "samtimeout|num||Idle seconds before SAM starts"
   "gametimer|num||Seconds per game"
   "menuonly|bool||Start SAM only from the menu"
