@@ -33,6 +33,7 @@ samd assumes when a key is absent.
 | Key | Shipped | If missing | Read by | Meaning |
 |---|---|---|---|---|
 | `samtimeout` | `60` | 60 | samd | Seconds without input before SAM starts. The current core (or menu) must also have been loaded for over a minute |
+| `autoplay` | `""` | not recorded | bash | The user's autoplay choice, set by Enable (`Yes`) and Disable (`No`). The menu, samd's start and Update SAM put SAM's `user-startup.sh` line back when it is `Yes` and the line is gone (another program rewrote the file), leave it off for `No`, and with nothing recorded and no line the menu asks once. The line itself is what starts SAM at boot |
 | `menuonly` | `Yes` | yes | samd | Start only while the MiSTer menu shows. `No`: also from a core left alone |
 | `gametimer` | `180` | 120 | samd | Seconds per game |
 | `roulettetimer` | `500` | | menu | The "Custom" time in Game Roulette, in seconds |

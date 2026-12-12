@@ -34,6 +34,12 @@ engine, the menu, controller maps, game lists and ratings) and puts
 `/media/fat/linux/user-startup.sh`, so SAM is ready at every boot. That is
 **autoplay**.
 
+SAM remembers whether you turned autoplay on or off (`autoplay=` in
+`MiSTer_SAM.ini`). Other programs sometimes rewrite `user-startup.sh` and drop
+SAM's line. If autoplay was on, SAM puts the line back the next time it starts or
+you open its menu. If you turned it off, it stays off. On an older install that
+has no choice recorded yet, the menu asks you once.
+
 ### Offline installation
 
 Download the project as a zip (**Code → Download ZIP** on GitHub), then:

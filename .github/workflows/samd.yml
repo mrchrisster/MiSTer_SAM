@@ -69,6 +69,9 @@ jobs:
       - name: MiSTer_SAM_on.sh with samd (fake /media/fat, as root)
         working-directory: .
         run: sudo env "PATH=$PATH" "GOCACHE=$(go env GOCACHE)" "GOMODCACHE=$(go env GOMODCACHE)" samd/test/bridge.sh
+      - name: Autoplay in user-startup.sh (fake /media/fat, as root)
+        working-directory: .
+        run: sudo samd/test/autoplay.sh
 
       - name: Build for MiSTer (ARMv7, static)
         run: |

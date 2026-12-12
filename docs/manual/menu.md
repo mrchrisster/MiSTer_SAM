@@ -11,7 +11,9 @@ keys) to move, **A** (or Enter) to select, **B** (or Esc) to go back. Over SSH, 
 The three lines at the top always say what SAM is doing:
 
 - **SAM IS PLAYING** and the game on screen (or *SAM IS STOPPED*).
-- **AUTOPLAY ON / OFF**: whether SAM starts by itself, and after how long.
+- **AUTOPLAY ON / OFF**: whether SAM starts by itself, and after how long. If autoplay
+  is off and you never chose that (another program removed it), the menu asks once
+  whether to turn it back on.
 - The current **Mode**, **Game time** and **Mute** setting.
 
 SAM keeps playing while the menu is open. **Changes apply from the next game**: no

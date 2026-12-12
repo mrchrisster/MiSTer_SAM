@@ -1211,6 +1211,7 @@ function samd_migrate_mode() {
 
 function samd_daemon() {
 	samd_running && return 0
+	autoplay_check
 	samd_migrate_mode
 	music_upgrade
 	tmux kill-session -t MCP &>/dev/null
@@ -1497,6 +1498,9 @@ function sam_menu() {
   load_menu_if_needed
   # One SAM menu per terminal.
   sam_menu_single
+  # Autoplay as the user chose it; an install with no choice recorded and
+  # no line is asked once.
+  autoplay_check ask
 
   # If you were exporting CORE_PRETTY for the menu script, that logic can stay
   # in your new load_menu_if_needed() function or here. Let's assume
@@ -1561,9 +1565,11 @@ function sam_menu_status() {
   local st line auto
   # The old pre-menu's facts, in colour at the top (dialog --colors:
   # \Zb bold, \Z2 green, \Z1 red, \Z3 yellow, \Zn back to normal).
+  # An active line, not just the name (a commented-out line is off).
   local us=""
   [ -r "${userstartup}" ] && us=$(<"${userstartup}")
-  if [[ "${us,,}" == *mister_sam* ]]; then
+  us=${us//$'\r'/}
+  if [[ $'\n'"${us,,}" =~ $'\n'[^#$'\n']*mister_sam_init ]]; then
     auto="\Zb\Z2AUTOPLAY ON\Zn  starts after ${samtimeout:-60} s idle"
     [[ "${menuonly,,}" == y* ]] && auto+=" on the menu"
   else
@@ -2504,6 +2510,143 @@ function sam_monitor() {
 	samd_monitor
 }
 
+# ======== Autoplay: SAM's line in user-startup.sh ========
+# Autoplay is the line in /media/fat/linux/user-startup.sh that starts
+# MiSTer_SAM_init at boot. The user's choice is recorded in the ini
+# (autoplay="Yes"/"No", by Enable and Disable), so a line another program
+# took out (Pinedra's or other tools' rewrites of the file, 2026-12) is put
+# back when the user had it on, and never when they turned it off.
+declare -g autoplay_cmt="# Startup MiSTer_SAM - Super Attract Mode"
+
+# autoplay_active: user-startup.sh has an active (not commented-out) line
+# that starts SAM's init. A comment naming SAM alone does not count.
+function autoplay_active() {
+	[ -r "${userstartup}" ] || return 1
+	tr -d '\r' < "${userstartup}" | grep -qiE '^[^#]*mister_sam_init'
+}
+
+# autoplay_state prints on, off, or broken: the line is there but the file
+# has Windows line endings or a byte order mark, so the boot cannot run it.
+function autoplay_state() {
+	autoplay_active || { echo off; return 0; }
+	if grep -q $'\r' "${userstartup}" 2>/dev/null || [ "$(head -c 3 "${userstartup}" 2>/dev/null)" = $'\xef\xbb\xbf' ]; then
+		echo broken
+	else
+		echo on
+	fi
+}
+
+# autoplay_rewrite add|remove writes user-startup.sh with SAM's lines taken
+# out (any line naming mister_sam, in any case) and, for add, put in again
+# right below the #! line, so that nothing before them (an exit, a program
+# that does not return) keeps SAM from starting. Windows line endings and a
+# byte order mark are taken out of every line: the boot cannot run them. A
+# missing file is made (from MiSTer's template when there is one). Fails
+# when the file cannot be written.
+function autoplay_rewrite() {
+	local mode="$1" f="${userstartup}" tmp="${userstartup}.sam"
+	local line="[[ -e ${mrsampath}/MiSTer_SAM_init ]] && ${mrsampath}/MiSTer_SAM_init \$1 &"
+	if [ ! -f "${f}" ]; then
+		[ "${mode}" = add ] || return 0
+		mkdir -p "${f%/*}" || return 1
+		if [ -f "${userstartuptpl}" ]; then
+			cp "${userstartuptpl}" "${f}" || return 1
+		else
+			printf '#!/bin/sh\n' > "${f}" || return 1
+		fi
+	fi
+	# LC_ALL=C: byte-wise, so a byte order mark is three bytes in gawk too.
+	LC_ALL=C awk -v mode="${mode}" -v cmt="${autoplay_cmt}" -v line="${line}" '
+		{ gsub(/\r/, "") }
+		NR == 1 && substr($0, 1, 3) == "\357\273\277" { $0 = substr($0, 4) }
+		tolower($0) ~ /mister_sam/ { next }
+		mode == "add" && !done && NR == 1 && /^#!/ { print; print ""; print cmt; print line; done = 1; next }
+		mode == "add" && !done { print cmt; print line; print ""; done = 1 }
+		{ print }
+		END { if (mode == "add" && !done) { print cmt; print line } }' "${f}" > "${tmp}" || { rm -f "${tmp}"; return 1; }
+	if cmp -s "${f}" "${tmp}"; then
+		rm -f "${tmp}"
+		return 0
+	fi
+	# exFAT: remove before the rename, as a rename over a file leaks space.
+	rm -f "${f}" && mv "${tmp}" "${f}" || return 1
+	sync
+}
+
+# autoplay_record Yes|No keeps the user's choice in the ini.
+function autoplay_record() {
+	[ -f "${samini_file}" ] || return 0
+	samini_mod autoplay "$1" "${samini_file}"
+}
+
+function autoplay_wanted() {
+	local v
+	v=$(sed -n 's/^autoplay="\{0,1\}\([^"]*\).*/\1/p' "${samini_file}" 2>/dev/null | head -1)
+	echo "${v,,}"
+}
+
+function autoplay_log() {
+	echo "$(date +%T) autoplay: $*" >> "${samd_log}" 2>/dev/null
+}
+
+# autoplay_check makes Autoplay what the user chose. Line there: on, and
+# recorded so. Missing: put back when the ini says Yes (another program
+# took it out), left off for No; with nothing recorded (an install from
+# before the ini had autoplay=), the menu (autoplay_check ask) asks once.
+# A line the boot cannot run (Windows line endings) is repaired unless the
+# user chose No. Runs when the menu opens, when samd starts and after an
+# update.
+function autoplay_check() {
+	local ask="$1" want st
+	[ -f "${samini_file}" ] || return 0
+	want=$(autoplay_wanted)
+	st=$(autoplay_state)
+	case "${st}" in
+		on)
+			[ "${want}" = yes ] || autoplay_record Yes
+			;;
+		broken)
+			[ "${want}" = no ] && return 0
+			if autoplay_rewrite add; then
+				autoplay_log "${userstartup} had Windows line endings or a byte order mark: repaired"
+				autoplay_record Yes
+			fi
+			;;
+		off)
+			case "${want}" in
+				yes)
+					if autoplay_rewrite add; then
+						autoplay_log "SAM's line was missing from ${userstartup} (another program took it out): put back"
+					else
+						autoplay_log "SAM's line is missing from ${userstartup} and it cannot be written"
+					fi
+					;;
+				no) ;;
+				*) [ "${ask}" = ask ] && autoplay_ask ;;
+			esac
+			;;
+	esac
+	return 0
+}
+
+# autoplay_ask: the menu's one question for an install with no recorded
+# choice and no line.
+function autoplay_ask() {
+	command -v dialog >/dev/null && [ -t 0 ] && [ -t 1 ] || return 0
+	if dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ Autoplay ]" \
+	          --yesno "Autoplay is off: SAM won't start by itself when the MiSTer is idle.\n\nTurn Autoplay on?" 0 0; then
+		if autoplay_rewrite add; then
+			autoplay_record Yes
+		else
+			dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ Autoplay ]" \
+			       --msgbox "Could not write ${userstartup}. Autoplay is still off." 0 0
+		fi
+	else
+		autoplay_record No
+	fi
+	clear
+}
+
 function sam_enable() { # Enable autoplay
 	echo -n " Enabling MiSTer SAM Autoplay..."
 
@@ -2521,21 +2664,17 @@ function sam_enable() { # Enable autoplay
 		[ "$RO_ROOT" == "true" ] && mount / -o remount,ro
 	fi
 
-	# Add new startup way
-	if [ ! -e "${userstartup}" ] && [ -e /etc/init.d/S99user ]; then
-		if [ -e "${userstartuptpl}" ]; then
-			echo "Copying ${userstartuptpl} to ${userstartup}"
-			cp "${userstartuptpl}" "${userstartup}"
-			sleep 1
-		else
-			echo "Building ${userstartup}"
+	# SAM's line in user-startup.sh, first below the #! line (a file made
+	# when there is none, Windows line endings taken out).
+	if [ "$(autoplay_state)" != on ]; then
+		echo -e "Adding SAM to ${userstartup}\n"
+		if ! autoplay_rewrite add || ! autoplay_active; then
+			echo " Could not write ${userstartup}: Autoplay is NOT on."
+			sleep 10
+			exit 1
 		fi
 	fi
-	if [ "$(grep -ic "mister_sam" ${userstartup})" = "0" ]; then
-		echo -e "Adding SAM to ${userstartup}\n"
-		echo -e "\n# Startup MiSTer_SAM - Super Attract Mode" >>${userstartup}
-		echo -e "[[ -e ${mrsampath}/MiSTer_SAM_init ]] && ${mrsampath}/MiSTer_SAM_init \$1 &" >>"${userstartup}"
-	fi
+	autoplay_record Yes
 	echo "SAM install complete."
 	echo -e "\n\n\n"
 	source "${samini_file}"
@@ -2576,7 +2715,8 @@ function sam_disable() { # Disable autoplay
 		killall -q samd 2>/dev/null
 	fi
 	there_can_be_only_one
-	sed -i '/MiSTer_SAM/d' ${userstartup}
+	autoplay_rewrite remove
+	autoplay_record No
 	: > /tmp/ACTIVEGAME
 	sync
 	echo " Done."
@@ -3612,7 +3752,10 @@ function sam_update() { # sam_update (next command)
 
 	# The old engine was stopped: start samd in its place if SAM starts
 	# at boot, so attract mode carries on without a reboot.
-	if [ "${old_engine:-0}" = 1 ] && grep -q "MiSTer_SAM" "${userstartup}" 2>/dev/null; then
+	# Autoplay as the user chose it (a line another program took out is put
+	# back when the ini says autoplay="Yes").
+	autoplay_check
+	if [ "${old_engine:-0}" = 1 ] && autoplay_active; then
 		samd_daemon
 	fi
 	rm -rf "${sam_bundle}"
