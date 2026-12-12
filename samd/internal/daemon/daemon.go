@@ -43,6 +43,7 @@ const (
 	IniPath    = Mister + "/Scripts/MiSTer_SAM.ini"
 	Gamelists  = SamDir + "/SAM_Gamelists"
 	Rated      = SamDir + "/SAM_Rated"
+	Bestof     = SamDir + "/SAM_Bestof"
 	SessionDir = "/tmp/.SAM_List"
 	TmpDir     = "/tmp/.SAM_tmp"
 	ConfigDir  = Mister + "/config"
@@ -553,6 +554,15 @@ func (d *Daemon) build() (*session.Session, error) {
 		corelist, sources = modes.GOAT(text, func(core string) []string { return d.master(store, b, core) })
 		mode, fallback = "goat", nil
 	}
+	var bestof *bestofLists
+	if v.Bool("sam_bestof", false) && mode != "goat" {
+		bestof = d.bestofLists(corelist)
+		if len(bestof.cores) == 0 {
+			return nil, errors.New("best-of mode: no best-of list for any core of the corelist (Update SAM fetches them)")
+		}
+		corelist, mode = bestof.cores, "bestof"
+		fallback = nil
+	}
 	bgmOn := musicOn(v)
 	if bgmOn {
 		// As main: N64 and PSX games don't mix with background music.
@@ -565,7 +575,8 @@ func (d *Daemon) build() (*session.Session, error) {
 	pk := picker.New(picker.Config{
 		Corelist:        corelist,
 		Norepeat:        v.Bool("norepeat", true),
-		CoreWeight:      v.Bool("coreweight", false),
+		CoreWeight:      v.Bool("coreweight", false) || bestof != nil,
+		WeightNoRepeat:  bestof != nil,
 		Sources:         sources,
 		Custom:          custom,
 		Filters:         picker.FiltersFromIni(v, d.o.Gamelists, d.j(Rated)),
@@ -577,6 +588,8 @@ func (d *Daemon) build() (*session.Session, error) {
 		Fallback:        fallback,
 		FallbackWhy:     from,
 		Exists:          func(p string) bool { _, err := os.Stat(root + p); return err == nil },
+		Transform:       bestof.transform(),
+		Weight:          bestof.weight(),
 		Log:             d.o.Log,
 	})
 

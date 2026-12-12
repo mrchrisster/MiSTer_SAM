@@ -27,9 +27,12 @@ type Store interface {
 
 // Config is what a session's picker needs.
 type Config struct {
-	Corelist       []string
-	Norepeat       bool
-	CoreWeight     bool
+	Corelist   []string
+	Norepeat   bool
+	CoreWeight bool
+	// WeightNoRepeat keeps CoreWeight from picking the core that just
+	// played (best-of mode); main's coreweight could repeat it.
+	WeightNoRepeat bool
 	DisableCoreDel bool // keep repeating cores instead of rotating through all
 	Retries        int  // games tried per core before it is dropped; main: 3
 	// Sources are session lists set up before start, such as a category
@@ -38,7 +41,15 @@ type Config struct {
 	// Custom marks the cores whose source is the user's own list
 	// (CustomSources): a missing game there is skipped, never a reason to
 	// rebuild the full list.
-	Custom  map[string]bool
+	Custom map[string]bool
+	// Transform, when set, narrows a core's full list before the filters
+	// (best-of mode: the games on the core's best-of list). Unlike
+	// Sources it runs when the list is first needed, so the scans stay in
+	// the background.
+	Transform func(core string, games []string) []string
+	// Weight, when set, is a core's odds for CoreWeight instead of the
+	// size of its shuffle list, so picking needs no list that isn't built.
+	Weight  func(core string) int
 	Filters func(core string) lists.Filters
 	Build   func(core string) ([]string, error)
 	// Quick, when set, lists a few of a core's games without a full scan
@@ -245,7 +256,11 @@ func (p *Picker) pickCore() string {
 		}
 	}
 	if p.cfg.CoreWeight {
-		return p.weighted(p.active)
+		from := p.active
+		if p.cfg.WeightNoRepeat && len(from) > 1 {
+			from = remove(from, p.last)
+		}
+		return p.weighted(from)
 	}
 	return p.rotation[p.cfg.Rand.IntN(len(p.rotation))]
 }
@@ -255,7 +270,12 @@ func (p *Picker) weighted(from []string) string {
 	total := 0
 	weights := make([]int, len(from))
 	for i, c := range from {
-		n := len(p.sessionList(c))
+		var n int
+		if p.cfg.Weight != nil {
+			n = p.cfg.Weight(c)
+		} else {
+			n = len(p.sessionList(c))
+		}
 		if n == 0 {
 			n = 1
 		}
@@ -270,6 +290,19 @@ func (p *Picker) weighted(from []string) string {
 		x -= w
 	}
 	return from[len(from)-1]
+}
+
+// source is the list a core's shuffle list is filtered from: its session
+// source, or its full list through Transform.
+func (p *Picker) source(core string) []string {
+	if src, ok := p.cfg.Sources[core]; ok {
+		return src
+	}
+	games := p.master(core)
+	if p.cfg.Transform != nil && len(games) > 0 {
+		games = p.cfg.Transform(core, games)
+	}
+	return games
 }
 
 func (p *Picker) master(core string) []string {
@@ -369,7 +402,11 @@ func (p *Picker) first() (Pick, bool) {
 	if p.cfg.Quick == nil || !contains(p.active, "arcade") {
 		return Pick{}, false
 	}
-	games := lists.Apply(p.cfg.Quick("arcade"), p.cfg.Filters("arcade")).Games
+	quick := p.cfg.Quick("arcade")
+	if p.cfg.Transform != nil {
+		quick = p.cfg.Transform("arcade", quick)
+	}
+	games := lists.Apply(quick, p.cfg.Filters("arcade")).Games
 	c, _ := cores.Get("arcade")
 	for len(games) > 0 {
 		i := p.cfg.Rand.IntN(len(games))
@@ -433,11 +470,7 @@ func (p *Picker) Playable(core string) []string {
 	if l, ok := p.playable[core]; ok {
 		return l
 	}
-	src, ok := p.cfg.Sources[core]
-	if !ok {
-		src = p.master(core)
-	}
-	l := lists.Apply(src, p.cfg.Filters(core)).Games
+	l := lists.Apply(p.source(core), p.cfg.Filters(core)).Games
 	if len(l) > 0 {
 		// An empty list may be a scan that has not finished: try again.
 		if p.playable == nil {
@@ -453,11 +486,7 @@ func (p *Picker) sessionList(core string) []string {
 	if l := p.session[core]; len(l) > 0 {
 		return l
 	}
-	src, ok := p.cfg.Sources[core]
-	if !ok {
-		src = p.master(core)
-	}
-	r := lists.Apply(src, p.cfg.Filters(core))
+	r := lists.Apply(p.source(core), p.cfg.Filters(core))
 	for _, n := range r.Notes {
 		p.cfg.Log("%s: %s", core, n)
 	}

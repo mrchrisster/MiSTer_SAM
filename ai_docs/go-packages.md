@@ -184,7 +184,10 @@ screen and launch the one before. Amiga games (no path) are passed over.
 ## internal/modes
 
 `GOAT(text, master)` turns `sam_goat_list.txt` into a corelist and per-core
-lists. `M82` (`BuildM82`, `Next`, `Extend`, `Skip`): the kiosk sequence, implementing
+lists. `BestOf(text, games)` matches a best-of list against a core's full list
+(exact titles by `TitleKey`, one copy each by `copyScore`); the daemon's
+`bestofLists` passes it to the picker as `Transform`, with `Weight` (matched games,
+or the list's titles before the core's list is built) and `WeightNoRepeat`. `M82` (`BuildM82`, `Next`, `Extend`, `Skip`): the kiosk sequence, implementing
 `session.Picker`; the old behaviour it matches is in `m82.md`.
 
 ## internal/video
