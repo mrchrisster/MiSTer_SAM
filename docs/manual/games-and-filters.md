@@ -156,7 +156,8 @@ plays with sound.
   after) and plays what you set up there: its playlist, loop playback, and `X03_`-style
   repeat names.
 - **tty2oled** ([MiSTer_tty2oled](https://github.com/venice1200/MiSTer_tty2oled/)):
-  **Add-ons → Enable TTY2OLED** shows the system logo and scrolls each game's name.
+  **Add-ons → Enable TTY2OLED** shows the system logo and scrolls each game's name
+  ([setup and settings](tty2oled.md)).
 
 ## New games, USB drives and network shares
 

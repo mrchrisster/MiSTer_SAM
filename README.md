@@ -33,7 +33,9 @@ https://github.com/user-attachments/assets/b6f267fc-cf3d-45da-8d48-3d6ad1f1732e
 - [Buttons and controllers](docs/manual/controls.md)
 
 **Beyond the TV**
-- [Remote control (SSH, socket, Echo Show)](docs/manual/remote-control.md)
+- 📟 [tty2oled display](docs/manual/tty2oled.md)
+- 📱 [Echo Show now playing](docs/manual/remote-control.md#a-now-playing-screen-on-an-echo-show)
+- [Remote control (SSH, socket)](docs/manual/remote-control.md)
 
 **Reference**
 - [Every ini setting](ai_docs/settings.md)
@@ -175,7 +177,7 @@ whose name contains "M82 Game". **[Read more](docs/manual/m82.md)**
 - **Sound your way**: muted (default), muted per core, or with sound;
   [music](docs/manual/music.md) from `/media/fat/music` or an internet radio station
   (an 80s station built in), with the games silenced underneath.
-- **tty2oled**: the core and game name on a [tty2oled](https://github.com/venice1200/MiSTer_tty2oled/) display.
+- **tty2oled**: the core and game name on a small OLED display ([more](docs/manual/tty2oled.md)).
 - **Game search**: find any game in your library from the SAM controller and play it next.
 
 ## Supported systems
