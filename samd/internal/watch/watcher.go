@@ -388,13 +388,21 @@ func (w *Watcher) Idle() (left time.Duration, why string, ok bool) {
 	return left, why, true
 }
 
-// coveredAt is the last time a SAM session had a game on the screen (now
-// while one runs); zero if none has, or no Covered hook is set.
+// coveredAt is the last time something else took the screen from a script
+// on the console: a SAM session (now while one runs) or a core load, which
+// starts a new Main (the menu after a game included). Main's start time
+// needs no memory, so it holds across a samd restart (an update) too.
 func (w *Watcher) coveredAt() time.Time {
-	if w.cfg.Covered == nil {
-		return time.Time{}
+	var at time.Time
+	if w.cfg.Covered != nil {
+		at = w.cfg.Covered()
 	}
-	return w.cfg.Covered()
+	if w.cfg.Main != nil {
+		if since := w.cfg.Main().Since; since.After(at) {
+			at = since
+		}
+	}
+	return at
 }
 
 // idleLoop starts SAM after samtimeout without input, like main's MCP.
