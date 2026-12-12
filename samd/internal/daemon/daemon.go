@@ -89,6 +89,9 @@ type Daemon struct {
 
 	mu  sync.Mutex
 	cur *session.Session
+	// lastSession is when the last session ended (SAM's game left the
+	// screen), for the watcher's Covered.
+	lastSession time.Time
 	// failed is why the last session ended on an error, until a game
 	// launches again; failedAt when (status: stopped_error).
 	failed   string
@@ -279,6 +282,16 @@ func (d *Daemon) startWatcher(ctx context.Context) error {
 			defer d.mu.Unlock()
 			return d.cur != nil
 		},
+		// A SAM script on the console older than this is hidden behind
+		// the game that ran since: it doesn't hold the idle start.
+		Covered: func() time.Time {
+			d.mu.Lock()
+			defer d.mu.Unlock()
+			if d.cur != nil {
+				return time.Now()
+			}
+			return d.lastSession
+		},
 		Prepare:      d.prepare,
 		PrepareAhead: prepareAhead,
 		StartSAM: func(context.Context) error {
@@ -404,6 +417,7 @@ func (d *Daemon) startGame(core, path string, idle bool) error {
 		}
 		d.mu.Lock()
 		d.cur = nil
+		d.lastSession = time.Now()
 		if err != nil && d.ctx.Err() == nil {
 			d.failed, d.failedAt = err.Error(), time.Now()
 		}

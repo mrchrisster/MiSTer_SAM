@@ -76,8 +76,12 @@ func IdleLeft(s IdleState, r IdleRules) (time.Duration, string) {
 // would close). A SAM menu open over SSH does not block (SAM plays on while
 // it is open anyway, and one left behind by a dropped connection held SAM
 // off for good, 2026-12-12), nor does the script's background work (list
-// checks, the video player's download), whose input is /dev/null.
-func blockingProcess(procDir string, self int) (string, int) {
+// checks, the video player's download), whose input is /dev/null. A script
+// on the console that started before covered (the last time a SAM session
+// ran) does not block either: a game has been on the screen since, so it
+// waits unseen behind it (a menu from Scripts while SAM was started from
+// it or over SSH, 2026-12-12). A zero covered means none ran.
+func blockingProcess(procDir string, self int, covered time.Time) (string, int) {
 	entries, err := os.ReadDir(procDir)
 	if err != nil {
 		return "", 0
@@ -96,7 +100,7 @@ func blockingProcess(procDir string, self int) (string, int) {
 		if !blocks(prog) {
 			continue
 		}
-		if strings.Contains(prog, "mister_sam_on") && !samScriptBlocks(args, procDir+"/"+e.Name()) {
+		if strings.Contains(prog, "mister_sam_on") && !samScriptBlocks(args, procDir+"/"+e.Name(), procDir, covered) {
 			continue
 		}
 		return strings.ToLower(strings.Join(args, " ")), pid
@@ -105,8 +109,8 @@ func blockingProcess(procDir string, self int) (string, int) {
 }
 
 // samScriptBlocks says whether a MiSTer_SAM_on.sh process holds the idle
-// start: an update, or the script on the MiSTer's own console.
-func samScriptBlocks(args []string, dir string) bool {
+// start: an update, or the script showing on the MiSTer's own console.
+func samScriptBlocks(args []string, dir, procDir string, covered time.Time) bool {
 	for _, a := range args {
 		switch strings.ToLower(a) {
 		case "update", "autoconfig", "defaultb", "default":
@@ -117,7 +121,54 @@ func samScriptBlocks(args []string, dir string) bool {
 	if err != nil {
 		return false // gone, or not ours to read: nothing to wait for
 	}
-	return strings.HasPrefix(in, "/dev/tty") || strings.HasPrefix(in, "/dev/console")
+	if !strings.HasPrefix(in, "/dev/tty") && !strings.HasPrefix(in, "/dev/console") {
+		return false
+	}
+	if covered.IsZero() {
+		return true
+	}
+	started, ok := procStart(procDir, dir)
+	return !ok || started.After(covered)
+}
+
+// clockTicks is USER_HZ, 100 on the MiSTer's kernel (and on every Linux
+// for /proc's purposes).
+const clockTicks = 100
+
+// procStart is when the process in dir started: its stat's starttime (in
+// clock ticks after boot) on top of /proc/stat's btime.
+func procStart(procDir, dir string) (time.Time, bool) {
+	b, err := os.ReadFile(dir + "/stat")
+	if err != nil {
+		return time.Time{}, false
+	}
+	// The command in parentheses may hold spaces: count from after it.
+	i := strings.LastIndexByte(string(b), ')')
+	if i < 0 {
+		return time.Time{}, false
+	}
+	f := strings.Fields(string(b)[i+1:])
+	if len(f) < 20 {
+		return time.Time{}, false
+	}
+	ticks, err := strconv.ParseInt(f[19], 10, 64)
+	if err != nil {
+		return time.Time{}, false
+	}
+	st, err := os.ReadFile(procDir + "/stat")
+	if err != nil {
+		return time.Time{}, false
+	}
+	for _, l := range strings.Split(string(st), "\n") {
+		if v, ok := strings.CutPrefix(l, "btime "); ok {
+			bt, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64)
+			if err != nil {
+				return time.Time{}, false
+			}
+			return time.Unix(bt, 0).Add(time.Duration(ticks) * time.Second / clockTicks), true
+		}
+	}
+	return time.Time{}, false
 }
 
 // program is the base name, lower case, of what a command line runs: the

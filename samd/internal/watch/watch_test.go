@@ -56,7 +56,7 @@ func TestBlockingProcess(t *testing.T) {
 	}
 	none := func(what string) {
 		t.Helper()
-		if p, _ := blockingProcess(proc, 50); p != "" {
+		if p, _ := blockingProcess(proc, 50, time.Time{}); p != "" {
 			t.Errorf("%s blocked: %q", what, p)
 		}
 	}
@@ -64,13 +64,13 @@ func TestBlockingProcess(t *testing.T) {
 	mk(50, "/dev/null", "/media/fat/Scripts/.MiSTer_SAM/samd", "watch")
 	none("nothing")
 	mk(60, "/dev/pts/0", "/bin/bash", "/media/fat/Scripts/update_all.sh")
-	if p, pid := blockingProcess(proc, 50); !strings.Contains(p, "update_all") || pid != 60 {
+	if p, pid := blockingProcess(proc, 50, time.Time{}); !strings.Contains(p, "update_all") || pid != 60 {
 		t.Errorf("updater: %q %d", p, pid)
 	}
 	rm(60)
 	// SAM's script on the MiSTer's own screen (the menu from Scripts).
 	mk(70, "/dev/tty2", "bash", "/media/fat/Scripts/MiSTer_SAM_on.sh")
-	if p, pid := blockingProcess(proc, 50); p == "" || pid != 70 {
+	if p, pid := blockingProcess(proc, 50, time.Time{}); p == "" || pid != 70 {
 		t.Errorf("SAM menu on the console: %q %d", p, pid)
 	}
 	rm(70)
@@ -82,7 +82,7 @@ func TestBlockingProcess(t *testing.T) {
 	rm(80, 81, 82)
 	// An update blocks wherever it runs, in the background too.
 	mk(83, "/dev/null", "/tmp/MiSTer_SAM_on.sh", "update")
-	if p, _ := blockingProcess(proc, 50); p == "" {
+	if p, _ := blockingProcess(proc, 50, time.Time{}); p == "" {
 		t.Error("SAM's update")
 	}
 	rm(83)
@@ -93,6 +93,28 @@ func TestBlockingProcess(t *testing.T) {
 	mk(92, "/dev/null", "/bin/bash", "/media/fat/Scripts/MiSTer_SAM_on.sh", "bootstart")
 	mk(93, "", "/bin/bash", "/media/fat/Scripts/MiSTer_SAM_on.sh")
 	none("SSH menu or background job")
+	rm(90, 91, 92, 93)
+
+	// A menu on the console that a SAM game has covered since it started
+	// waits unseen: it doesn't block. One opened after SAM's last game does.
+	os.WriteFile(filepath.Join(proc, "stat"), []byte("cpu 1 2 3\nbtime 1000000\nprocesses 9\n"), 0o644)
+	mk(95, "/dev/tty2", "/bin/bash", "/media/fat/Scripts/MiSTer_SAM_on.sh")
+	// starttime 5000 ticks = 50 s after boot; the comm holds a space and ')'.
+	os.WriteFile(filepath.Join(proc, "95", "stat"), []byte("95 (MiSTer SAM) x) S 1 95 95 0 -1 4194560 1 0 0 0 0 0 0 0 20 0 1 0 5000 100 200\n"), 0o644)
+	started := time.Unix(1000050, 0)
+	if at, ok := procStart(proc, filepath.Join(proc, "95")); !ok || !at.Equal(started) {
+		t.Fatalf("procStart: %v %v", at, ok)
+	}
+	if p, _ := blockingProcess(proc, 50, started.Add(-time.Minute)); p == "" {
+		t.Error("a menu opened after SAM's last game")
+	}
+	if p, _ := blockingProcess(proc, 50, started.Add(time.Minute)); p != "" {
+		t.Errorf("a menu a game covered since blocked: %q", p)
+	}
+	mk(96, "/dev/null", "/tmp/MiSTer_SAM_on.sh", "update")
+	if p, _ := blockingProcess(proc, 50, started.Add(time.Hour)); p == "" {
+		t.Error("an update, however old")
+	}
 }
 
 // fakeSystem is a /proc, /sys, /dev and /tmp a watcher can run against.

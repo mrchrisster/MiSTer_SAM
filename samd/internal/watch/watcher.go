@@ -38,6 +38,7 @@ type Config struct {
 	Prepare      func()
 	PrepareAhead time.Duration
 	Running      func() bool             // SAM is running or starting: not idle
+	Covered      func() time.Time        // when a session last ran (now while one does)
 	MouseInput   bool                    // watch /dev/input/mice
 	Main         func() mister.MainState // default <Root>/proc
 }
@@ -380,11 +381,20 @@ func (w *Watcher) Idle() (left time.Duration, why string, ok bool) {
 	if why == "" {
 		// The idle start waits for these; say so rather than count down
 		// to a start that won't come.
-		if p, pid := blockingProcess(w.p.J("/proc"), os.Getpid()); p != "" {
+		if p, pid := blockingProcess(w.p.J("/proc"), os.Getpid(), w.coveredAt()); p != "" {
 			return 0, blockingWhy(p, pid), true
 		}
 	}
 	return left, why, true
+}
+
+// coveredAt is the last time a SAM session had a game on the screen (now
+// while one runs); zero if none has, or no Covered hook is set.
+func (w *Watcher) coveredAt() time.Time {
+	if w.cfg.Covered == nil {
+		return time.Time{}
+	}
+	return w.cfg.Covered()
 }
 
 // idleLoop starts SAM after samtimeout without input, like main's MCP.
@@ -423,7 +433,7 @@ func (w *Watcher) idleLoop(ctx context.Context) {
 			continue
 		}
 		w.cfg.Activity.Clear()
-		if p, pid := blockingProcess(w.p.J("/proc"), os.Getpid()); p != "" {
+		if p, pid := blockingProcess(w.p.J("/proc"), os.Getpid(), w.coveredAt()); p != "" {
 			w.cfg.Log("idle, but not starting SAM while this runs (pid %d): %s", pid, p)
 			continue
 		}
@@ -463,7 +473,7 @@ func (w *Watcher) maybePrepare(s IdleState) {
 	if busy || w.cfg.Running != nil && w.cfg.Running() {
 		return
 	}
-	if p, _ := blockingProcess(w.p.J("/proc"), os.Getpid()); p != "" {
+	if p, _ := blockingProcess(w.p.J("/proc"), os.Getpid(), w.coveredAt()); p != "" {
 		return
 	}
 	w.prepared = s.LastActivity
