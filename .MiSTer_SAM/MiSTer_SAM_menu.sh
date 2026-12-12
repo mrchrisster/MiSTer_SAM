@@ -767,7 +767,7 @@ function menu_addons_samd() {
 
     dialog --clear --ascii-lines --no-cancel \
            --backtitle "Super Attract Mode" --title "[ SAMVIDEO, MUSIC & TTY2OLED ]" \
-           --msgbox "Changes saved! They apply the next time SAM starts." 0 0
+           --msgbox "Changes saved! They apply from the next game." 0 0
   done
 }
 
@@ -1013,7 +1013,7 @@ function menu_rating() {
   samini_mod kids_safe No
   rating="${choice}" kids_safe="no"
   dialog --clear --ascii-lines --no-cancel --backtitle "Super Attract Mode" --title "[ Rating filter ]" \
-         --msgbox "Rating filter: ${choice}. It applies the next time SAM starts." 0 0
+         --msgbox "Rating filter: ${choice}. It applies from the next game." 0 0
 }
 
 #-------------------------------------------------------------------------------
