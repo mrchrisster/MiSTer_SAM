@@ -41,36 +41,58 @@ func TestShouldStart(t *testing.T) {
 
 func TestBlockingProcess(t *testing.T) {
 	proc := t.TempDir()
-	mk := func(pid int, cmd ...string) {
-		os.MkdirAll(filepath.Join(proc, fmt.Sprint(pid)), 0o755)
-		os.WriteFile(filepath.Join(proc, fmt.Sprint(pid), "cmdline"), []byte(strings.Join(cmd, "\x00")+"\x00"), 0o644)
+	mk := func(pid int, stdin string, cmd ...string) {
+		dir := filepath.Join(proc, fmt.Sprint(pid))
+		os.MkdirAll(filepath.Join(dir, "fd"), 0o755)
+		os.WriteFile(filepath.Join(dir, "cmdline"), []byte(strings.Join(cmd, "\x00")+"\x00"), 0o644)
+		if stdin != "" {
+			os.Symlink(stdin, filepath.Join(dir, "fd", "0"))
+		}
 	}
-	mk(1, "/sbin/init")
-	mk(50, "/media/fat/Scripts/.MiSTer_SAM/samd", "watch")
-	if p := blockingProcess(proc, 50); p != "" {
-		t.Fatalf("nothing should block: %q", p)
+	rm := func(pids ...int) {
+		for _, p := range pids {
+			os.RemoveAll(filepath.Join(proc, fmt.Sprint(p)))
+		}
 	}
-	mk(60, "/bin/bash", "/media/fat/Scripts/update_all.sh")
-	if p := blockingProcess(proc, 50); !strings.Contains(p, "update_all") {
-		t.Errorf("updater: %q", p)
+	none := func(what string) {
+		t.Helper()
+		if p, _ := blockingProcess(proc, 50); p != "" {
+			t.Errorf("%s blocked: %q", what, p)
+		}
 	}
-	os.RemoveAll(filepath.Join(proc, "60"))
-	mk(70, "bash", "/media/fat/Scripts/MiSTer_SAM_on.sh", "loop_core")
-	if p := blockingProcess(proc, 50); p == "" {
-		t.Error("SAM running")
+	mk(1, "/dev/console", "/sbin/init")
+	mk(50, "/dev/null", "/media/fat/Scripts/.MiSTer_SAM/samd", "watch")
+	none("nothing")
+	mk(60, "/dev/pts/0", "/bin/bash", "/media/fat/Scripts/update_all.sh")
+	if p, pid := blockingProcess(proc, 50); !strings.Contains(p, "update_all") || pid != 60 {
+		t.Errorf("updater: %q %d", p, pid)
 	}
-	os.RemoveAll(filepath.Join(proc, "70"))
+	rm(60)
+	// SAM's script on the MiSTer's own screen (the menu from Scripts).
+	mk(70, "/dev/tty2", "bash", "/media/fat/Scripts/MiSTer_SAM_on.sh")
+	if p, pid := blockingProcess(proc, 50); p == "" || pid != 70 {
+		t.Errorf("SAM menu on the console: %q %d", p, pid)
+	}
+	rm(70)
 	// Commands that only name such a file don't block.
-	mk(80, "cp", "/media/fat/Scripts/MiSTer_SAM.ini", "/tmp/MiSTer_SAM.ini.after_update")
-	mk(81, "tail", "-f", "/media/fat/Scripts/MiSTer_SAM_on.sh")
-	mk(82, "/bin/bash", "-c", "echo update")
-	if p := blockingProcess(proc, 50); p != "" {
-		t.Errorf("a command naming the files blocked: %q", p)
+	mk(80, "/dev/pts/1", "cp", "/media/fat/Scripts/MiSTer_SAM.ini", "/tmp/MiSTer_SAM.ini.after_update")
+	mk(81, "/dev/pts/1", "tail", "-f", "/media/fat/Scripts/MiSTer_SAM_on.sh")
+	mk(82, "/dev/pts/1", "/bin/bash", "-c", "echo update")
+	none("a command naming the files")
+	rm(80, 81, 82)
+	// An update blocks wherever it runs, in the background too.
+	mk(83, "/dev/null", "/tmp/MiSTer_SAM_on.sh", "update")
+	if p, _ := blockingProcess(proc, 50); p == "" {
+		t.Error("SAM's update")
 	}
-	mk(83, "/media/fat/Scripts/MiSTer_SAM_on.sh", "update")
-	if p := blockingProcess(proc, 50); p == "" {
-		t.Error("the script run directly")
-	}
+	rm(83)
+	// A SAM menu over SSH (one a dropped connection left behind too), the
+	// script's background jobs, and one whose fd can't be read don't.
+	mk(90, "/dev/pts/3", "/bin/bash", "/media/fat/Scripts/MiSTer_SAM_on.sh")
+	mk(91, "/dev/pts/3", "/bin/bash", "/media/fat/Scripts/MiSTer_SAM_on.sh", "menu")
+	mk(92, "/dev/null", "/bin/bash", "/media/fat/Scripts/MiSTer_SAM_on.sh", "bootstart")
+	mk(93, "", "/bin/bash", "/media/fat/Scripts/MiSTer_SAM_on.sh")
+	none("SSH menu or background job")
 }
 
 // fakeSystem is a /proc, /sys, /dev and /tmp a watcher can run against.

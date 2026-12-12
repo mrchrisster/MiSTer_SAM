@@ -34,4 +34,7 @@ func TestBlockingName(t *testing.T) {
 	if n := blockingName("python3 /tmp/update_all.py"); n != "update_all.py" {
 		t.Fatalf("got %q", n)
 	}
+	if w := blockingWhy("/bin/bash /media/fat/scripts/mister_sam_on.sh", 1234); w != "when mister_sam_on.sh ends (pid 1234)" {
+		t.Fatalf("got %q", w)
+	}
 }

@@ -380,8 +380,8 @@ func (w *Watcher) Idle() (left time.Duration, why string, ok bool) {
 	if why == "" {
 		// The idle start waits for these; say so rather than count down
 		// to a start that won't come.
-		if p := blockingProcess(w.p.J("/proc"), os.Getpid()); p != "" {
-			return 0, "when " + blockingName(p) + " ends", true
+		if p, pid := blockingProcess(w.p.J("/proc"), os.Getpid()); p != "" {
+			return 0, blockingWhy(p, pid), true
 		}
 	}
 	return left, why, true
@@ -423,8 +423,8 @@ func (w *Watcher) idleLoop(ctx context.Context) {
 			continue
 		}
 		w.cfg.Activity.Clear()
-		if p := blockingProcess(w.p.J("/proc"), os.Getpid()); p != "" {
-			w.cfg.Log("idle, but not starting SAM while this runs: %s", p)
+		if p, pid := blockingProcess(w.p.J("/proc"), os.Getpid()); p != "" {
+			w.cfg.Log("idle, but not starting SAM while this runs (pid %d): %s", pid, p)
 			continue
 		}
 		w.cfg.Log("no activity for %s, starting SAM", w.cfg.Rules.Timeout)
@@ -463,7 +463,7 @@ func (w *Watcher) maybePrepare(s IdleState) {
 	if busy || w.cfg.Running != nil && w.cfg.Running() {
 		return
 	}
-	if blockingProcess(w.p.J("/proc"), os.Getpid()) != "" {
+	if p, _ := blockingProcess(w.p.J("/proc"), os.Getpid()); p != "" {
 		return
 	}
 	w.prepared = s.LastActivity

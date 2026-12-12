@@ -1,6 +1,7 @@
 package watch
 
 import (
+	"fmt"
 	"os"
 	"strconv"
 	"strings"
@@ -62,15 +63,24 @@ func IdleLeft(s IdleState, r IdleRules) (time.Duration, string) {
 	return left, ""
 }
 
-// blockingProcess reports whether SAM's own script or an updater is running,
-// in which case main's MCP does not start SAM. Main grepped ps for
-// "mister_sam_on" or "update" anywhere, which also caught a cp or an editor
-// on a file named like that; only the program itself is looked at here: the
-// command, or the script an interpreter runs.
-func blockingProcess(procDir string, self int) string {
+// blockingProcess reports whether an updater, or SAM's script in a place
+// where a starting game would get in the way, is running; main's MCP did
+// not start SAM then. Main grepped ps for "mister_sam_on" or "update"
+// anywhere, which also caught a cp or an editor on a file named like that;
+// only the program itself is looked at here: the command, or the script an
+// interpreter runs. It returns the command line and its pid.
+//
+// MiSTer_SAM_on.sh blocks only while it updates (an update argument) or
+// while it shows on the MiSTer's own screen (its input a console, not an
+// SSH pseudo-terminal: the SAM menu from Scripts, which a starting core
+// would close). A SAM menu open over SSH does not block (SAM plays on while
+// it is open anyway, and one left behind by a dropped connection held SAM
+// off for good, 2026-12-12), nor does the script's background work (list
+// checks, the video player's download), whose input is /dev/null.
+func blockingProcess(procDir string, self int) (string, int) {
 	entries, err := os.ReadDir(procDir)
 	if err != nil {
-		return ""
+		return "", 0
 	}
 	for _, e := range entries {
 		pid, err := strconv.Atoi(e.Name())
@@ -82,11 +92,32 @@ func blockingProcess(procDir string, self int) string {
 			continue
 		}
 		args := strings.Split(strings.TrimRight(string(b), "\x00"), "\x00")
-		if prog := program(args); blocks(prog) {
-			return strings.ToLower(strings.Join(args, " "))
+		prog := program(args)
+		if !blocks(prog) {
+			continue
+		}
+		if strings.Contains(prog, "mister_sam_on") && !samScriptBlocks(args, procDir+"/"+e.Name()) {
+			continue
+		}
+		return strings.ToLower(strings.Join(args, " ")), pid
+	}
+	return "", 0
+}
+
+// samScriptBlocks says whether a MiSTer_SAM_on.sh process holds the idle
+// start: an update, or the script on the MiSTer's own console.
+func samScriptBlocks(args []string, dir string) bool {
+	for _, a := range args {
+		switch strings.ToLower(a) {
+		case "update", "autoconfig", "defaultb", "default":
+			return true
 		}
 	}
-	return ""
+	in, err := os.Readlink(dir + "/fd/0")
+	if err != nil {
+		return false // gone, or not ours to read: nothing to wait for
+	}
+	return strings.HasPrefix(in, "/dev/tty") || strings.HasPrefix(in, "/dev/console")
 }
 
 // program is the base name, lower case, of what a command line runs: the
@@ -119,4 +150,10 @@ func blocks(prog string) bool {
 // blockingName is the program of a blocking command line, for the status.
 func blockingName(cmd string) string {
 	return program(strings.Fields(cmd))
+}
+
+// blockingWhy is the controller's "SAM starts" line for a blocking process:
+// its program and pid, so a stray one can be found and ended.
+func blockingWhy(cmd string, pid int) string {
+	return fmt.Sprintf("when %s ends (pid %d)", blockingName(cmd), pid)
 }
