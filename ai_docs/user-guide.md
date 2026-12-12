@@ -164,7 +164,6 @@ and similar are replaced) and then starts SAM:
 
 | Entry | What it sets |
 |---|---|
-| Default Setting | `mode=normal`: all cores, muted |
 | TV commercials | `mode=commercials`: a commercial, then the advertised game. Installs the H264 video core if needed |
 | GOAT | `mode=goat`: only the curated *Greatest Of All Time attract modes* list |
 | 80s | 80s-era corelist, horizontal arcade only, background music on |
@@ -172,6 +171,7 @@ and similar are replaced) and then starts SAM:
 | Kids | `rating=kids` and a corelist of every core that has a rated list |
 | M82 | `mode=m82`: the NES M82 store kiosk |
 | Game Roulette | Pick a time per game (2 to 30 minutes, or `roulettetimer`). For one session SAM ignores all input and shuffles to a new game when the time is up, with sound on. You play each game until the timer moves on |
+| Default Setting | `mode=normal`: all cores, muted |
 
 ### Cores
 

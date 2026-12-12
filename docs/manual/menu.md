@@ -44,7 +44,6 @@ the defaults for that mode, then starts SAM.
 
 | Entry | Mode |
 |---|---|
-| Default Setting | Every core, muted |
 | Play TV commercials... | [TV Commercials](commercials.md): a commercial, then its game |
 | Play the Greatest of All Time... | [GOAT](goat.md): only the best attract modes |
 | Play 80s Music... | 80s systems, horizontal arcade, music |
@@ -52,6 +51,7 @@ the defaults for that mode, then starts SAM.
 | All-Ages ESRB games only | [Kids Safe](kids-safe.md) |
 | Turn your MiSTer into a NES M82 unit | The [M82 store kiosk](m82.md) |
 | Game Roulette | [Timed random games](game-modes.md#game-roulette) to actually play |
+| Default Setting | Every core, muted |
 
 ## Cores
 
