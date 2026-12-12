@@ -341,7 +341,7 @@ func TestControllerMusicCorner(t *testing.T) {
 // volume; the corner shows both controls as they are.
 func TestControllerSoundKeys(t *testing.T) {
 	var sent []control.Request
-	st := map[string]any{"active": true, "core": "nes", "game": "Zelda", "mode": "normal", "muted": true, "core_muted": true, "volume": 5}
+	st := map[string]any{"active": true, "core": "nes", "game": "Zelda", "mode": "normal", "music": "on", "muted": true, "core_muted": true, "volume": 5}
 	c := &ctrl{call: func(r control.Request) (control.Reply, error) {
 		sent = append(sent, r)
 		return control.OK(st), nil
@@ -371,6 +371,11 @@ func TestControllerSoundKeys(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q:\n%s", want, out)
 		}
+	}
+	// Without music, no core volume.
+	delete(st, "music")
+	if out = render(); strings.Contains(out, "Core volume") || !strings.Contains(out, "Volume Off") {
+		t.Errorf("core volume without music:\n%s", out)
 	}
 }
 
