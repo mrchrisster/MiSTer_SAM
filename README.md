@@ -28,6 +28,7 @@ https://github.com/user-attachments/assets/b6f267fc-cf3d-45da-8d48-3d6ad1f1732e
 - 🎵 [Music](docs/manual/music.md)
 - [Video settings](docs/manual/commercials.md#video-settings)
 - [Cores, filters, sound](docs/manual/games-and-filters.md)
+- [Custom game lists](docs/manual/games-and-filters.md#custom-lists)
 - [Buttons and controllers](docs/manual/controls.md)
 
 **Beyond the TV**

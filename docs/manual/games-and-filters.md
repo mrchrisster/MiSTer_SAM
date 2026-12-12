@@ -64,37 +64,52 @@ blacklist, so SAM never goes dark.
 **Include single category** (**Filters** menu) does the opposite: only USA games, only
 shoot 'em ups, only RPGs and so on, until SAM stops.
 
-## Your own game list (favourites)
+## Custom lists
 
-Want a system to show only the games you pick? Make a text file
-`SAM_Gamelists/<core>_gamelist_custom.txt` (in `/media/fat/Scripts/.MiSTer_SAM/`), for
-example `snes_gamelist_custom.txt`, with one game per line. SAM leaves
-`example_gamelist_custom.txt` in that folder with these instructions: copy it, rename the
-copy, and add your games below the notes. A line can be:
+⚠️ **Never edit the `<core>_gamelist.txt` files themselves.** They are SAM's own list of
+everything you own, and SAM rebuilds them whenever your games change: your edits would
+be lost. To choose which games a system shows, use one of these two files instead, both
+in `/media/fat/Scripts/.MiSTer_SAM/SAM_Gamelists/`.
 
-- a full path, as in that system's `<core>_gamelist.txt`:
+### 1. Everything except some games: an exclude list
+
+1. Copy that system's game list to its exclude list, for example `snes_gamelist.txt` to
+   `snes_excludelist.txt`.
+2. In `snes_excludelist.txt`, **delete the lines of the games you want to see**.
+
+What's left in the exclude list is never shown. New games you add to your card later
+still show up automatically, because they aren't in the exclude list.
+
+This is the same file **Ignore** fills (`i` in the [SAM controller](controller.md)), so
+ignoring a game later just adds a line to it. A line is a full path, as in the game
+list, or a file name with or without the extension (matched with the exact upper and
+lower case). Delete a line to see that game again.
+
+### 2. Only your favourites: a custom list
+
+Create `snes_gamelist_custom.txt` (named after the system: `snes`, `genesis`, `arcade`...)
+with one game per line. A line can be:
+
+- the full path, as in that system's game list:
   `/media/fat/games/SNES/Super Metroid (USA).sfc`
-- a file name, with or without the extension, any case: `Super Metroid (USA)`
-- part of a name: every game whose file name contains it, any case (`Zelda` picks
-  every Zelda game)
+- the file name, with or without the extension, any case: `Super Metroid (USA)`
+- just part of a name: `Zelda` means every Zelda game
 
-Lines starting with `#` are notes. Another quick start: copy `snes_gamelist.txt` to
-`snes_gamelist_custom.txt` and delete the lines you don't want.
+SAM then shows **only those games** on that system, and **never changes the file**. New
+games are not added to it: add their lines yourself. Lines starting with `#` are notes.
 
-While the file is there, SAM plays only those games on that system; the filters above
-still apply. SAM never changes or replaces it, and **Delete all Game Lists** and
-**Update SAM** leave it alone. A game in it that is no longer on your card is skipped.
-New games you add later are not put in it: add their lines yourself. Delete the file to
-go back to every game. A line that matches nothing is named in `/tmp/samd.log`. GOAT mode and **Include single category** use their own lists
-instead while they are on.
+**`example_gamelist_custom.txt`** in that folder explains it all: copy it, rename the
+copy after the system, and add your games under the notes. Delete your custom list to go
+back to all games.
 
-Want every game except a few instead (new games still added automatically)? Put the
-ones to leave out in `<core>_excludelist.txt`, the list **Ignore** fills: one game per
-line, as a full path or a file name (with or without the extension; this one matches
-upper / lower case exactly).
+Good to know:
 
-Don't edit `<core>_gamelist.txt` itself: that is SAM's own list of everything you own,
-and it is rebuilt whenever your games change.
+- The other filters (ratings, categories, blacklist...) still apply to a custom list.
+- A game in the list that is no longer on your card is skipped, and a line that matches
+  nothing is named in `/tmp/samd.log`. If nothing in the list matches, that system drops
+  out.
+- **Delete all Game Lists** and **Update SAM** never touch your custom or exclude lists.
+- GOAT mode and **Include single category** use their own lists while they are on.
 
 ## Static screen detection
 
@@ -148,8 +163,8 @@ SAM finds games on the SD card, USB drives (`usb0` to `usb5`), network mounts an
 shares. It keeps a list per system and **notices new games by itself**: each time it uses
 a list it checks the folders' fingerprints and rescans only a system whose games changed.
 A USB drive or share plugged in later is picked up too. These lists are SAM's: an edit
-to one is lost at the next rebuild, so put your picks in a
-[custom list](#your-own-game-list-favourites) instead. To rebuild everything anyway:
+to one is lost at the next rebuild, so put your picks in an exclude or
+[custom list](#custom-lists) instead. To rebuild everything anyway:
 **Maintenance → Game lists → Delete all Game Lists**.
 
 ---
