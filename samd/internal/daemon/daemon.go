@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -99,6 +100,13 @@ type Daemon struct {
 	catalog *search.Catalog
 
 	reload atomic.Bool // the ini changed; rebuild the session after this game
+
+	// The next session, built and its first game picked while the idle
+	// countdown ran (prepare); used by the next start whose settings are
+	// still the ones it was built with (its fingerprint).
+	pmu        sync.Mutex // held by prepare's build, and by a start: one build at a time
+	prepared   *session.Session
+	preparedFP string
 
 	history session.History // games launched, for "prev"; outlives sessions
 
@@ -270,6 +278,8 @@ func (d *Daemon) startWatcher(ctx context.Context) error {
 			defer d.mu.Unlock()
 			return d.cur != nil
 		},
+		Prepare:      d.prepare,
+		PrepareAhead: prepareAhead,
 		StartSAM: func(context.Context) error {
 			err := d.startGame("", "", true)
 			if errors.Is(err, errRunning) {
@@ -321,6 +331,8 @@ func (d *Daemon) startGame(core, path string, idle bool) error {
 			return nil
 		}
 	}
+	d.pmu.Lock() // a prepare under way finishes first, and is used
+	defer d.pmu.Unlock()
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.cur != nil {
@@ -329,10 +341,18 @@ func (d *Daemon) startGame(core, path string, idle bool) error {
 	if d.ctx == nil || d.ctx.Err() != nil {
 		return errors.New("samd is stopping")
 	}
-	s, err := d.build()
-	if err != nil {
-		return err
+	var s *session.Session
+	if core == "" && path == "" && d.prepared != nil && d.preparedFP == d.fingerprint() && !d.reload.Load() {
+		s = d.prepared
+		d.o.Log("starting with the game picked during the countdown")
+	} else {
+		var err error
+		if s, err = d.build(); err != nil {
+			d.prepared = nil
+			return err
+		}
 	}
+	d.prepared = nil
 	s.SetEarlyInput(idle)
 	d.cur = s
 	d.done = make(chan struct{})
@@ -389,6 +409,69 @@ func (d *Daemon) startGame(core, path string, idle bool) error {
 		d.mu.Unlock()
 	}()
 	return nil
+}
+
+// prepareAhead is how long before the idle start the next session is
+// built and its first game picked.
+const prepareAhead = 15 * time.Second
+
+// prepare builds the next session and picks its first game (or
+// commercial) while the idle countdown runs, so the start only launches
+// it (Christoph, 2026-12-12: "during timeout, SAM should prepare what game
+// to run next"). Nothing shows or plays until the start.
+func (d *Daemon) prepare() {
+	d.pmu.Lock()
+	defer d.pmu.Unlock()
+	fp := d.fingerprint()
+	d.mu.Lock()
+	idle := d.cur == nil && d.ctx != nil && d.ctx.Err() == nil
+	have := d.prepared != nil && d.preparedFP == fp && !d.reload.Load()
+	if !have {
+		d.prepared = nil
+	}
+	d.mu.Unlock()
+	if !idle || have {
+		return
+	}
+	// Built outside d.mu, so status and the controller never wait on it;
+	// pmu keeps a start from building beside it (build clears reload).
+	t0 := time.Now()
+	s, err := d.build()
+	if err != nil {
+		return // the start reports it
+	}
+	pick, err := s.PickAhead()
+	if err != nil {
+		return
+	}
+	d.mu.Lock()
+	d.prepared, d.preparedFP = s, fp
+	d.mu.Unlock()
+	what := pick.Core + " " + path.Base(pick.Path)
+	if pick.Video != "" {
+		what = "video " + path.Base(pick.Video)
+	}
+	d.o.Log("next start prepared in %.1f s: %s", time.Since(t0).Seconds(), what)
+}
+
+// fingerprint is what a session is built from that can change between
+// two starts: the ini (and a pending reload), the roulette overlay and the
+// menu's one-session lists.
+func (d *Daemon) fingerprint() string {
+	var b strings.Builder
+	b.WriteString(iniStamp(d.j(IniPath)))
+	fmt.Fprintf(&b, "\x00%v\x00", d.reload.Load())
+	if r, err := os.ReadFile(d.j(TmpDir + "/gameroulette.ini")); err == nil {
+		b.Write(r)
+	}
+	if ents, err := os.ReadDir(d.j(SessionDir)); err == nil {
+		for _, e := range ents {
+			if info, err := e.Info(); err == nil {
+				fmt.Fprintf(&b, "\x00%s %d %d", e.Name(), info.Size(), info.ModTime().UnixNano())
+			}
+		}
+	}
+	return b.String()
 }
 
 // applySound puts the sound setting the mute key chose on the game

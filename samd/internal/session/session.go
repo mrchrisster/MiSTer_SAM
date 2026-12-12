@@ -215,6 +215,8 @@ type Session struct {
 
 	carryCore, carryPath string // see Carried
 
+	ahead *picker.Pick // PickAhead's pick, launched first
+
 	coreFails map[string]int // failed launches in a row, per core (launchNext's goroutine only)
 }
 
@@ -341,6 +343,18 @@ func (s *Session) setStatus(st Status) {
 // launch (core and path; both empty for a random pick). The session with
 // the new settings starts with it, so a pick is not lost to the reload.
 func (s *Session) Carried() (core, path string) { return s.carryCore, s.carryPath }
+
+// PickAhead picks the session's first game (or commercial) before it
+// runs, while the idle countdown is still going, so the start launches it
+// at once. Call it before RunGame, never during.
+func (s *Session) PickAhead() (picker.Pick, error) {
+	pick, err := s.cfg.Picker.Next()
+	if err != nil {
+		return picker.Pick{}, err
+	}
+	s.ahead = &pick
+	return pick, nil
+}
 
 // ErrNothingToPlay ends a session that could not launch any game.
 var ErrNothingToPlay = errors.New("no game could be launched")
@@ -487,6 +501,8 @@ func (s *Session) launchNext(ctx context.Context, core, path string, events <-ch
 				core = ""
 				continue
 			}
+		} else if s.ahead != nil {
+			pick, s.ahead = *s.ahead, nil
 		} else if pick, err = s.cfg.Picker.Next(); err != nil {
 			return launch.Game{}, nil, nil, nil, fmt.Errorf("%w: %v", ErrNothingToPlay, err)
 		}

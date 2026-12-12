@@ -438,3 +438,33 @@ func TestCoreLoadNoiseKeepsReaders(t *testing.T) {
 	f.writePad("js1")
 	eventually(t, "second pad", func() bool { return lb.has("watching controller /dev/input/js1") })
 }
+
+// Prepare runs once per countdown, PrepareAhead before the start.
+func TestIdlePreparesBeforeTheStart(t *testing.T) {
+	f := newFake(t)
+	f.mainOnMenu(time.Now().Add(-2 * time.Minute))
+	var mu sync.Mutex
+	var order []string
+	_, _, stop := f.watcher(Config{
+		Rules:        IdleRules{Timeout: 2 * time.Second, MenuOnly: true},
+		PrepareAhead: 1500 * time.Millisecond,
+		Prepare:      func() { mu.Lock(); order = append(order, "prepare"); mu.Unlock() },
+		StartSAM: func(context.Context) error {
+			mu.Lock()
+			order = append(order, "start")
+			mu.Unlock()
+			return nil
+		},
+	})
+	defer stop()
+	eventually(t, "SAM started", func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(order) > 0 && order[len(order)-1] == "start"
+	})
+	mu.Lock()
+	defer mu.Unlock()
+	if strings.Join(order, ",") != "prepare,start" {
+		t.Fatalf("order %v", order)
+	}
+}
