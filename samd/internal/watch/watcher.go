@@ -215,12 +215,7 @@ func (w *Watcher) pad(ctx context.Context, pad input.Pad, m input.Mapping, own b
 			return
 		}
 		if err == nil {
-			a := det.Feed(s)
-			if det.Noisy != "" {
-				w.cfg.Log("controller %s: %s keeps pressing on its own (%d presses, nothing else used); ignored until another button or stick of this pad is used",
-					pad.Node, det.Noisy, input.NoisyPresses)
-			}
-			if a != input.ActNone {
+			if a := det.Feed(s); a != input.ActNone {
 				w.report(Joy, a.ActivityText(), fmt.Sprintf("%s %s [%s]", pad.Node, a, det.Last))
 			}
 		}

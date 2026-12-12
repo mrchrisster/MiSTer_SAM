@@ -92,28 +92,9 @@ type Detector struct {
 	Names *Names
 	Last  string
 
-	// Now is the clock (tests); nil means time.Now. Noisy, after a Feed,
-	// names a button that has just been found pressing on its own.
-	Now   func() time.Time
-	Noisy string
-
 	prev    Snapshot
 	pending map[uint8]*axisMove
-	presses map[uint8][]time.Time // each button's recent presses
-	noisy   map[uint8]bool        // buttons pressing on their own: ignored
-	other   time.Time             // the last change on any other control
 }
-
-// A button that presses NoisyPresses times within NoisyWindow while no
-// other control of the pad is used is faulty (a worn or bouncing contact:
-// Christoph's PS3 pad pressed Y ~40 times in two minutes, which stopped
-// SAM and reset its countdown for good). It is ignored until another
-// button or a stick of that pad is used: a person moves more than one
-// control.
-const (
-	NoisyPresses = 10
-	NoisyWindow  = time.Minute
-)
 
 type axisMove struct {
 	from  int16
@@ -134,55 +115,7 @@ func (d *Detector) defaults() {
 }
 
 // Reset forgets the previous snapshot, for example after a reconnect.
-func (d *Detector) Reset() { d.prev = nil; d.pending = nil; d.presses = nil; d.noisy = nil }
-
-func (d *Detector) now() time.Time {
-	if d.Now != nil {
-		return d.Now()
-	}
-	return time.Now()
-}
-
-// press notes a press of button n and reports whether it counts: false
-// for a button found pressing on its own.
-func (d *Detector) press(n uint8, c Control, v int16) bool {
-	if d.noisy[n] {
-		return false
-	}
-	now := d.now()
-	if d.presses == nil {
-		d.presses = map[uint8][]time.Time{}
-	}
-	var keep []time.Time
-	for _, t := range d.presses[n] {
-		if now.Sub(t) < NoisyWindow && t.After(d.other) {
-			keep = append(keep, t)
-		}
-	}
-	keep = append(keep, now)
-	d.presses[n] = keep
-	if len(keep) >= NoisyPresses {
-		if d.noisy == nil {
-			d.noisy = map[uint8]bool{}
-		}
-		d.noisy[n] = true
-		delete(d.presses, n)
-		d.Noisy = d.Names.Of(c, v)
-		return false
-	}
-	return true
-}
-
-// used notes a person using the pad: a control other than one button
-// changed. Every button found noisy counts again.
-func (d *Detector) used(except uint8, button bool) {
-	d.other = d.now()
-	for n := range d.noisy {
-		if !button || n != except {
-			delete(d.noisy, n)
-		}
-	}
-}
+func (d *Detector) Reset() { d.prev = nil; d.pending = nil }
 
 // Feed takes the next snapshot and returns the strongest action it caused:
 // start, then next, then default.
@@ -195,16 +128,8 @@ func (d *Detector) Feed(s Snapshot) Action {
 		d.pending = map[uint8]*axisMove{}
 		return ActNone
 	}
-	d.Last, d.Noisy = "", ""
+	d.Last = ""
 	best := ActNone
-	// Which buttons changed this read: a press of a second one, or one
-	// together with a stick, is a person.
-	var changed []uint8
-	for c, v := range s {
-		if old, ok := prev[c]; ok && !c.Axis && old == 0 && v != 0 {
-			changed = append(changed, c.Number)
-		}
-	}
 	for c, v := range s {
 		old, ok := prev[c]
 		if !ok {
@@ -213,18 +138,10 @@ func (d *Detector) Feed(s Snapshot) Action {
 		var a Action
 		if !c.Axis {
 			if old == 0 && v != 0 {
-				if len(changed) > 1 || d.noisyOther(c.Number) {
-					d.used(c.Number, true)
-				}
-				if d.press(c.Number, c, v) {
-					a = d.Mapping.buttonAction(int(c.Number))
-				}
+				a = d.Mapping.buttonAction(int(c.Number))
 			}
 		} else {
 			a = d.axis(c.Number, old, v)
-			if a != ActNone {
-				d.used(0, false)
-			}
 		}
 		if a != ActNone && stronger(best, a) == a && (best != a || d.Last == "") {
 			d.Last = d.Names.Of(c, v)
@@ -254,15 +171,6 @@ func (d *Detector) axis(n uint8, old, v int16) Action {
 	}
 	m.fired = true
 	return d.Mapping.axisAction(int(n), int(v))
-}
-
-// noisyOther: a press of a button other than the noisy ones is a person
-// using the pad.
-func (d *Detector) noisyOther(n uint8) bool {
-	if len(d.noisy) == 0 || d.noisy[n] {
-		return false
-	}
-	return true
 }
 
 func stronger(a, b Action) Action {
