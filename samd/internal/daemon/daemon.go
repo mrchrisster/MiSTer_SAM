@@ -554,9 +554,21 @@ func (d *Daemon) build() (*session.Session, error) {
 		corelist, sources = modes.GOAT(text, func(core string) []string { return d.master(store, b, core) })
 		mode, fallback = "goat", nil
 	}
+	fv := v
+	if bestofNoAttract(v, mode) {
+		// The user asked, switching Best of on, to see the best games that
+		// have no attract mode too: the blacklists (SAM's and the static
+		// check's) don't apply in this mode, and the static check is off.
+		fv = ini.Values{}
+		for k, x := range v {
+			fv[k] = x
+		}
+		fv["disable_blacklist"] = "yes"
+	}
+	filters := picker.FiltersFromIni(fv, d.o.Gamelists, d.j(Rated))
 	var bestof *bestofLists
 	if v.Bool("sam_bestof", false) && mode != "goat" {
-		bestof = d.bestofLists(corelist)
+		bestof = d.bestofLists(corelist, filters)
 		if len(bestof.cores) == 0 {
 			return nil, errors.New("best-of mode: no best-of list for any core of the corelist (Update SAM fetches them)")
 		}
@@ -579,7 +591,7 @@ func (d *Daemon) build() (*session.Session, error) {
 		WeightNoRepeat:  bestof != nil,
 		Sources:         sources,
 		Custom:          custom,
-		Filters:         picker.FiltersFromIni(v, d.o.Gamelists, d.j(Rated)),
+		Filters:         filters,
 		Build:           b.Build,
 		Quick:           b.Quick,
 		Background:      true,

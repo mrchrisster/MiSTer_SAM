@@ -799,3 +799,41 @@ func TestM82StartOnMenuQuits(t *testing.T) {
 		t.Fatal("kept the M82 menu ROM running")
 	}
 }
+
+// Best of: the blacklists filter the lists (Zelda here) unless the user
+// asked for the games without an attract mode (bestof_noattract).
+func TestBestOfBlacklist(t *testing.T) {
+	for _, noAttract := range []bool{false, true} {
+		t.Run(fmt.Sprint("noattract=", noAttract), func(t *testing.T) {
+			r := newRig(t, `corelist="nes"
+gametimer="120"
+mute="Yes"
+disablebootrom="Yes"
+skipmessage="No"
+mode="bestof"
+`+fmt.Sprintf("bestof_noattract=%q\n", map[bool]string{false: "No", true: "Yes"}[noAttract]))
+			defer r.shutdown(t)
+			put(t, r.root, Bestof+"/nes_bestof.txt", "Zelda\nMario\n")
+			// The chosen copy is blacklisted: the title drops out, never
+			// the Europe copy instead.
+			put(t, r.root, "/media/fat/games/NES/Zelda (USA).nes", "x")
+			put(t, r.root, "/media/fat/games/NES/Zelda (Europe).nes", "x")
+			put(t, r.root, Gamelists+"/nes_blacklist_custom.txt", "Zelda\nZelda (USA)\n")
+			if rep := r.call(t, "start", ""); !rep.OK {
+				t.Fatal(rep.Error)
+			}
+			zelda := false
+			for i := 0; i < 8; i++ {
+				r.waitFor(t, "a game", func() bool { return r.status(t).Path != "" })
+				zelda = zelda || strings.Contains(r.status(t).Path, "/Zelda")
+				r.call(t, "next", "")
+				time.Sleep(30 * time.Millisecond)
+			}
+			r.call(t, "stop", "")
+			r.waitFor(t, "stop", func() bool { return !r.status(t).Active })
+			if zelda != noAttract {
+				t.Fatalf("blacklisted Zelda played: %v, want %v", zelda, noAttract)
+			}
+		})
+	}
+}

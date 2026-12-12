@@ -115,6 +115,17 @@ function menu_preset_bestof_mode() {
          --backtitle "Super Attract Mode" --title "[ BEST OF MODE ]" \
          --msgbox "Best of mode plays only the best games of each system: the top 100 for big libraries, the top 50, 20 or 10 for smaller ones.\n\nSystems with longer lists come up more often. Your corelist, rating and exclusion settings still apply." \
          0 0
+  # Some of the best games have no attract mode (a still title screen):
+  # SAM's blacklists and its static screen check keep them out. Ask.
+  if dialog --clear --ascii-lines --defaultno \
+            --backtitle "Super Attract Mode" --title "[ BEST OF MODE ]" \
+            --yes-label "Show them" --no-label "Skip them" \
+            --yesno "Some of the best games have no attract mode: they sit on their title screen (Snatcher, for example). SAM normally skips such games and blacklists them.\n\nShow them in Best of mode anyway?" \
+            0 0; then
+    samini_mod bestof_noattract Yes
+  else
+    samini_mod bestof_noattract No
+  fi
   samini_mod mode bestof
   get_bestof_lists
   tmp_reset
@@ -1052,6 +1063,7 @@ SAM_SETTINGS=(
   "ignore_when_skip|bool||Skipping a game also ignores it"
   "rating|choice|no kids mature|Rating filter"
   "disable_blacklist|bool||Allow static-screen blacklisted games"
+  "bestof_noattract|bool||Best of: show games without attract mode"
   "arcadeorient|choice|all horizontal vertical|Arcade orientation"
   "coreweight|bool||Weight cores by number of games"
   "norepeat|bool||No repeats until the list is played"

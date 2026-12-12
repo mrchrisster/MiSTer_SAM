@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"sync"
 
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/ini"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/lists"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/modes"
 )
 
@@ -18,11 +20,16 @@ type bestofLists struct {
 	text  map[string]string // core -> list text
 	mu    sync.Mutex
 	found map[string]int // core -> games matched, once its list is built
-	log   func(string, ...any)
+	// filters are the session's (ratings, exclusions, categories,
+	// blacklists): a title whose chosen copy they filter out drops out (no
+	// other region's copy instead), and found counts only games that can
+	// play.
+	filters func(core string) lists.Filters
+	log     func(string, ...any)
 }
 
-func (d *Daemon) bestofLists(corelist []string) *bestofLists {
-	bl := &bestofLists{text: map[string]string{}, found: map[string]int{}, log: d.o.Log}
+func (d *Daemon) bestofLists(corelist []string, filters func(string) lists.Filters) *bestofLists {
+	bl := &bestofLists{text: map[string]string{}, found: map[string]int{}, filters: filters, log: d.o.Log}
 	var none []string
 	for _, c := range corelist {
 		var text string
@@ -48,13 +55,33 @@ func (d *Daemon) bestofLists(corelist []string) *bestofLists {
 	return bl
 }
 
-// transform is the picker's Transform: a core's games on its list.
+// transform is the picker's Transform: a core's games on its list, from
+// those the filters leave. It runs again each time the core's shuffle
+// list refills, so a game the static check blacklists drops out of the
+// weight too.
 func (bl *bestofLists) transform() func(string, []string) []string {
 	if bl == nil {
 		return nil
 	}
 	return func(core string, games []string) []string {
+		// The copy is chosen from every file, then kept only if the filters
+		// keep it: a title whose chosen copy is blacklisted drops out rather
+		// than playing another region's copy, which most likely sits on the
+		// same still screen.
 		out := modes.BestOf(bl.text[core], games)
+		if bl.filters != nil {
+			keep := map[string]bool{}
+			for _, g := range lists.Apply(games, bl.filters(core)).Games {
+				keep[g] = true
+			}
+			kept := out[:0]
+			for _, g := range out {
+				if keep[g] {
+					kept = append(kept, g)
+				}
+			}
+			out = kept
+		}
 		bl.mu.Lock()
 		bl.found[core] = len(out)
 		bl.mu.Unlock()
@@ -63,7 +90,7 @@ func (bl *bestofLists) transform() func(string, []string) []string {
 	}
 }
 
-// weight is the picker's Weight: the games a core's list matched, or
+// weight is the picker's Weight: the playable games a core's list matched, or
 // before its list is built, the titles on the list. A 100-game system
 // comes up ten times as often as a 10-game one, and a system where the
 // user has few of the titles comes up as often as it has games.
@@ -80,4 +107,12 @@ func (bl *bestofLists) weight() func(string) int {
 		}
 		return modes.BestOfCount(bl.text[core])
 	}
+}
+
+// bestofNoAttract says whether a best-of session shows the games without an
+// attract mode (bestof_noattract, asked when Best of is switched on; default
+// no): the blacklists don't filter its lists and the static check doesn't
+// skip or blacklist its games. mode is the session's before Best of sets it.
+func bestofNoAttract(v ini.Values, mode string) bool {
+	return v.Bool("sam_bestof", false) && mode != "goat" && mode != "m82" && v.Bool("bestof_noattract", false)
 }

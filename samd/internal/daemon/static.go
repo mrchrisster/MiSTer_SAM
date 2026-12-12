@@ -33,6 +33,12 @@ func (d *Daemon) staticWatch(v ini.Values, mode string, timer time.Duration) *st
 	if !v.Bool("static_skip", true) || mode == "m82" {
 		return nil
 	}
+	if mode == "bestof" && v.Bool("bestof_noattract", false) {
+		// Best of with the games that have no attract mode: a still title
+		// screen is what the user asked to see.
+		d.o.Log("static screen check off: Best of shows games without an attract mode (bestof_noattract)")
+		return nil
+	}
 	src := d.screenSource()
 	if src == nil {
 		return nil
