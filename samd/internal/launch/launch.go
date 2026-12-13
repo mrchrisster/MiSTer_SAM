@@ -172,21 +172,13 @@ func (l *Launcher) Prepare(core, path string) (Game, error) {
 	g := Game{Core: c.ID, Pretty: c.Pretty, Path: path}
 	switch c.Kind() {
 	case cores.KindMRA:
-		g.Path = cntrl.ReplaceAllString(path, "")
-		data, err := os.ReadFile(l.Root + g.Path)
-		if err != nil {
-			return g, fmt.Errorf("launch: MRA: %w", err)
-		}
-		g.Name = strings.TrimSuffix(filepath.Base(g.Path), ".mra")
-		if m := setnameRe.FindSubmatch(data); m != nil {
-			g.TTYCore = notAlnum.ReplaceAllString(string(m[1]), "")
-		}
-		g.MuteTarget = g.TTYCore
-		if g.MuteTarget == "" {
-			g.MuteTarget = g.Name
-		}
-		g.Cmd = "load_core " + g.Path
+		return l.prepareMRA(g, path)
 	case cores.KindOwnMGL:
+		if c.ID == "mgls" && strings.HasSuffix(strings.ToLower(path), ".mra") {
+			// an arcade favourite (a link to an MRA) in mgls_dirs: loaded
+			// as Main's menu loads it, through the link
+			return l.prepareMRA(g, path)
+		}
 		if !exists(l.Root + path) {
 			return g, fmt.Errorf("launch: %s: %w", path, os.ErrNotExist)
 		}
@@ -275,6 +267,25 @@ func (l *Launcher) Prepare(core, path string) (Game, error) {
 			g.Cmd = "load_core /tmp/SAM_Game.mgl"
 		}
 	}
+	return g, nil
+}
+
+// prepareMRA loads an arcade game's .mra directly.
+func (l *Launcher) prepareMRA(g Game, path string) (Game, error) {
+	g.Path = cntrl.ReplaceAllString(path, "")
+	data, err := os.ReadFile(l.Root + g.Path)
+	if err != nil {
+		return g, fmt.Errorf("launch: MRA: %w", err)
+	}
+	g.Name = strings.TrimSuffix(filepath.Base(g.Path), filepath.Ext(g.Path))
+	if m := setnameRe.FindSubmatch(data); m != nil {
+		g.TTYCore = notAlnum.ReplaceAllString(string(m[1]), "")
+	}
+	g.MuteTarget = g.TTYCore
+	if g.MuteTarget == "" {
+		g.MuteTarget = g.Name
+	}
+	g.Cmd = "load_core " + g.Path
 	return g, nil
 }
 
@@ -519,7 +530,7 @@ func (l *Launcher) stage(g Game) error {
 		}
 		return writeFile(mgl, []byte(c.MGL(g.Path)))
 	case cores.KindOwnMGL:
-		if g.Core == "mgls" {
+		if g.Core == "mgls" && !strings.HasSuffix(strings.ToLower(g.Path), ".mra") {
 			data, err := os.ReadFile(l.Root + g.Path)
 			if err != nil {
 				return err

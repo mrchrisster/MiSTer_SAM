@@ -530,6 +530,9 @@ func (p *Picker) check(c cores.Core, game string) error {
 	case cores.KindAmiga:
 		return nil
 	case cores.KindOwnMGL:
+		if c.ID == "mgls" && strings.HasSuffix(strings.ToLower(game), ".mra") {
+			break // an arcade favourite in mgls_dirs
+		}
 		if !strings.HasSuffix(strings.ToLower(game), ".mgl") {
 			return fmt.Errorf("not an MGL: %s", game)
 		}

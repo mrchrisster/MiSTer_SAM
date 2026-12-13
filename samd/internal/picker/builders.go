@@ -48,6 +48,12 @@ func (b Builder) Build(core string) ([]string, error) {
 		var errs []error
 		for _, d := range b.mglDirs(core) {
 			f, err := b.find(d, ".mgl", false)
+			if core == "mgls" {
+				// Favorites keeps an arcade favourite as a link to its MRA
+				// (/media/fat/_@Favorites/Pac-Man.mra -> _Arcade/...): play
+				// those too, but only from the folders the user listed.
+				f, err = b.findMGLsAndMRAs(d)
+			}
 			out = append(out, f...)
 			errs = append(errs, err)
 		}
@@ -226,6 +232,59 @@ func (b Builder) find(dir, ext string, skipDot bool) ([]string, error) {
 				continue
 			}
 			if strings.HasSuffix(strings.ToLower(name), ext) {
+				out = append(out, p)
+			}
+		}
+		return nil
+	}
+	if err := walk(dir); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, &index.IncompleteError{Paths: []string{dir}}
+	}
+	if len(problems) > 0 {
+		return out, &index.IncompleteError{Paths: problems}
+	}
+	return out, nil
+}
+
+// findMGLsAndMRAs is find(dir, ".mgl") for mgls_dirs, plus the .mra files in
+// them, links included. A link counts only when it ends in .mra and leads to
+// a file: Favorites' "cores" link to _Arcade/cores and its core shortcuts
+// (links to .rbf files) are not games. The link's own path is kept: Main
+// loads it from there and finds the arcade core through the folder's
+// "cores" link, as from its own menu.
+func (b Builder) findMGLsAndMRAs(dir string) ([]string, error) {
+	var out, problems []string
+	var walk func(d string) error
+	walk = func(d string) error {
+		entries, err := b.Scanner.List(d)
+		if err != nil {
+			return err
+		}
+		for _, e := range entries {
+			name := e.Name()
+			p := path.Join(d, name)
+			lower := strings.ToLower(name)
+			if e.Type()&fs.ModeSymlink != 0 {
+				if strings.HasSuffix(lower, ".mra") {
+					if st, err := os.Stat(b.Root + p); err == nil && st.Mode().IsRegular() {
+						out = append(out, p)
+					}
+				}
+				continue // folders behind links are not walked, as find
+			}
+			if e.IsDir() {
+				if strings.EqualFold(name, "_Organized") {
+					continue
+				}
+				if err := walk(p); err != nil {
+					problems = append(problems, p)
+				}
+				continue
+			}
+			if strings.HasSuffix(lower, ".mgl") || strings.HasSuffix(lower, ".mra") {
 				out = append(out, p)
 			}
 		}

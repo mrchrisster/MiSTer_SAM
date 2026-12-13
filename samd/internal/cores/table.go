@@ -321,7 +321,7 @@ var table = map[string]Core{
 	},
 	"mgls": {
 		ID: "mgls", Pretty: "Custom MGL",
-		Exts:       []string{".mgl"},
+		Exts:       []string{".mgl", ".mra"}, // .mra: arcade favourites in mgls_dirs
 		SkipBIOS:   false,
 		LaunchName: "MGL", TTYPic: "MGL",
 		RBFDir: "", MGLCore: "", SetName: "",

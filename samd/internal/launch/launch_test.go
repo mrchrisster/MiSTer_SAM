@@ -191,6 +191,30 @@ func TestLaunchArcade(t *testing.T) {
 	}
 }
 
+// An arcade favourite in mgls_dirs: the Favorites script's link to an MRA
+// loads through the link, as from Main's menu, with nothing staged.
+func TestLaunchMGLsArcadeFavourite(t *testing.T) {
+	l, cmd, _ := newLauncher(t)
+	put(t, l.Root, "/media/fat/_Arcade/Pac-Man (Midway).mra", "<misterromdescription>\n  <setname>pac-man</setname>\n</misterromdescription>")
+	fav := "/media/fat/_@Favorites/Pac-Man (Midway).mra"
+	if err := os.MkdirAll(filepath.Dir(l.Root+fav), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../_Arcade/Pac-Man (Midway).mra", l.Root+fav); err != nil {
+		t.Fatal(err)
+	}
+	g, err := l.Launch(context.Background(), "mgls", fav)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g.Core != "mgls" || g.Name != "Pac-Man (Midway)" || g.TTYCore != "pacman" || g.MuteTarget != "pacman" || cmd.Cmds[0] != "load_core "+fav {
+		t.Fatalf("%+v %v", g, cmd.Cmds)
+	}
+	if _, err := os.Stat(l.Root + "/tmp/SAM_Game.mgl"); err == nil {
+		t.Fatal("an MRA favourite staged SAM_Game.mgl")
+	}
+}
+
 func TestLaunchAmiga(t *testing.T) {
 	l, cmd, _ := newLauncher(t)
 	l.AmigaPath = "/media/fat/games/Amiga"

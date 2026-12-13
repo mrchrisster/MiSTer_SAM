@@ -37,6 +37,19 @@ there a zip is only a container of games.
 `mgls_dirs="/media/fat/_MGLs,/media/usb0/MGLs"` (subfolders included). SAM loads each MGL
 as it is.
 
+**Only your Favorites.** The Favorites script keeps its list in `/media/fat/_@Favorites`:
+games as MGL files, arcade games as links to their MRAs. Point `mgls_dirs` at it and play
+only that system:
+
+```ini
+mgls_dirs="/media/fat/_@Favorites"
+corelist="mgls"
+```
+
+SAM plays the MGLs and the arcade favourites (an `.mra` in an `mgls_dirs` folder, linked or
+not, loads as an arcade game). Core shortcuts are skipped. Add `mgls` to your usual
+`corelist` instead to mix your favourites in with everything else.
+
 ## Filters
 
 Applied in this order to each system's games:
