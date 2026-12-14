@@ -9,10 +9,23 @@ import (
 )
 
 // Modes are SAM's ways of playing, chosen by the one mode= key. The older
-// switches (m82, sam_goat_list, sam_bestof, samvideo, samvideo_tvc) are what samd
+// switches (m82, sam_goat_list, sam_bestof, sam_favorites, samvideo, samvideo_tvc) are what samd
 // reads underneath; when mode= is set it decides all of them, so two
 // switches can never ask for two modes at once.
-var Modes = []string{"normal", "goat", "bestof", "m82", "video", "commercials"}
+var Modes = []string{"normal", "goat", "bestof", "favorites", "m82", "video", "commercials"}
+
+// FavoritesDir is where the Favorites script (mrext) keeps its list: games
+// as .mgl files, arcade games as links to their MRAs. favorites_dir= in
+// the ini replaces it (comma separated, subfolders included).
+const FavoritesDir = "/media/fat/_@Favorites"
+
+// favoritesDirs are the folders Favorites mode plays from.
+func favoritesDirs(v ini.Values) []string {
+	if d := v.List("favorites_dir"); len(d) > 0 {
+		return d
+	}
+	return []string{FavoritesDir}
+}
 
 // applyMode sets the old switches from mode=, in memory only. An empty or
 // unknown mode leaves the ini as it is (an ini from before mode=).
@@ -34,6 +47,7 @@ func applyMode(v ini.Values) {
 	v["m82"] = yes(mode == "m82")
 	v["sam_goat_list"] = yes(mode == "goat")
 	v["sam_bestof"] = yes(mode == "bestof")
+	v["sam_favorites"] = yes(mode == "favorites")
 	v["samvideo"] = yes(mode == "video" || mode == "commercials")
 	if mode == "video" || mode == "commercials" {
 		v["samvideo_tvc"] = yes(mode == "commercials")
@@ -52,6 +66,8 @@ func ModeFromLegacy(v ini.Values) string {
 		// Missing until 2026-12-12: the controller showed a stopped
 		// Best of SAM as Normal (iniMode reads the mode back from here).
 		return "bestof"
+	case v.Bool("sam_favorites", false):
+		return "favorites"
 	case v.Bool("samvideo", false) && v.Bool("samvideo_tvc", false):
 		return "commercials"
 	case v.Bool("samvideo", false):
@@ -81,10 +97,14 @@ func (d *Daemon) iniMode() (mode, rating string, corelist []string) {
 	return mode, rating, sessionCores(mode, picker.SessionCorelist(v, d.j(SessionDir), d.j(Rated)))
 }
 
-// sessionCores is the corelist a mode plays from; M82 has its own list.
+// sessionCores is the corelist a mode plays from; M82 has its own list,
+// Favorites plays the favourites folder as the mgls system.
 func sessionCores(mode string, corelist []string) []string {
-	if mode == "m82" {
+	switch mode {
+	case "m82":
 		return nil
+	case "favorites":
+		return []string{"mgls"}
 	}
 	return corelist
 }

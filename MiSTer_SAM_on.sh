@@ -1204,7 +1204,7 @@ function samd_migrate_mode() {
 	if grep -q '^mode=' "${ini}"; then
 		samini_mod mode "${m}" "${ini}"
 	else
-		printf '\n# Game mode: normal, goat, bestof, m82, video or commercials (set by the Game Modes menu)\nmode="%s"\n' "${m}" >> "${ini}"
+		printf '\n# Game mode: normal, goat, bestof, favorites, m82, video or commercials (set by the Game Modes menu)\nmode="%s"\n' "${m}" >> "${ini}"
 	fi
 	sync
 }

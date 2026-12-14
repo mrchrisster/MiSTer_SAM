@@ -38,19 +38,16 @@ there a zip is only a container of games.
 as it is.
 
 **Only your Favorites.** The Favorites script keeps its list in `/media/fat/_@Favorites`:
-games as MGL files, arcade games as links to their MRAs. Point `mgls_dirs` at it and play
-only that system:
+games as MGL files, arcade games as links to their MRAs. Choose **Game Modes → Play only
+your Favorites** in SAM's menu (or set `mode="favorites"`) and SAM plays only those games,
+whatever your core list says. If your Favorites live somewhere else, list the folders in
+`favorites_dir`.
 
-```ini
-mgls_dirs="/media/fat/_@Favorites"
-corelist="mgls"
-```
-
-SAM plays the MGLs and the arcade favourites (an `.mra` in an `mgls_dirs` folder, linked or
+SAM plays the MGLs and the arcade favourites (an `.mra` in one of those folders, linked or
 not, loads as an arcade game). Core shortcuts are skipped. Each game is shown and logged as its
 own system and file (NES and the ROM, not "mgls" and the MGL), so the Monitor and the Echo
-Show find its cover. Add `mgls` to your usual
-`corelist` instead to mix your favourites in with everything else.
+Show find its cover. To mix your favourites in with everything else instead, add
+`/media/fat/_@Favorites` to `mgls_dirs` and `mgls` to your usual `corelist`.
 
 ## Filters
 

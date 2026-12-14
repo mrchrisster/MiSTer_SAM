@@ -26,6 +26,7 @@ function menu_presets() {
              menu_preset_svc           "Play TV commercials and then show the advertised game." \
              menu_preset_goat_mode     "Play the Greatest of All Time Attract modes." \
              menu_preset_bestof_mode   "Play the best games of each system." \
+             menu_preset_favorites_mode "Play only your Favorites (the Favorites script's list)." \
              menu_preset_80s           "Play 80s Music, no Handhelds and only Horiz. games." \
              menu_preset_maturetgfx    "Play Games rated mature for TurboGrafx-CD." \
              menu_preset_kids          "All-Ages ESRB games only (Kids Safe)" \
@@ -128,6 +129,29 @@ function menu_preset_bestof_mode() {
   fi
   samini_mod mode bestof
   get_bestof_lists
+  tmp_reset
+  sam_menu_start; return
+}
+
+# Favorites: only the games in the Favorites script's folder (mrext
+# Favorites: /media/fat/_@Favorites, or favorites_dir in the ini), its
+# MGLs and arcade links, whatever the corelist says.
+function menu_preset_favorites_mode() {
+  local dir="${favorites_dir:-/media/fat/_@Favorites}"
+  dir="${dir%%,*}"
+  if [[ ! -d "${dir}" ]]; then
+    dialog --clear --ascii-lines --no-cancel \
+           --backtitle "Super Attract Mode" --title "[ FAVORITES MODE ]" \
+           --msgbox "There is no Favorites folder yet (${dir}).\n\nAdd some games with the Favorites script (Scripts > favorites) first, then choose this mode again." \
+           0 0
+    return
+  fi
+  reset_ini
+  dialog --clear --ascii-lines --no-cancel \
+         --backtitle "Super Attract Mode" --title "[ FAVORITES MODE ]" \
+         --msgbox "Favorites mode plays only the games you added with the Favorites script: console games and arcade games from ${dir}.\n\nYour rating and exclusion settings still apply." \
+         0 0
+  samini_mod mode favorites
   tmp_reset
   sam_menu_start; return
 }
@@ -1051,7 +1075,7 @@ function menu_rating() {
 #-------------------------------------------------------------------------------
 # key|kind|choices|label   kind: bool, num, choice (choices space separated)
 SAM_SETTINGS=(
-  "mode|choice|normal goat bestof m82 video commercials|Game mode (video: SAM video; commercials: then their game)"
+  "mode|choice|normal goat bestof favorites m82 video commercials|Game mode (video: SAM video; commercials: then their game)"
   "samtimeout|num||Idle seconds before SAM starts"
   "gametimer|num||Seconds per game"
   "menuonly|bool||Start SAM only from the menu"

@@ -32,6 +32,7 @@ func TestModeFromLegacy(t *testing.T) {
 		"m82":         {"m82": "Yes", "sam_goat_list": "yes"},
 		"goat":        {"sam_goat_list": "yes", "samvideo": "yes", "sam_bestof": "yes"},
 		"bestof":      {"sam_bestof": "yes", "samvideo": "yes"},
+		"favorites":   {"sam_favorites": "yes", "samvideo": "yes"},
 		"commercials": {"samvideo": "yes", "samvideo_tvc": "yes"},
 		"video":       {"samvideo": "yes"},
 		"normal":      {},

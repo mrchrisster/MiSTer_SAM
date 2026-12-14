@@ -30,6 +30,13 @@ Only the Greatest Of All Time attract modes. **[Its own page](goat.md).**
 libraries, the top 50, 20 or 10 for smaller ones, the bigger lists coming up more often.
 **[Its own page](bestof.md).**
 
+## ⭐ Favorites
+
+`mode="favorites"`. Only the games you added with the
+[Favorites script](https://github.com/wizzomafizzo/mrext): its console games and arcade games,
+from `/media/fat/_@Favorites` (or the folders in `favorites_dir`). Your core list doesn't
+matter in this mode. **[More](games-and-filters.md#neo-geo-romsets-and-your-own-mgl-files).**
+
 ## 80s
 
 The 1980s look and sound: systems of the era, horizontal arcade games only, and

@@ -371,6 +371,46 @@ mode="bestof"
 	r.waitFor(t, "stop", func() bool { return !r.status(t).Active })
 }
 
+// Favorites mode plays the Favorites script's folder (its MGLs and its
+// links to MRAs) as the mgls system, whatever the corelist, mgls_dirs or a
+// one-off list from the menu say; with no folder it says what to do.
+func TestFavoritesMode(t *testing.T) {
+	ini := `corelist="nes,snes"
+gametimer="120"
+mute="Yes"
+disablebootrom="Yes"
+skipmessage="No"
+mgls_dirs="/media/fat/_MGLs"
+mode="favorites"
+`
+	r := newRig(t, ini)
+	defer r.shutdown(t)
+	if rep := r.call(t, "start", ""); rep.OK || !strings.Contains(rep.Error, "_@Favorites") {
+		t.Fatalf("no Favorites folder: %+v", rep)
+	}
+	put(t, r.root, "/media/fat/games/NES/Zelda.nes", "x")
+	put(t, r.root, "/media/fat/games/SNES/Mario.sfc", "x")
+	put(t, r.root, "/media/fat/_MGLs/Other.mgl", "<mistergamedescription><rbf>_Console/NES</rbf></mistergamedescription>")
+	put(t, r.root, FavoritesDir+"/Zelda.mgl", `<mistergamedescription><rbf>_Console/NES</rbf><file delay="2" type="f" index="1" path="../../../../../media/fat/games/NES/Zelda.nes"/></mistergamedescription>`)
+	put(t, r.root, SessionDir+"/corelist", "snes\n") // a one-off list from the menu
+	if rep := r.call(t, "start", ""); !rep.OK {
+		t.Fatal(rep.Error)
+	}
+	for i := 0; i < 3; i++ {
+		r.waitFor(t, "the favourite", func() bool { return r.status(t).Path == FavoritesDir+"/Zelda.mgl" })
+		if st := r.status(t); st.Mode != "favorites" || st.Core != "mgls" || st.System != "Nintendo Entertainment System" {
+			t.Fatalf("%+v", st)
+		}
+		r.call(t, "next", "")
+		time.Sleep(30 * time.Millisecond)
+	}
+	r.call(t, "stop", "")
+	r.waitFor(t, "stop", func() bool { return !r.status(t).Active })
+	if st := r.status(t); st.Mode != "favorites" || strings.Join(st.Corelist, ",") != "mgls" {
+		t.Fatalf("stopped: mode %s corelist %v", st.Mode, st.Corelist)
+	}
+}
+
 // stop answers only after the session has cleaned up, so a script can
 // tidy /tmp right after it.
 func TestStopWaitsForCleanup(t *testing.T) {

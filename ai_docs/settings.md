@@ -25,7 +25,7 @@ samd assumes when a key is absent.
 
 | Key | Shipped | If missing | Read by | Meaning |
 |---|---|---|---|---|
-| `mode` | `normal` | old switches | samd, menu | `normal`, `goat`, `bestof`, `m82`, `video` or `commercials`: the only switch for these modes. Empty or missing (an ini from before `mode=`): the old switches decide; samd's first start, and Update SAM before it merges the new ini, fill it in from them, after backing the ini up to `MiSTer_SAM.ini.before-mode` |
+| `mode` | `normal` | old switches | samd, menu | `normal`, `goat`, `bestof`, `favorites`, `m82`, `video` or `commercials`: the only switch for these modes. Empty or missing (an ini from before `mode=`): the old switches decide; samd's first start, and Update SAM before it merges the new ini, fill it in from them, after backing the ini up to `MiSTer_SAM.ini.before-mode` |
 | `bestof_noattract` | `No` | no | samd, menu | Best of only. `Yes`: the blacklists don't filter the best-of lists and the static screen check is off. The menu asks when Best of is switched on |
 | `branch` | `main` | main | updater | Branch updates come from: `main`, `test`, or another (`sam-rewrite-2027` to try this branch) |
 
@@ -67,7 +67,8 @@ Gamepad Start / Next buttons are not ini keys: they are in
 | `<core>pathfilter` | `""` | | samd | Keep only games whose path contains this text (case-sensitive), e.g. `nespathfilter="(Japan)"`. A trailing `/` is ignored |
 | `exclude` | `( readme unsupported bios )` | | samd | Drop paths containing any of these whole words, any case |
 | `amigaselect` | `All` | all | samd | AmigaVision / MegaAGS content: `All`, `Games` or `Demos` |
-| `mgls_dirs` | `""` | | samd | Comma-separated folders of `.mgl` files for the `mgls` core |
+| `mgls_dirs` | `""` | | samd | Comma-separated folders of `.mgl` files (and `.mra` files or links to them) for the `mgls` core |
+| `favorites_dir` | `""` | `/media/fat/_@Favorites` | samd | Favorites mode's folders, comma separated: played as the `mgls` core instead of the corelist and `mgls_dirs` |
 | `useneogeotitles` | | yes | samd | Show Neo Geo games by their English title instead of the set name (romsets: the `altname` in `romsets.xml`) |
 | `neogeoromsets` | `Yes` | yes | samd | Neo Geo only: also play MAME-style romset zips (`mslug.zip`) and Darksoft folders named after a game in the core's `romsets.xml` (the nearest one in the folder or above, else `games/NEOGEO/romsets.xml`). BIOS and other zips are never games. Changing it rebuilds the Neo Geo list |
 

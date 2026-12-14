@@ -540,11 +540,33 @@ func (d *Daemon) build() (*session.Session, error) {
 	}
 	root := d.o.Root
 	sc := index.Scanner{Root: root}
-	b := picker.Builder{Root: root, Scanner: sc, MGLDirs: v.List("mgls_dirs"), AmigaSelect: v.Lower("amigaselect", "all"), NeoGeoSets: v.Bool("neogeoromsets", true), Log: d.o.Log}
+	mglDirs := v.List("mgls_dirs")
+	favorites := v.Bool("sam_favorites", false)
+	if favorites {
+		// Favorites mode: the Favorites script's folder, played as the
+		// mgls system (its games are MGLs and links to MRAs)
+		mglDirs = favoritesDirs(v)
+		found := false
+		for _, dir := range mglDirs {
+			if st, err := os.Stat(root + dir); err == nil && st.IsDir() {
+				found = true
+			}
+		}
+		if !found {
+			return nil, fmt.Errorf("favorites mode: no Favorites folder (%s); add games with the Favorites script first, or set favorites_dir in MiSTer_SAM.ini", strings.Join(mglDirs, ", "))
+		}
+	}
+	b := picker.Builder{Root: root, Scanner: sc, MGLDirs: mglDirs, AmigaSelect: v.Lower("amigaselect", "all"), NeoGeoSets: v.Bool("neogeoromsets", true), Log: d.o.Log}
 	store := picker.FileStore{Dir: d.o.Gamelists, Root: b.Root, Sources: b.Sources, Log: d.o.Log}
 	corelist, from := picker.SessionCorelistFrom(v, d.j(SessionDir), d.j(Rated))
 	var fallback []string
-	if from != "" {
+	if favorites {
+		// the mode decides the list: a one-off list from the menu doesn't
+		corelist, from = []string{"mgls"}, ""
+		if mode == "normal" {
+			mode = "favorites"
+		}
+	} else if from != "" {
 		// A one-off list from the menu (one core, a category) wins over the
 		// ini's corelist until SAM is stopped from the menu or the MiSTer
 		// restarts: say so, as it is why a core the ini leaves out plays.
@@ -985,7 +1007,7 @@ func (d *Daemon) status() StatusData {
 			out.StoppedError, out.StoppedAt = failed, failedAt.Unix()
 		}
 		out.Mode, out.Rating, out.Corelist = d.iniMode()
-		if out.Mode != "m82" {
+		if out.Mode != "m82" && out.Mode != "favorites" {
 			out.CorelistFrom = d.corelistFrom()
 		}
 		if v, err := ini.Load(d.j(IniPath)); err == nil && musicOn(v) {
@@ -1007,7 +1029,7 @@ func (d *Daemon) status() StatusData {
 	out.Mode, out.Rating, out.Music = s.Mode(), s.Rating(), s.Music()
 	out.Muted, out.CoreMuted = !s.SoundOn(), s.CoreMuted()
 	out.Corelist, out.Cores = s.Cores()
-	if m := out.Mode; m != "m82" && m != "goat" {
+	if m := out.Mode; m != "m82" && m != "goat" && m != "favorites" {
 		out.CorelistFrom = d.corelistFrom()
 	}
 	if out.Rating == "no" {
