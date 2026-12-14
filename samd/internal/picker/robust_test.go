@@ -200,3 +200,56 @@ func TestNewGamesNoticedByStamps(t *testing.T) {
 		t.Fatalf("game in a folder that was empty missed: %d scans", scans)
 	}
 }
+
+// A games folder can link into a network share (issue #275's setup:
+// games/NES/Network -> /media/fat/cifs/nes). At boot the share may not be
+// mounted yet, so the link is broken or its target is an empty mount point
+// when the list is built. Once the share is up the list must be rebuilt:
+// the folder holding the link does not change, so only the link's own
+// target can tell.
+func TestListRebuiltWhenLinkedShareAppears(t *testing.T) {
+	for _, mountPointExists := range []bool{false, true} {
+		root, b, store := storageRig(t)
+		touch(t, root, "media/fat/games/NES/SD.nes")
+		share := filepath.Join(root, "media/fat/cifs/nes")
+		if mountPointExists {
+			os.MkdirAll(share, 0o755)
+		} else {
+			os.MkdirAll(filepath.Dir(share), 0o755)
+		}
+		if err := os.Symlink(share, filepath.Join(root, "media/fat/games/NES/Network")); err != nil {
+			t.Fatal(err)
+		}
+		l, err := b.Build("nes")
+		if err != nil || len(l) != 1 {
+			t.Fatalf("before mount %v %v", l, err)
+		}
+		if err := store.Save("nes", l); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := store.Load("nes"); !ok {
+			t.Fatal("unchanged list not trusted")
+		}
+		touch(t, root, "media/fat/cifs/nes/Net.nes") // the share is mounted
+		if _, ok := store.Load("nes"); ok {
+			t.Fatalf("mount point existed %v: list kept after the linked share appeared", mountPointExists)
+		}
+		l, _ = b.Build("nes")
+		if len(l) != 2 {
+			t.Fatalf("after mount %v", l)
+		}
+		store.Save("nes", l)
+		// A later boot where the share is late again: the list loses its
+		// games, and must get them back once the share is up.
+		os.RemoveAll(share)
+		if _, ok := store.Load("nes"); ok {
+			t.Fatal("list kept after the linked share went away")
+		}
+		l, _ = b.Build("nes")
+		store.Save("nes", l)
+		touch(t, root, "media/fat/cifs/nes/Net.nes")
+		if _, ok := store.Load("nes"); ok {
+			t.Fatalf("mount point existed %v: list kept after the share came back", mountPointExists)
+		}
+	}
+}

@@ -16,7 +16,7 @@ Build the ARM binary:
 ## Done
 - [x] internal/ini, internal/input, internal/watch: `samd watch` (replaces MCP + joy/keyboard/mouse .py)
 - [x] internal/index: `samd index` / `samindex` on zaparoo-core/mister v0.1.2; retries reads, keeps the
-      old list on an incomplete scan, power-cut safe lists, .<core>_gamelist.src for late USB mounts
+      old list on an incomplete scan, power-cut safe lists, .<core>_gamelist.src for late USB mounts; a linked folder whose share mounts late (#275) stamped through its target or as absent
 - [x] internal/cores: core table + MGL writer, byte-identical to main (testdata/main_mgl.txt)
 - [x] internal/lists: main's filter_list/ratings/blacklist order, checked against main's awk (BusyBox)
 - [x] internal/picker: rotation, weights, norepeat, check_rom, rebuilds; Drop/Exclude
