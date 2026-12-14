@@ -824,6 +824,13 @@ func (d *Daemon) master(store picker.FileStore, b picker.Builder, core string) [
 	if l, ok := store.Load(core); ok {
 		return l
 	}
+	// One scan of a core at a time: a background build may be scanning it.
+	m := picker.ScanLock(core)
+	m.Lock()
+	defer m.Unlock()
+	if l, ok := store.Load(core); ok {
+		return l
+	}
 	// No list yet: scan the SD card, as main does. This can take a while
 	// on a big folder (9522 NES games took 13 s on the device), so say so.
 	d.o.Log("%s: no game list yet, scanning for games", core)

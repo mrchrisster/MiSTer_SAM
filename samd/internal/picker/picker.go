@@ -359,7 +359,12 @@ func (p *Picker) readyCore() string {
 // background scan the last one started instead of running a second.
 var building sync.Map // core -> *sync.Mutex
 
-func (p *Picker) coreLock(core string) *sync.Mutex {
+func (p *Picker) coreLock(core string) *sync.Mutex { return ScanLock(core) }
+
+// ScanLock is a core's scan lock, for scans outside a picker (the daemon's
+// custom lists, GOAT and M82 read a full list too): whoever holds it scans,
+// the others wait and load the list it stored.
+func ScanLock(core string) *sync.Mutex {
 	m, _ := building.LoadOrStore(core, &sync.Mutex{})
 	return m.(*sync.Mutex)
 }

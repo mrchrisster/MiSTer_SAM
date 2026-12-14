@@ -54,7 +54,7 @@ func SourcesWithStamps(root, sources string, games []string) string {
 			continue
 		}
 		for _, e := range ents {
-			if e.IsDir() && !coreWrites(e.Name()) {
+			if e.IsDir() && !coreWrites(e.Name()) && !coreFiles(d, e.Name()) {
 				want[path.Join(d, e.Name())] = true
 			}
 		}
@@ -78,6 +78,15 @@ func coreWrites(name string) bool {
 		return true
 	}
 	return false
+}
+
+// coreFiles names _Arcade/cores, which holds the arcade cores (.rbf), not
+// MRAs: stamped as an empty subfolder of _Arcade, every core build copied in
+// (update_all, a new LaserdiscGames_*.rbf) rescanned all 22,670 MRAs for an
+// unchanged game list (2026-12-13, four times in a day). MRAs never live
+// there (update_all and the MRA sets put them in _Arcade and its _ folders).
+func coreFiles(parent, name string) bool {
+	return strings.EqualFold(name, "cores") && strings.EqualFold(path.Base(parent), "_Arcade")
 }
 
 // stampLine is compared for equality only, never as older or newer: a
@@ -106,6 +115,10 @@ func StampChanged(root, stamps string) string {
 		// Lists stamped before coreWrites existed hold /Amiga/shared: it
 		// changes with every Amiga game, so it is not a reason to rescan.
 		if coreWrites(path.Base(parts[2])) {
+			continue
+		}
+		// and lists stamped before coreFiles hold /_Arcade/cores
+		if coreFiles(path.Dir(parts[2]), path.Base(parts[2])) {
 			continue
 		}
 		st, err := os.Stat(root + parts[2])
