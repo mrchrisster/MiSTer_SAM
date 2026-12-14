@@ -109,6 +109,36 @@ func TestAmigaVisionDidNotStart(t *testing.T) {
 	}
 }
 
+// AmigaVision deletes ags_current when it can't boot the title (Dec 14 on the
+// device, an unknown title): not started. Deleted and then written: started.
+func TestAgsCurrentDeleted(t *testing.T) {
+	r := newAmigaRig(t, true)
+	g, _ := r.l.Launch(context.Background(), "amiga", "Nonexistent Title Zzz")
+	cur := r.l.Root + r.l.AmigaPath + "/shared/ags_current"
+	r.at = func(e time.Duration) {
+		if e == 5*time.Second {
+			os.Remove(cur)
+		}
+	}
+	if err := r.l.Started(context.Background(), g); !errors.Is(err, ErrNotStarted) || r.slept != AgsWait {
+		t.Fatalf("%v after %v", err, r.slept)
+	}
+	r = newAmigaRig(t, true)
+	g, _ = r.l.Launch(context.Background(), "amiga", "Wings")
+	cur = r.l.Root + r.l.AmigaPath + "/shared/ags_current"
+	r.at = func(e time.Duration) {
+		switch e {
+		case 2 * time.Second:
+			os.Remove(cur)
+		case 6 * time.Second:
+			r.writeCurrent(t, "Wings", r.clock)
+		}
+	}
+	if err := r.l.Started(context.Background(), g); err != nil || r.slept != 6*time.Second {
+		t.Fatalf("%v after %v", err, r.slept)
+	}
+}
+
 // No ags_current before or after: nothing to go by, so no verdict (a setup
 // that never writes it must not have every game skipped).
 func TestNoAgsCurrentPasses(t *testing.T) {

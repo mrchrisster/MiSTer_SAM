@@ -529,7 +529,10 @@ const AgsWait = 20 * time.Second
 // can tell, and returns ErrNotStarted if it did not. Only AmigaVision says
 // so: it rewrites games/Amiga/shared/ags_current with the title it boots,
 // so an ags_current unchanged since before ags_boot was written means the
-// Amiga never got to AmigaVision. Any other game, and a setup where
+// Amiga never got to AmigaVision. A deleted one is no start either: AmigaVision
+// removes it when it can't boot the title (seen on the device, Dec 14), and
+// may do so on its way to writing the new one, so it is waited for.
+// Any other game, and a setup where
 // ags_current never appears (nothing to go by), pass at once or at the
 // deadline. A cancelled ctx (the game's turn ended) passes too.
 func (l *Launcher) Started(ctx context.Context, g Game) error {
@@ -543,11 +546,11 @@ func (l *Launcher) Started(ctx context.Context, g Game) error {
 	deadline := l.now().Add(wait)
 	for {
 		now := l.agsStamp()
-		if now != g.agsBefore {
+		if now != "" && now != g.agsBefore {
 			return nil
 		}
 		if !l.now().Before(deadline) {
-			if now == "" {
+			if now == "" && g.agsBefore == "" {
 				// Never written, before or since: this AmigaVision (or
 				// MegaAGS) may not write it at all.
 				l.logf("amiga: no %s/shared/ags_current; can't tell whether %s started", l.AmigaPath, g.Name)

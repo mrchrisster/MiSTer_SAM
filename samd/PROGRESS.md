@@ -101,8 +101,10 @@ Build the ARM binary:
       20 s after the launch for games/Amiga/shared/ags_current to change (mtime + size compared for equality,
       as the stamps: the clock may jump); `amiga: AmigaVision did not start TITLE`, then the session loads the
       game once more (fresh game time, OnLaunch again), and a second failure skips it; two Amiga games in a
-      row skipped so drop Amiga for the session. No ags_current before or after: no verdict (logged).
-      Tests: launch/started_test.go (fake clock and files), session/started_test.go. Hardware check pending
+      row skipped so drop Amiga for the session. Deleted counts as not started (AmigaVision removes it for a
+      title it can't boot: device, Dec 14). No ags_current before or after: no verdict (logged).
+      Tests: launch/started_test.go (fake clock and files), session/started_test.go. Device Dec 14: Wings
+      started (ags_current 5 s after), no reload
 
 ## In progress / next
 - [ ] Hardware: real attract run with samd daemon (sent to the device Dec 8 07:00 UTC)
