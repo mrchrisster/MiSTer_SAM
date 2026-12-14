@@ -674,3 +674,21 @@ func TestPicksDontWaitForTheBackgroundBuild(t *testing.T) {
 		t.Fatal("a pick waited for the nes scan")
 	}
 }
+
+// A refilled shuffle list doesn't start with the game that just played:
+// with two Favorites, 1942 showed twice in a row on the MiSTer.
+func TestNorepeatAcrossRefill(t *testing.T) {
+	store := MemStore{"mgls": {"/fav/Duck Hunt.mgl", "/fav/1942.mra"}}
+	p := testPicker(Config{Corelist: []string{"mgls"}, Store: store, Norepeat: true})
+	prev := ""
+	for i := 0; i < 200; i++ {
+		pk, err := p.Next()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if pk.Path == prev {
+			t.Fatalf("pick %d: %s twice in a row", i, pk.Path)
+		}
+		prev = pk.Path
+	}
+}
