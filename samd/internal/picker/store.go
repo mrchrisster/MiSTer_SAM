@@ -3,8 +3,8 @@ package picker
 import (
 	"bytes"
 	"errors"
-	"os"
 	"fmt"
+	"os"
 	"path/filepath"
 	"sync"
 
