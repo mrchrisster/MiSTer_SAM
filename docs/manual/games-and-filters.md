@@ -47,7 +47,9 @@ corelist="mgls"
 ```
 
 SAM plays the MGLs and the arcade favourites (an `.mra` in an `mgls_dirs` folder, linked or
-not, loads as an arcade game). Core shortcuts are skipped. Add `mgls` to your usual
+not, loads as an arcade game). Core shortcuts are skipped. Each game is shown and logged as its
+own system and file (NES and the ROM, not "mgls" and the MGL), so the Monitor and the Echo
+Show find its cover. Add `mgls` to your usual
 `corelist` instead to mix your favourites in with everything else.
 
 ## Filters

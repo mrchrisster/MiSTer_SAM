@@ -210,8 +210,65 @@ func TestLaunchMGLsArcadeFavourite(t *testing.T) {
 	if g.Core != "mgls" || g.Name != "Pac-Man (Midway)" || g.TTYCore != "pacman" || g.MuteTarget != "pacman" || cmd.Cmds[0] != "load_core "+fav {
 		t.Fatalf("%+v %v", g, cmd.Cmds)
 	}
+	// logged as an arcade game, as if SAM had played the MRA itself
+	if log := read(t, l.Root+"/tmp/SAM_Games.log"); log != "07:05:09 - arcade - "+fav+"\n" || g.Pretty != "MiSTer Arcade" {
+		t.Fatalf("%q %q", log, g.Pretty)
+	}
 	if _, err := os.Stat(l.Root + "/tmp/SAM_Game.mgl"); err == nil {
 		t.Fatal("an MRA favourite staged SAM_Game.mgl")
+	}
+}
+
+// An MGL played as mgls is logged as SAM would log the game itself: its
+// core and its own file, for the Monitor's and the Echo's covers.
+func TestLaunchMGLsLogsTheGame(t *testing.T) {
+	rom := "/media/fat/games/NES/Duck Hunt & Co.nes"
+	for _, c := range []struct {
+		name, mgl, core, pretty, logged string
+	}{
+		{"Duck Hunt", `<mistergamedescription><rbf>_Console/NESZapper</rbf><file delay="2" type="f" index="1" path="../../../../../media/fat/games/NES/Duck Hunt &amp; Co.nes"/></mistergamedescription>`,
+			"nes", "Nintendo Entertainment System", rom},
+		{"Absolute", `<mistergamedescription><rbf>_Console/NES_20240101.rbf</rbf><file delay="2" type="f" index="1" path="` + "/media/fat/games/NES/Duck Hunt &amp; Co.nes" + `"/></mistergamedescription>`,
+			"nes", "Nintendo Entertainment System", rom},
+		{"Bare", `<mistergamedescription><rbf>_Console/NES</rbf><file delay="2" type="f" index="1" path="Duck Hunt &amp; Co.nes"/></mistergamedescription>`,
+			"nes", "Nintendo Entertainment System", rom},
+		{"USB", `<mistergamedescription><rbf>_Console/NES</rbf><file delay="2" type="f" index="1" path="Zapper.nes"/></mistergamedescription>`,
+			"nes", "Nintendo Entertainment System", "/media/usb0/games/NES/Zapper.nes"},
+		{"Gone", `<mistergamedescription><rbf>_Console/NES</rbf><file delay="2" type="f" index="1" path="../../../../../media/fat/games/NES/Gone.nes"/></mistergamedescription>`,
+			"nes", "Nintendo Entertainment System", ""},
+		{"Core only", `<mistergamedescription><rbf>_Console/MegaDrive</rbf></mistergamedescription>`,
+			"genesis", "Sega Genesis / Megadrive", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			l, _, _ := newLauncher(t)
+			put(t, l.Root, rom, "x")
+			put(t, l.Root, "/media/usb0/games/NES/Zapper.nes", "x")
+			p := "/media/fat/_@Favorites/" + c.name + ".mgl"
+			put(t, l.Root, p, c.mgl)
+			g, err := l.Launch(context.Background(), "mgls", p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := c.logged
+			if want == "" {
+				want = p
+			}
+			if log := read(t, l.Root+"/tmp/SAM_Games.log"); log != "07:05:09 - "+c.core+" - "+want+"\n" {
+				t.Errorf("SAM_Games.log %q", log)
+			}
+			if a := read(t, l.Root+"/tmp/ACTIVEGAME"); a != want+"\n" {
+				t.Errorf("ACTIVEGAME %q", a)
+			}
+			if txt := read(t, l.Root+"/tmp/SAM_Game.txt"); txt != c.name+" ("+c.core+")\n" {
+				t.Errorf("SAM_Game.txt %q", txt)
+			}
+			if g.Core != "mgls" || g.Path != p || g.Name != c.name {
+				t.Errorf("the category and the MGL changed: %+v", g)
+			}
+			if c.pretty != "" && g.Pretty != c.pretty {
+				t.Errorf("Pretty %q", g.Pretty)
+			}
+		})
 	}
 }
 
