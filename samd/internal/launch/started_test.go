@@ -139,6 +139,39 @@ func TestAgsCurrentDeleted(t *testing.T) {
 	}
 }
 
+// Dec 14 on the device: the first launch's AmigaVision deleted ags_current,
+// so the reload found none before and none after and could not tell. The
+// reload (and the next Amiga game) compare with the stamp samd saw last.
+func TestReloadAfterDeleteStillFails(t *testing.T) {
+	r := newAmigaRig(t, true)
+	g, _ := r.l.Launch(context.Background(), "amiga", "Nonexistent Title Zzz")
+	cur := r.l.Root + r.l.AmigaPath + "/shared/ags_current"
+	r.at = func(e time.Duration) {
+		if e == 5*time.Second {
+			os.Remove(cur)
+		}
+	}
+	if err := r.l.Started(context.Background(), g); !errors.Is(err, ErrNotStarted) {
+		t.Fatal(err)
+	}
+	r.at, r.slept = nil, 0
+	g, _ = r.l.Launch(context.Background(), "amiga", g.LaunchPath())
+	if err := r.l.Started(context.Background(), g); !errors.Is(err, ErrNotStarted) || r.slept != AgsWait {
+		t.Fatalf("reload: %v after %v", err, r.slept)
+	}
+	// The next game writes it: started.
+	r.slept = 0
+	g, _ = r.l.Launch(context.Background(), "amiga", "Wings")
+	r.at = func(e time.Duration) {
+		if e == 5*time.Second {
+			r.writeCurrent(t, "Wings", r.clock)
+		}
+	}
+	if err := r.l.Started(context.Background(), g); err != nil || r.slept != 5*time.Second {
+		t.Fatalf("%v after %v", err, r.slept)
+	}
+}
+
 // No ags_current before or after: nothing to go by, so no verdict (a setup
 // that never writes it must not have every game skipped).
 func TestNoAgsCurrentPasses(t *testing.T) {

@@ -371,6 +371,12 @@ func (l *Launcher) Launch(ctx context.Context, core, path string) (Game, error) 
 	}
 	if g.agsBoot != "" {
 		g.agsBefore = l.agsStamp()
+		if g.agsBefore == "" {
+			// Deleted since samd last saw it: AmigaVision removes it for a
+			// title it can't boot. Compare with what it was then, or a reload
+			// after such a launch (or the next Amiga game) can't tell.
+			g.agsBefore = agsLastSeen(l.Root + l.AmigaPath)
+		}
 	}
 	if err := l.stage(g); err != nil {
 		return g, err
@@ -572,7 +578,24 @@ func (l *Launcher) agsStamp() string {
 	if err != nil {
 		return ""
 	}
-	return fmt.Sprintf("%d %d", st.ModTime().UnixNano(), st.Size())
+	stamp := fmt.Sprintf("%d %d", st.ModTime().UnixNano(), st.Size())
+	agsMu.Lock()
+	agsSeen[l.Root+l.AmigaPath] = stamp
+	agsMu.Unlock()
+	return stamp
+}
+
+// agsSeen is the last ags_current stamp seen, per AmigaVision folder, for the
+// daemon's whole run (a launcher lives one session).
+var (
+	agsMu   sync.Mutex
+	agsSeen = map[string]string{}
+)
+
+func agsLastSeen(dir string) string {
+	agsMu.Lock()
+	defer agsMu.Unlock()
+	return agsSeen[dir]
 }
 
 // Relaunch loads the same game again, used when the user plays a game that
