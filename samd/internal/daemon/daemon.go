@@ -813,9 +813,12 @@ func (d *Daemon) build() (*session.Session, error) {
 				d.o.Log("before video: %v", err)
 			}
 		},
-		Main:     d.o.Main,
-		MenuWait: d.o.MenuWait,
-		Log:      d.o.Log,
+		// An AmigaVision launch that never got past the Kickstart screen
+		// is loaded once more, then skipped.
+		StartCheck: l.Started,
+		Main:       d.o.Main,
+		MenuWait:   d.o.MenuWait,
+		Log:        d.o.Log,
 	}), nil
 }
 

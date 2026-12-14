@@ -179,6 +179,12 @@ type Config struct {
 	// session (default 2), so one core that fails (say Main never restarts
 	// into it) never ends the session while others play.
 	CoreFailed int
+	// StartCheck, when set, runs beside each game's countdown and returns
+	// an error if the game loaded but never started (launch.Started: an
+	// AmigaVision launch stuck on the Kickstart screen). The game is then
+	// launched once more; a second failure skips it, and CoreFailed games
+	// of one core skipped so in a row drop that core for the session.
+	StartCheck func(ctx context.Context, g launch.Game) error
 
 	Now func() time.Time
 	Log func(format string, a ...any)
@@ -221,6 +227,8 @@ type Session struct {
 	ahead *picker.Pick // PickAhead's pick, launched first
 
 	coreFails map[string]int // failed launches in a row, per core (launchNext's goroutine only)
+	// startFails: games skipped by StartCheck in a row, per core (Run's goroutine only)
+	startFails map[string]int
 }
 
 func New(cfg Config) *Session {
@@ -674,6 +682,17 @@ func (s *Session) countdown(ctx context.Context, events <-chan Event, g launch.G
 		defer tk.Stop()
 		check = tk.C
 	}
+	var started <-chan error
+	checkStart := func(g launch.Game) {
+		if s.cfg.StartCheck == nil {
+			return
+		}
+		ch := make(chan error, 1)
+		go func() { ch <- s.cfg.StartCheck(ctx, g) }()
+		started = ch
+	}
+	checkStart(g)
+	reloaded := false
 	for {
 		select {
 		case <-s.stop:
@@ -687,6 +706,48 @@ func (s *Session) countdown(ctx context.Context, events <-chan Event, g launch.G
 			return Event{}, false
 		case <-t.C:
 			return Event{}, false
+		case err := <-started:
+			started = nil
+			if err == nil {
+				delete(s.startFails, g.Core)
+				continue
+			}
+			if ctx.Err() != nil || s.stopped() {
+				continue // the next pass ends the countdown
+			}
+			s.cfg.Log("%v", err)
+			if !reloaded {
+				reloaded = true
+				ng, ok := s.reloadGame(ctx, g, timer)
+				if !ok {
+					continue // stopped or the game's turn ended
+				}
+				if ng.Cmd == "" {
+					return Event{Kind: CmdNext}, true // the reload failed: next game
+				}
+				g = ng
+				basePID, newPID = g.MainPID, 0
+				if !t.Stop() {
+					select {
+					case <-t.C:
+					default:
+					}
+				}
+				t.Reset(timer)
+				checkStart(g)
+				continue
+			}
+			if s.startFails == nil {
+				s.startFails = map[string]int{}
+			}
+			s.startFails[g.Core]++
+			s.cfg.Log("%s: did not start after a reload either; skipping it", g.Name)
+			if s.startFails[g.Core] >= s.cfg.CoreFailed {
+				s.cfg.Log("%s: %d games in a row did not start; leaving it out for this session", g.Core, s.startFails[g.Core])
+				s.dropCore(g.Core, err)
+				delete(s.startFails, g.Core)
+			}
+			return Event{Kind: CmdNext}, true
 		case <-check:
 			// A new Main seen on two checks in a row: a core load SAM
 			// didn't make. One look is not enough: the fork in between.
@@ -763,6 +824,37 @@ func (s *Session) countdown(ctx context.Context, events <-chan Event, g launch.G
 			return ev, true
 		}
 	}
+}
+
+// reloadGame launches a game that did not start once more, the same way
+// (an Amiga game: ags_boot written again, the core loaded again), with a
+// fresh game time. ok false: stopped or the turn ended meanwhile; a Game
+// with no Cmd: the launch failed (logged).
+func (s *Session) reloadGame(ctx context.Context, g launch.Game, timer time.Duration) (launch.Game, bool) {
+	s.cfg.Log("%s: loading it again", g.Name)
+	if s.cfg.GameDone != nil {
+		s.cfg.GameDone(g) // the static screen watch: the picture starts over
+	}
+	ng, err := s.cfg.Launcher.Launch(ctx, g.Core, g.LaunchPath())
+	if ctx.Err() != nil || s.stopped() {
+		return launch.Game{}, false
+	}
+	if err != nil {
+		s.cfg.Log("%s: launching %s again: %v", g.Core, g.Name, err)
+		return launch.Game{}, true
+	}
+	s.mu.Lock()
+	st := s.status
+	st.Game, st.StartedAt, st.Timer, st.Paused, st.Left = ng, s.cfg.Now(), timer, false, 0
+	s.status = st
+	s.mu.Unlock()
+	if s.cfg.ClearActivity != nil {
+		s.cfg.ClearActivity()
+	}
+	if s.cfg.OnLaunch != nil {
+		s.cfg.OnLaunch(ng)
+	}
+	return ng, true
 }
 
 // modeInput hands a player's input to the mode's Extend hook (M82): every
