@@ -234,6 +234,12 @@ func TestLaunchMGLsLogsTheGame(t *testing.T) {
 			"nes", "Nintendo Entertainment System", rom},
 		{"USB", `<mistergamedescription><rbf>_Console/NES</rbf><file delay="2" type="f" index="1" path="Zapper.nes"/></mistergamedescription>`,
 			"nes", "Nintendo Entertainment System", "/media/usb0/games/NES/Zapper.nes"},
+		{"Zipped", `<mistergamedescription><rbf>_Console/NES</rbf><file delay="2" type="f" index="1" path="../../../../../media/fat/games/NES/@NES2.0 2022.zip/1 US - A-F/Duck Hunt (World).nes"/></mistergamedescription>`,
+			"nes", "Nintendo Entertainment System", "/media/fat/games/NES/@NES2.0 2022.zip/1 US - A-F/Duck Hunt (World).nes"},
+		{"Zipped bare", `<mistergamedescription><rbf>_Console/NES</rbf><file delay="2" type="f" index="1" path="@NES2.0 2022.zip/1 US - A-F/Duck Hunt (World).nes"/></mistergamedescription>`,
+			"nes", "Nintendo Entertainment System", "/media/fat/games/NES/@NES2.0 2022.zip/1 US - A-F/Duck Hunt (World).nes"},
+		{"Zip gone", `<mistergamedescription><rbf>_Console/NES</rbf><file delay="2" type="f" index="1" path="../../../../../media/fat/games/NES/Gone.zip/Duck Hunt (World).nes"/></mistergamedescription>`,
+			"nes", "Nintendo Entertainment System", ""},
 		{"Gone", `<mistergamedescription><rbf>_Console/NES</rbf><file delay="2" type="f" index="1" path="../../../../../media/fat/games/NES/Gone.nes"/></mistergamedescription>`,
 			"nes", "Nintendo Entertainment System", ""},
 		{"Core only", `<mistergamedescription><rbf>_Console/MegaDrive</rbf></mistergamedescription>`,
@@ -243,6 +249,7 @@ func TestLaunchMGLsLogsTheGame(t *testing.T) {
 			l, _, _ := newLauncher(t)
 			put(t, l.Root, rom, "x")
 			put(t, l.Root, "/media/usb0/games/NES/Zapper.nes", "x")
+			put(t, l.Root, "/media/fat/games/NES/@NES2.0 2022.zip", "PK")
 			p := "/media/fat/_@Favorites/" + c.name + ".mgl"
 			put(t, l.Root, p, c.mgl)
 			g, err := l.Launch(context.Background(), "mgls", p)

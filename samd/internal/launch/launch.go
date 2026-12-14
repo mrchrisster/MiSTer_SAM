@@ -340,6 +340,11 @@ func (l *Launcher) mglGame(g *Game, data []byte) {
 		return
 	}
 	isFile := func(p string) bool {
+		// a game inside a zip (".../@NES 2022.zip/1 US/Duck Hunt.nes"), as
+		// the core's own game lists log it: the zip must be a file
+		if i := strings.Index(strings.ToLower(p), ".zip/"); i >= 0 {
+			p = p[:i+4]
+		}
 		st, err := os.Stat(l.Root + p)
 		return err == nil && !st.IsDir()
 	}
