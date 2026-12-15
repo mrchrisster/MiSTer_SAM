@@ -159,9 +159,8 @@ func stem(p string) string {
 }
 
 var (
-	setnameRe = regexp.MustCompile(`<setname>([^<]*)</setname>`)
-	rbfRe     = regexp.MustCompile(`<rbf>([^<]+)</rbf>`)
-	rbfDate   = regexp.MustCompile(`_\d{8}$`)
+	rbfRe   = regexp.MustCompile(`<rbf>([^<]+)</rbf>`)
+	rbfDate = regexp.MustCompile(`_\d{8}$`)
 	// <setname same_dir="1">X</setname> too
 	mglSetname = regexp.MustCompile(`<setname[^>]*>([^<]*)</setname>`)
 	notAlnum   = regexp.MustCompile(`[^[:alnum:]]`)
@@ -183,7 +182,9 @@ func (l *Launcher) Prepare(core, path string) (Game, error) {
 			return g, fmt.Errorf("launch: MRA: %w", err)
 		}
 		g.Name = strings.TrimSuffix(filepath.Base(g.Path), ".mra")
-		if m := setnameRe.FindSubmatch(data); m != nil {
+		// <setname same_dir="1">dlair</setname> (the LaserdiscGames
+		// MRAs) names the core in Main as a bare <setname> does.
+		if m := mglSetname.FindSubmatch(data); m != nil {
 			g.TTYCore = notAlnum.ReplaceAllString(string(m[1]), "")
 		}
 		g.MuteTarget = g.TTYCore
