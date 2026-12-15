@@ -94,8 +94,6 @@ Antz - Extreme Racing
 Antz Extreme Racing
 Archer Maclean's 3D Pool
 Arctic Tale
-Army Men - Operation Green
-Army Men Advance
 Around the World in 80 Days
 Arthur and the Invisibles
 Arthur and the Minimoys
@@ -232,9 +230,6 @@ Colin McRae Rally 2.0
 Columns Crown
 Combo Pack - Sonic Advance + Sonic Pinball Party
 Comix Zone
-Contra Advance
-Contra Advance - The Alien Wars EX
-Contra Hard Spirits
 Corvette
 Cosmo & Wanda - Wenn Elfen Helfen! - Das Schattenduell
 Crash & Spyro Super Pack Volume 1
@@ -259,7 +254,6 @@ Cubix - Robots for Everyone - Clash 'N Bash
 Curious George
 Danny Phantom - Dschungelstadt
 Danny Phantom - Urban Jungle
-Daredevil
 Dave Mirra Freestyle BMX 3
 David Beckham Soccer
 Davis Cup
@@ -275,7 +269,6 @@ Demon Driver - Time to Burn Rubber!
 Denki Blocks!
 Densetsu no Stafi 2
 Densetsu no Stafi 3
-Desert Strike Advance
 Deutschland Sucht den Superstar
 Dexter's Laboratory - Chess Challenge
 Dexter's Laboratory - Deesaster Strikes!
@@ -387,7 +380,6 @@ Final Fantasy I & II - Dawn of Souls
 Final Fantasy IV Advance
 Final Fantasy Tactics Advance
 Final Fantasy VI Advance
-Final Fight One
 Final Fire Pro Wrestling - Yume no Dantai Unei!
 Findet Nemo
 Finding Nemo
@@ -559,7 +551,6 @@ Konjiki no Gashbell!! The Card Battle for GBA
 Konjiki no Gashbell!! Yuujou no Zakeru - Dream Tag Tournament
 Lady Sia
 Land Before Time, The - Into the Mysterious Beyond
-Lara Croft Tomb Raider - The Prophecy
 Leaked from an Intelligent System's FTP
 Legend of Spyro, The - A New Beginning
 Legend of Spyro, The - The Eternal Night
@@ -719,7 +710,6 @@ Nicktoons - Battle for Volcano Island
 Nicktoons - Freeze Frame Frenzy
 Nicktoons Racing
 Nicktoons Unite!
-Ninja Cop
 Ninja Five-0
 Noddy - A Day in Toyland
 Oddworld - Munch's Oddysee
@@ -814,7 +804,6 @@ Powerpuff Girls, The - Him and Seek
 Powerpuff Girls, The - Mojo Jojo A-Go-Go
 Prehistorik Man
 Prince of Persia - The Sands of Time
-Prince of Persia - The Sands of Time & Lara Croft Tomb Raider - The Prophecy
 Princess Natasha - Student, Secret Agent, Princess
 Pro Beach Soccer
 Pro Tennis WTA Tour
@@ -1033,7 +1022,7 @@ The Ant Bully
 The Bee Game
 The Berenstain Bears and the Spooky Old Tree
 The Bible Game
-The Fairly OddParents - Shadow Showdown
+The Fairly Oddparents - Shadow Showdown
 The Hobbit
 The Incredible Hulk
 The Incredibles

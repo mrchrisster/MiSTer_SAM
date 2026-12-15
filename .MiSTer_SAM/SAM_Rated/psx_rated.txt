@@ -25,8 +25,6 @@ Arc the Lad II
 Arc the Lad II - Characters & World CG Movie Collection
 Arc the Lad III
 Arcade's Greatest Hits - Williams
-Army Men - Sarge's Heroes
-Army Men - Sarge's Heroes 2
 Assault Rigs
 Astronoka
 ATV - Quad Power Racing
@@ -200,8 +198,6 @@ Frogger
 Frogger 2 - Swampy's Revenge
 G Darius
 G-Darius
-G-Police
-G-Police - Weapons of Justice
 Gallop Racer
 Gallop Racer 2
 Gallop Racer 2000
@@ -509,7 +505,7 @@ Speed Punks
 Speed Racer
 Speedball 2100
 Spice World
-SpongeBob SquarePants - SuperSponge
+Spongebob Squarepants - Supersponge
 Sports Car GT
 Sports Superbike 2
 Spyro - Year of the Dragon

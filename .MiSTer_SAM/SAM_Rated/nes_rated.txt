@@ -141,11 +141,6 @@ Chou-Wakusei Senki - MetaFight
 Choujin - Ultra Baseball
 Chubby Cherub
 City Connection
-Contra
-Contra 24-in-1
-Contra Fighter
-Contra Force
-Contra Spirits
 Crystalis
 David Crane's A Boy and His Blob - Trouble on Blobolonia
 Defender of the Crown
@@ -157,12 +152,6 @@ Don Doko Don
 Donkey Kong
 Donkey Kong 3
 Donkey Kong Jr.
-Double Dragon
-Double Dragon II - The Revenge
-Double Dragon III - The Rosetta Stone
-Double Dragon III - The Sacred Stones
-Double Dragon IV
-Double Dragon V - The Shadow Falls
 Double Dribble
 Dr. Mario
 Dragon Ninja
@@ -302,8 +291,6 @@ Pinball Quest
 Pizza Pop!
 Prince of Persia
 Princess Tomato in Salad Kingdom
-Probotector
-Probotector II - Return of the Evil Forces
 Puzznic
 Q-bert
 QIX
@@ -355,15 +342,6 @@ Suikoden - Tenmei no Chikai
 Summer Carnival '92 - Recca
 Super C
 Super Chinese 2 - Dragon Kid
-Super Contra
-Super Contra 3-in-1
-Super Contra 5
-Super Contra 6
-Super Contra 6-in-1
-Super Contra 8
-Super Contra DS
-Super Contra II
-Super Contra X
 Super Dodge Ball
 Super Mario Bros. 2
 Super Mario USA

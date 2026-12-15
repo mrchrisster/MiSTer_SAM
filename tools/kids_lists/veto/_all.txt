@@ -24,3 +24,29 @@ Judge Dredd
 Punisher
 Carmageddon
 Grand Theft Auto
+# Military and gun combat shooters the old hand lists brought in (kids mode
+# played Desert Strike, 2026-12-15). Strike Commander, Ace Combat and other
+# flight games stay.
+Desert Strike
+Jungle Strike
+Urban Strike
+Soviet Strike
+Nuclear Strike
+Contra
+Probotector
+Army Men
+Metal Gear
+BattleTanx
+Turok
+G-Police
+Shellshock
+Ninja Cop
+# Street brawlers, horror and mature licences.
+Double Dragon
+Final Fight
+Violence Fight
+Tomb Raider
+Brain Dead 13
+Crimewave
+Buffy the Vampire Slayer
+Daredevil

@@ -14,10 +14,7 @@ Colony
 Crystal_Quest
 Defender
 Defender_of_the_Crown
-Desert_Strike_-_Return_to_the_Gulf
-Double_Dragon
 Dragon's_Lair
-Final_Fight
 Flight_of_the_Amazon_Queen
 Future_Basketball
 Game_of_Life

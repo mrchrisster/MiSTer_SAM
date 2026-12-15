@@ -17,7 +17,6 @@ Action Man - Search for Base X
 AirForce Delta
 Aladdin
 Alice in Wonderland
-Aliens - Thanatos Encounter
 All-Star Baseball 2000
 All-Star Baseball 2001
 Alone in the Dark - The New Nightmare
@@ -28,10 +27,6 @@ Arcade Hits - Joust & Defender
 Arcade Hits - Moon Patrol & Spy Hunter
 Armada - FX Racers
 Armorines - Project S.W.A.R.M.
-Army Men
-Army Men - Air Combat
-Army Men - Sarge's Heroes 2
-Army Men 2
 Arthur's Absolutely Fun Day!
 Asteroids
 Atlantis - The Lost Empire
@@ -59,7 +54,6 @@ Batman - Chaos in Gotham
 Batman Beyond - Return of the Joker
 Batman of the Future - Return of the Joker
 Battleship
-BattleTanx
 Beach'n Ball
 Bear in the Big Blue House
 Beauty and the Beast - A Board Game Adventure
@@ -80,7 +74,6 @@ Bomberman Max - Hikari no Yuusha
 Bomberman Max - Red Challenger
 Bomberman Max - Yami no Senshi
 Bomberman Quest
-Buffy the Vampire Slayer
 Bug's Life, A
 Bugs Bunny & Lola Bunny - Operation Carrot Patch
 Bugs Bunny - Crazy Castle 3
@@ -308,8 +301,6 @@ Mega Man Xtreme
 Mega Man Xtreme 2
 Men in Black 2 - The Series
 MetaFight EX
-Metal Gear - Ghost Babel
-Metal Gear Solid
 Metal Walker
 Mia Hamm Soccer Shootout
 Mickey's Racing Adventure
@@ -555,9 +546,6 @@ Tom and Jerry - Mouse Hunt
 Tom and Jerry - Mousehunt
 Tom and Jerry in Mouse Attacks!
 Tom Clancy's Rainbow Six
-Tomb Raider
-Tomb Raider - Curse of the Sword
-Tomb Raider 2
 Tonic Trouble
 Tonka Construction Site
 Tonka Raceway
@@ -579,10 +567,6 @@ Trick Boarder
 Trickboarder GP
 Triple Play 2001
 Trouballs
-Turok - Rage Wars
-Turok 2 - Jikku Senshi
-Turok 2 - Seeds of Evil
-Turok 3 - Shadow of Oblivion
 Tweety Sekaiisshuu - 80 Hiki no Neko o Sagase!
 Tweety's High-Flying Adventure
 Ultimate Fighting Championship
