@@ -191,6 +191,24 @@ func TestLaunchArcade(t *testing.T) {
 	}
 }
 
+// A laserdisc launcher loads like any MRA; its setname has an attribute.
+func TestLaunchLaserdisc(t *testing.T) {
+	l, cmd, _ := newLauncher(t)
+	p := "/media/fat/_Arcade/_Laserdisc Games/Dragon's Lair.mra"
+	put(t, l.Root, p, `<misterromdescription>
+  <setname same_dir="1">dlair</setname>
+  <rbf>LaserdiscGames</rbf>
+  <file type="s" index="0" delay="1" root="games" path="LaserdiscGames/lair.tar"/>
+</misterromdescription>`)
+	g, err := l.Launch(context.Background(), "laserdisc", p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g.Name != "Dragon's Lair" || g.Pretty != "Laserdisc Arcade" || g.MuteTarget != "dlair" || cmd.Cmds[0] != "load_core "+p {
+		t.Fatalf("%+v %v", g, cmd.Cmds)
+	}
+}
+
 func TestLaunchAmiga(t *testing.T) {
 	l, cmd, _ := newLauncher(t)
 	l.AmigaPath = "/media/fat/games/Amiga"

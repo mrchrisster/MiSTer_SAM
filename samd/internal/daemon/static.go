@@ -78,7 +78,7 @@ func staticGrace(core string) time.Duration {
 		return 20 * time.Second // boot logos, arcade POST and self-tests
 	case "fds", "neogeo":
 		return 30 * time.Second // the FDS disk BIOS; the NeoGeo BIOS and eye-catcher
-	case "megacd", "tgfx16cd", "neogeocd", "psx", "saturn", "cdi", "amigacd32", "3do", "amiga", "ao486":
+	case "megacd", "tgfx16cd", "neogeocd", "psx", "saturn", "cdi", "amigacd32", "3do", "amiga", "ao486", "laserdisc":
 		return 60 * time.Second // a BIOS plus disc (or disk) loading
 	}
 	return 30 * time.Second

@@ -15,8 +15,8 @@ system, or **Only play games from one core** (until SAM stops or the MiSTer rest
 In the ini it is `corelist`, comma separated:
 
 3do, amiga, amigacd32, ao486, arcade, atari2600, atari5200, atari7800, atarilynx, c64,
-cdi, coco2, colecovision, fds, gb, gba, gbc, genesis, gg, intellivision, jaguar, megacd,
-mgls, n64, neogeo, neogeocd, nes, psx, s32x, saturn, sgb, sms, snes, stv, tgfx16,
+cdi, coco2, colecovision, fds, gb, gba, gbc, genesis, gg, intellivision, jaguar, laserdisc,
+megacd, mgls, n64, neogeo, neogeocd, nes, psx, s32x, saturn, sgb, sms, snes, stv, tgfx16,
 tgfx16cd, vectrex, wonderswan, wonderswancolor, x68k.
 
 A system that can't play (no games, a missing core, every launch failing) drops out for
@@ -32,6 +32,22 @@ the core's `romsets.xml` (the one in `games/NEOGEO`, or one in the same folder),
 list the core's own file browser uses, so the BIOS (`neogeo.zip`) and other zips are never
 picked. Games show by their English title from that list. Other systems are unchanged:
 there a zip is only a container of games.
+
+### Laserdisc games
+
+**Laserdisc** (`laserdisc`) plays Dragon's Lair, Space Ace, Dragon's Lair II, Cliff Hanger,
+Super Don Quix-ote and the other games of the
+[LaserdiscGames core](https://github.com/mrchrisster/Arcade-LaserdiscGames_MiSTer). Set the
+core up as its readme says (the core, its `.mra` files, the ROMs, your Daphne video sets) and
+run its **laserdisc_setup** script: SAM plays the launchers it writes to
+`_Arcade/_Laserdisc Games`, each of which loads its game's video. A launcher whose video
+`.tar` is gone is left out. The core's own `.mra` files in `_Arcade` load no video, so SAM
+never plays them, and the laserdisc games no longer come up as **arcade** games. With
+quick boot (the script's default), Dragon's Lair and Space Ace reach their attract mode in
+about 5 seconds.
+
+Already had SAM installed? Switch **laserdisc** on under **Cores**: an existing
+`corelist` keeps the systems it had.
 
 **Your own MGL files** play as the `mgls` system: list their folders in `mgls_dirs`, e.g.
 `mgls_dirs="/media/fat/_MGLs,/media/usb0/MGLs"` (subfolders included). SAM loads each MGL
