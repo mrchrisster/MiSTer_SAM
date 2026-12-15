@@ -94,8 +94,6 @@ Antz - Extreme Racing
 Antz Extreme Racing
 Archer Maclean's 3D Pool
 Arctic Tale
-Army Men - Operation Green
-Army Men Advance
 Around the World in 80 Days
 Arthur and the Invisibles
 Arthur and the Minimoys
@@ -202,7 +200,6 @@ Cars - Motori Ruggenti
 Cars Mater-National Championship
 Cartoon Network Block Party
 Cartoon Network Speedway
-Castlevania - Minuet Of Dawn
 Castleween
 Cat in the Hat, The
 Catz
@@ -219,7 +216,6 @@ Chou Makaimura R
 Chronicles of Narnia, The - The Lion, the Witch and the Wardrobe
 ChuChu Rocket!
 CIMA - The Enemy
-Classic NES Series - Castlevania
 Classic NES Series - Donkey Kong
 Classic NES Series - Dr. Mario
 Classic NES Series - Metroid
@@ -232,9 +228,6 @@ Colin McRae Rally 2.0
 Columns Crown
 Combo Pack - Sonic Advance + Sonic Pinball Party
 Comix Zone
-Contra Advance
-Contra Advance - The Alien Wars EX
-Contra Hard Spirits
 Corvette
 Cosmo & Wanda - Wenn Elfen Helfen! - Das Schattenduell
 Crash & Spyro Super Pack Volume 1
@@ -259,7 +252,6 @@ Cubix - Robots for Everyone - Clash 'N Bash
 Curious George
 Danny Phantom - Dschungelstadt
 Danny Phantom - Urban Jungle
-Daredevil
 Dave Mirra Freestyle BMX 3
 David Beckham Soccer
 Davis Cup
@@ -275,7 +267,6 @@ Demon Driver - Time to Burn Rubber!
 Denki Blocks!
 Densetsu no Stafi 2
 Densetsu no Stafi 3
-Desert Strike Advance
 Deutschland Sucht den Superstar
 Dexter's Laboratory - Chess Challenge
 Dexter's Laboratory - Deesaster Strikes!
@@ -387,7 +378,6 @@ Final Fantasy I & II - Dawn of Souls
 Final Fantasy IV Advance
 Final Fantasy Tactics Advance
 Final Fantasy VI Advance
-Final Fight One
 Final Fire Pro Wrestling - Yume no Dantai Unei!
 Findet Nemo
 Finding Nemo
@@ -559,13 +549,10 @@ Konjiki no Gashbell!! The Card Battle for GBA
 Konjiki no Gashbell!! Yuujou no Zakeru - Dream Tag Tournament
 Lady Sia
 Land Before Time, The - Into the Mysterious Beyond
-Lara Croft Tomb Raider - The Prophecy
 Leaked from an Intelligent System's FTP
 Legend of Spyro, The - A New Beginning
 Legend of Spyro, The - The Eternal Night
 Legend of Zelda, The - The Minish Cap
-Legends of Wrestling 2
-Legends of Wrestling II
 LEGO Bionicle
 Lego Football Mania
 LEGO Island 2 - The Brickster's Revenge
@@ -707,7 +694,6 @@ Need for Speed - Underground
 Need for Speed - Underground 2
 Need for Speed Most Wanted
 Need for Speed Underground 2
-NES Classics - Castlevania
 NFL Blitz 20-03
 NFL Blitz 2002
 NFL Blitz 2003
@@ -719,7 +705,6 @@ Nicktoons - Battle for Volcano Island
 Nicktoons - Freeze Frame Frenzy
 Nicktoons Racing
 Nicktoons Unite!
-Ninja Cop
 Ninja Five-0
 Noddy - A Day in Toyland
 Oddworld - Munch's Oddysee
@@ -814,7 +799,6 @@ Powerpuff Girls, The - Him and Seek
 Powerpuff Girls, The - Mojo Jojo A-Go-Go
 Prehistorik Man
 Prince of Persia - The Sands of Time
-Prince of Persia - The Sands of Time & Lara Croft Tomb Raider - The Prophecy
 Princess Natasha - Student, Secret Agent, Princess
 Pro Beach Soccer
 Pro Tennis WTA Tour
@@ -838,7 +822,6 @@ Rayman Advance
 Razmoket Rencontrent les Delajungle, Les
 Razmoket, Les - Voler N'Est Pas Jouer
 Razor Freestyle Scooter
-Ready 2 Rumble Boxing - Round 2
 Rescue Heroes - Billy Blazes!
 Retail release
 Rhythm Tengoku
@@ -979,7 +962,6 @@ Starsky & Hutch
 Strawberry Shortcake - Summertime Adventure
 Strawberry Shortcake - Summertime Adventure - Special Edition
 Strawberry Shortcake - Sweet Dreams
-Street Fighter Alpha 3
 Street Jam Basketball
 Strike Force Hydra
 Stuart Little 2
@@ -993,7 +975,6 @@ Super Collapse! II
 Super Dodge Ball Advance
 Super Dropzone - Intergalactic Rescue Mission
 Super Duper Sumos
-Super Ghouls N Ghosts
 Super Ghouls'n Ghosts
 Super Mario Advance
 Super Mario Advance - Super Mario USA + Mario Brothers
@@ -1007,7 +988,6 @@ Super Mario Ball
 Super Monkey Ball Jr.
 Super Puzzle Bobble Advance
 Super Puzzle Fighter II
-Super Street Fighter II Turbo Revival
 Superman - Countdown to Apokolips
 Superman Returns - Fortress of Solitude
 Surf's Up
@@ -1082,8 +1062,6 @@ Tony Hawk's Underground
 Tony Hawk's Underground 2
 Top Gear GT Championship
 Top Gear Rally
-Top Gun - Combat Zones
-Top Gun - Firestorm Advance
 Top Spin 2
 Totally Spies!
 Tottoko Hamutarou - Hamu-Hamu Sports
@@ -1140,7 +1118,6 @@ Worms World Party
 WTA Tour Tennis
 WTA Tour Tennis Pocket
 WWE - Road to WrestleMania X8
-WWF - Road to WrestleMania
 X-Bladez - Inline Skater
 X-Men - Reign of Apocalypse
 X-Men 2 - La Vengeance de Wolverine

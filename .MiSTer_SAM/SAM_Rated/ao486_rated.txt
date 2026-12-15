@@ -5,29 +5,23 @@
 # https://github.com/libretro/libretro-database).
 100000 Pyramid
 Aladdin
-Altered Beast
 Armada
 Assault Rigs
 Baldies
 Batman 2
-Battlezone
 Brett Hull Hockey 95
 Bubble Bobble
 Bugs
 Burger Time
 Bust A Move
 California Games
-Castlevania
 Commander Keen 4
 Day Of Tentacle
 Day Of The Tentacle
 Defender Of The Crown
-Desert Strike
-Desert Strike Return To The Gulf
 Destruction Derby
 Destruction Derby 2
 Dig Dug
-Double Dragon
 Earthworm Jim
 Extreme Pinball
 F29 Retaliator
@@ -37,7 +31,6 @@ FIFA Soccer 96
 Flight Of The Amazon Queen
 Fragile Allegiance
 Frogger
-Ghosts N Goblins
 Heroes of Legend
 Heroes of Might and Magic 2
 Hobbit The
@@ -55,13 +48,10 @@ Kings Quest Vi
 Kings Quest Vii
 Klax
 Kong
-Last Ninja
-Last Ninja 2
 Lunar Lander
 Magic Carpet
 Magic Carpet 2 The Netherworlds
 Major League Baseball 2
-Metal Marines
 Monopoly
 Mystery Of The Mummy
 Nascar 2

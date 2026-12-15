@@ -60,8 +60,6 @@ Bugs Bunny - Rabbit Rampage
 Bust-A-Move
 Capcom's MVP Football
 Captain Commando
-Castlevania - Dracula X
-Castlevania - Vampire's Kiss
 Chou Makaimura
 Chrono Trigger
 Chuck Rock
@@ -72,7 +70,6 @@ Cosmo Gang - The Puzzle
 Daikoukai Jidai II
 Demolition Man
 Densetsu no Ogre Battle - The March of the Black Queen
-Desert Strike - Return to the Gulf
 Dragon Quest I & II
 Dragon Quest V - Tenkuu no Hanayome
 Dragon Quest VI - Maboroshi no Daichi
@@ -96,8 +93,6 @@ Final Fantasy IV
 Final Fantasy IV - Easy Type
 Final Fantasy USA - Mystic Quest
 Final Fantasy V
-Final Fight
-Final Fight Guy
 Fire Fighting
 Firemen, The
 Flintstones, The
@@ -124,16 +119,11 @@ Jikkyou World Soccer 2 - Fighting Eleven
 Jim Lee's WildC.A.T.S - Covert-Action-Teams
 John Madden Football
 Jungle Book, The
-Jungle Strike
-Jungle Strike - Uketsugareta Kyouki
 Jurassic Park Part 2 - The Chaos Continues
 Kid Klown in Crazy Chase
 Kid Klown no Crazy Chase
 Kiki Kaikai - Nazo no Kuro Manteau
 Kiki Kaikai - Tsukiyo Soushi
-King of the Monsters
-King of the Monsters 2
-King of the Monsters 2 - Next Thing
 Kirby Bowl
 Kirby's Dream Course
 Kirby's Dream Land 3
@@ -160,7 +150,6 @@ Mega Man Soccer
 Mega Man X
 Mega Man X2
 Mega Man X3
-Metal Marines
 Mickey no Magical Adventure
 Mickey to Minnie - Magical Adventure 2
 Micro Machines
@@ -243,7 +232,6 @@ Star Fox
 Star Ocean
 Stargate
 Starwing
-Street Fighter II - The World Warrior
 Strike Gunner S.T.G
 Striker
 Stunt Race FX
@@ -263,7 +251,6 @@ Super Family Tennis
 Super Formation Soccer
 Super Genjin
 Super Genjin 2
-Super Ghouls 'N Ghosts
 Super Mario All-Stars
 Super Mario Collection
 Super Morph
