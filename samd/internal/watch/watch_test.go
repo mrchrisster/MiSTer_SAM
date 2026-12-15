@@ -11,6 +11,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/input"
 )
 
 func TestShouldStart(t *testing.T) {
@@ -511,4 +513,55 @@ func TestIdlePreparesBeforeTheStart(t *testing.T) {
 	if strings.Join(order, ",") != "prepare,start" {
 		t.Fatalf("order %v", order)
 	}
+}
+
+// A GUN4IR's aim (pad axes, mouse, its keyboard's shared HID node) and a
+// pad on ignore_input_devices are never read; a real mouse still is.
+func TestIgnoredDevicesAreNotRead(t *testing.T) {
+	f := newFake(t)
+	gun := "I: Bus=0003 Vendor=2341 Product=8046 Version=1\nN: Name=\"GUN4IR Pro Micro P1\"\nP: Phys=usb-gun/input2\nS: Sysfs=/devices/platform/usb/gun\nH: Handlers=event7 js1 mouse0\nB: EV=1b\n\n" +
+		"I: Bus=0003 Vendor=2341 Product=8046 Version=1\nN: Name=\"GUN4IR Pro Micro P1 Keyboard\"\nP: Phys=usb-gun/input2\nS: Sysfs=/devices/platform/usb/gunk\nH: Handlers=sysrq kbd event8\nB: KEY=fffffffffffffffe\n\n"
+	stick := strings.Replace(padBlock("js2", "Stick"), "Vendor=1234 Product=abcd", "Vendor=0f0d Product=00c1", 1)
+	mouse := "I: Bus=0003 Vendor=046d Product=c077 Version=1\nN: Name=\"Mouse\"\nP: Phys=usb-mouse/input0\nS: Sysfs=/devices/platform/usb/mouse\nH: Handlers=event10 mouse1\nB: EV=17\n\n"
+	f.devices(padBlock("js0", "Pad") + gun + stick + mouse)
+	for _, js := range []string{"js0", "js1", "js2"} {
+		f.writePad(js)
+	}
+	os.MkdirAll(f.p("sys/class/hidraw/hidraw4/device"), 0o755)
+	os.WriteFile(f.p("sys/class/hidraw/hidraw4/device/uevent"), []byte("HID_PHYS=usb-gun/input2\n"), 0o644)
+	for _, n := range []string{"dev/hidraw4", "dev/input/mice", "dev/input/mouse1"} {
+		if err := syscall.Mkfifo(f.p(n), 0o644); err != nil {
+			t.Skip("no fifos:", err)
+		}
+	}
+	gunRaw, _ := os.OpenFile(f.p("dev/hidraw4"), os.O_RDWR, 0)
+	mice, _ := os.OpenFile(f.p("dev/input/mice"), os.O_RDWR, 0)
+	mouse1, _ := os.OpenFile(f.p("dev/input/mouse1"), os.O_RDWR, 0)
+	defer gunRaw.Close()
+	defer mice.Close()
+	defer mouse1.Close()
+
+	_, lb, stop := f.watcher(Config{MouseInput: true, Ignore: input.ParseIgnore("0f0d:00c1")})
+	defer stop()
+	eventually(t, "pad watched", func() bool { return lb.has("watching controller /dev/input/js0") })
+	eventually(t, "gun logged", func() bool { return lb.has(`ignoring "GUN4IR Pro Micro P1" (2341_8046, light gun)`) })
+	eventually(t, "stick logged", func() bool { return lb.has(`ignoring "Stick" (0f0d_00c1, ignore_input_devices)`) })
+	time.Sleep(50 * time.Millisecond)
+	if lb.has("watching controller /dev/input/js1") || lb.has("watching controller /dev/input/js2") || lb.has("watching keyboard") {
+		t.Error("an ignored device was watched")
+	}
+	// The gun aims and presses: nothing counts.
+	f.writePad("js1", 0)
+	f.writePad("js2", 9)
+	gunRaw.Write([]byte{1, 0, 4, 0, 0, 0, 0, 0})
+	mice.Write([]byte{8, 1, 0}) // the gun, as /dev/input/mice sees it
+	time.Sleep(200 * time.Millisecond)
+	for _, a := range []string{"SAM_Joy_Activity", "SAM_Keyboard_Activity", "SAM_Mouse_Activity"} {
+		if got := f.activity(a); got != "" {
+			t.Errorf("%s = %q from an ignored device", a, got)
+		}
+	}
+	// The real mouse, on its own node, still counts.
+	mouse1.Write([]byte{8, 1, 0})
+	eventually(t, "real mouse", func() bool { return f.activity("SAM_Mouse_Activity") == "Mouse moved" })
 }

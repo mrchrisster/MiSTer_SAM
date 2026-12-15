@@ -40,6 +40,7 @@ type Config struct {
 	Running      func() bool             // SAM is running or starting: not idle
 	Covered      func() time.Time        // when a session last ran (now while one does)
 	MouseInput   bool                    // watch /dev/input/mice
+	Ignore       input.Ignore            // devices never read: light guns, ignore_input_devices
 	Main         func() mister.MainState // default <Root>/proc
 }
 
@@ -145,11 +146,16 @@ func (w *Watcher) Run(ctx context.Context) error {
 func (w *Watcher) signature() string {
 	devs, _ := w.p.LoadDevices()
 	var b strings.Builder
-	for _, pad := range input.Pads(devs) {
+	for _, pad := range input.Pads(devs, w.cfg.Ignore) {
 		fmt.Fprintf(&b, "%s=%s;", pad.Node, pad.Device.ID())
 	}
-	for _, node := range w.p.KeyboardHidraw(devs) {
+	for _, node := range w.p.KeyboardHidraw(devs, w.cfg.Ignore) {
 		fmt.Fprintf(&b, "%s;", node)
+	}
+	if w.cfg.MouseInput {
+		for _, node := range input.Mice(devs, w.cfg.Ignore) {
+			fmt.Fprintf(&b, "%s;", node)
+		}
 	}
 	return b.String()
 }
@@ -171,7 +177,16 @@ func (w *Watcher) startDevices(ctx context.Context, wg *sync.WaitGroup) string {
 	if err != nil {
 		w.cfg.Log("reading input devices: %v", err)
 	}
-	for _, pad := range input.Pads(devs) {
+	for _, d := range devs {
+		if w.cfg.Ignore.Skips(d) && !d.Virtual() {
+			why := "ignore_input_devices"
+			if !w.cfg.Ignore.Listed(d) {
+				why = "light gun"
+			}
+			w.cfg.Log("ignoring %q (%s, %s)", d.Name, d.ID(), why)
+		}
+	}
+	for _, pad := range input.Pads(devs, w.cfg.Ignore) {
 		pad := pad
 		m := w.mappings.For(pad.Device.ID())
 		// The user's own custom file wins; otherwise the buttons the pad is
@@ -181,18 +196,21 @@ func (w *Watcher) startDevices(ctx context.Context, wg *sync.WaitGroup) string {
 		wg.Add(1)
 		go func() { defer wg.Done(); w.pad(ctx, pad, m, own) }()
 	}
-	for _, node := range w.p.KeyboardHidraw(devs) {
+	for _, node := range w.p.KeyboardHidraw(devs, w.cfg.Ignore) {
 		node := node
 		w.cfg.Log("watching keyboard %s", node)
 		wg.Add(1)
 		go func() { defer wg.Done(); w.rawReader(ctx, node, Keyboard, "Button pushed", 300*time.Millisecond) }()
 	}
 	if w.cfg.MouseInput {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			w.rawReader(ctx, "/dev/input/mice", Mouse, "Mouse moved", 400*time.Millisecond)
-		}()
+		for _, node := range input.Mice(devs, w.cfg.Ignore) {
+			node := node
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				w.rawReader(ctx, node, Mouse, "Mouse moved", 400*time.Millisecond)
+			}()
+		}
 	}
 	return sig
 }

@@ -31,6 +31,17 @@ to the advertised game and Start plays it.
 Controllers on **SNAC**, and some Bluetooth or LLAPI pads, are invisible to Linux and
 can't stop SAM.
 
+## Ignoring a device
+
+A device that sends input all the time, such as a light gun that reports its aim, keeps
+SAM from ever starting on its own. **Controls → Ignore input devices** lists what is
+plugged in (name and USB ID); tick a device and SAM never reads it, so it neither starts
+nor stops SAM. It still works in games as before. The list is saved as
+`ignore_input_devices="2341_8046,0f0d_00c1"` (USB vendor_product IDs, comma separated;
+`2341:8046` works too).
+
+GUN4IR light guns are always ignored, without being listed.
+
 ## Mapping Start, Next and Prev
 
 Start and Next are your pad's **Start** and **Select**, as defined in MiSTer's own

@@ -24,6 +24,7 @@ import (
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/extras"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/index"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/ini"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/input"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/launch"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/mister"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/modes"
@@ -255,7 +256,8 @@ func (d *Daemon) startWatcher(ctx context.Context) error {
 	}
 	timeout := time.Duration(v.Int("samtimeout", 60)) * time.Second
 	menuOnly, mouse := v.Bool("menuonly", true), v.Bool("listenmouse", true)
-	key := fmt.Sprint(timeout, menuOnly, mouse)
+	ignore := v["ignore_input_devices"]
+	key := fmt.Sprint(timeout, menuOnly, mouse, ignore)
 	d.wmu.Lock()
 	defer d.wmu.Unlock()
 	if ctx.Err() != nil {
@@ -275,6 +277,7 @@ func (d *Daemon) startWatcher(ctx context.Context) error {
 		SamDir:     SamDir,
 		Rules:      watch.IdleRules{Timeout: timeout, MenuOnly: menuOnly},
 		MouseInput: mouse,
+		Ignore:     input.ParseIgnore(ignore),
 		Activity:   &watch.Files{Dir: d.j(TmpDir)},
 		Log:        d.o.Log,
 		Running: func() bool {

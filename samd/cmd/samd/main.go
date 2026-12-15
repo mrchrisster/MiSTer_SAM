@@ -3,6 +3,7 @@
 //	samd daemon [-v]             watcher, attract sessions and the command socket
 //	samd start|stop|next|prev|play|ignore|pause|reload|status [core]   talk to the daemon
 //	samd watch [-dry-run] [-v]   the watcher alone (replaces MiSTer_SAM_MCP)
+//	samd devices                  input devices, tab separated: id, skip, kinds, name (the menu's list)
 //	samd joy id /dev/input/jsN    print the pad's vendor_product id
 //	samd joy button /dev/input/jsN wait for a button press and print its number
 //	samd index [samindex flags]   build game lists (also runs as "samindex")
@@ -87,6 +88,8 @@ func main() {
 		err = cmdWatch(os.Args[2:])
 	case "joy":
 		err = cmdJoy(os.Args[2:])
+	case "devices":
+		err = cmdDevices()
 	case "index":
 		os.Exit(index.Main(os.Args[2:], os.Stdout, os.Stderr, index.Scanner{}, version))
 	case "version":
@@ -101,13 +104,43 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: samd daemon [-v] | start|stop|next|prev|play|ignore|pause|reload|status [core] | find WORDS | launch CORE PATH | controller | watch [-dry-run] [-v] | index [samindex flags] | joy id|button /dev/input/jsN | version")
+	fmt.Fprintln(os.Stderr, "usage: samd daemon [-v] | start|stop|next|prev|play|ignore|pause|reload|status [core] | find WORDS | launch CORE PATH | controller | watch [-dry-run] [-v] | index [samindex flags] | devices | joy id|button /dev/input/jsN | version")
 	os.Exit(2)
 }
 
 // signalContext ends on SIGTERM, SIGINT or SIGHUP (tmux kill-session).
 func signalContext() (context.Context, context.CancelFunc) {
 	return signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
+}
+
+// cmdDevices lists the connected input devices for the menu's ignore
+// list: "ID<TAB>SKIP<TAB>KINDS<TAB>NAME", SKIP "listed", "light gun" or "-".
+func cmdDevices() error {
+	v, err := ini.Load(iniPath)
+	if err != nil {
+		return err
+	}
+	devs, err := input.Paths{}.LoadDevices()
+	if err != nil {
+		return err
+	}
+	for _, l := range input.List(devs, input.ParseIgnore(v["ignore_input_devices"])) {
+		skip, kinds := l.Skip, strings.Join(l.Kinds, ",")
+		if skip == "" {
+			skip = "-"
+		}
+		if kinds == "" {
+			kinds = "-"
+		}
+		name := strings.Map(func(r rune) rune {
+			if r == '\t' || r == '\n' || r == '"' {
+				return ' '
+			}
+			return r
+		}, l.Name)
+		fmt.Printf("%s\t%s\t%s\t%s\n", l.ID, skip, kinds, name)
+	}
+	return nil
 }
 
 func cmdWatch(args []string) error {
@@ -131,6 +164,7 @@ func cmdWatch(args []string) error {
 		OnScript:   onScript,
 		Rules:      watch.IdleRules{Timeout: time.Duration(v.Int("samtimeout", 60)) * time.Second, MenuOnly: v.Bool("menuonly", true)},
 		MouseInput: v.Bool("listenmouse", true),
+		Ignore:     input.ParseIgnore(v["ignore_input_devices"]),
 		DryRun:     *dry,
 		Log:        logf,
 	}

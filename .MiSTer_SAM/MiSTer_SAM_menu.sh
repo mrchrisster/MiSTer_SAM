@@ -940,6 +940,7 @@ function menu_controls() {
            --ok-label "Select" --cancel-label "Back" --menu "How you control SAM" 0 0 0 \
              menu_exitbehavior "Exit behavior (what a button press does)" \
              menu_listen       "Which devices stop SAM: pad, keyboard, mouse" \
+             menu_ignoredevices "Ignore input devices (light guns, ...)" \
       2> "${sam_menu_file}"
     rc=$? choice=$(<"${sam_menu_file}")
     clear
@@ -961,6 +962,42 @@ function menu_listen() {
   for e in listenjoy listenkeyboard listenmouse; do
     if [[ " ${on//\"/} " == *" $e "* ]]; then samini_mod "$e" Yes; else samini_mod "$e" No; fi
   done
+}
+
+# menu_ignoredevices picks connected devices whose input SAM never reads
+# (ignore_input_devices, their USB vendor_product IDs): a device that sends
+# input all the time keeps SAM from starting on its own. samd lists the
+# devices; GUN4IR light guns are always ignored and only named here.
+function menu_ignoredevices() {
+  local -a lines items guns sel
+  local l id skip kinds name
+  mapfile -t lines < <("${samd_bin}" devices 2>/dev/null)
+  for l in "${lines[@]}"; do
+    IFS=$'\t' read -r id skip kinds name <<< "$l"
+    [[ -z "$id" ]] && continue
+    if [[ "$skip" == "light gun" ]]; then
+      guns+=("${name} (${id/_/:})")
+      continue
+    fi
+    [[ "$kinds" == - ]] && kinds=""
+    items+=("$id" "${name:0:40}  ${id/_/:}${kinds:+  [${kinds}]}" "$([[ "$skip" == listed ]] && echo on || echo off)")
+  done
+  local text="SAM never reads the devices you tick: they neither start nor stop SAM. Use it for a device that sends input all the time."
+  if (( ${#guns[@]} )); then
+    text+="\n\nLight guns, always ignored: ${guns[*]}"
+  fi
+  if (( ${#items[@]} == 0 )); then
+    dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ Ignore input devices ]" \
+           --msgbox "${text}\n\nNo other input devices found. Connect the device and open this again." 0 0
+    clear
+    return
+  fi
+  dialog --clear --ascii-lines --no-tags --separate-output --backtitle "Super Attract Mode" \
+         --title "[ Ignore input devices ]" --ok-label "Save" --cancel-label "Back" \
+         --checklist "${text}" 0 0 0 "${items[@]}" 2> "${sam_menu_file}" || { clear; return; }
+  mapfile -t sel < "${sam_menu_file}"
+  clear
+  samini_mod ignore_input_devices "$(IFS=,; echo "${sel[*]}")"
 }
 
 # Maintenance: updates, game lists, the ini file, reset and uninstall.
@@ -1347,6 +1384,7 @@ Please configure your controller in the main menu instead of using Play Current 
              disablelistenkey  "Disable Keyboard detection" \
              enablelistenmouse "Enable Mouse detection" \
              disablelistenmouse "Disable Mouse detection" \
+             ignoredevices     "Ignore input devices (light guns, ...)" \
              -----             "-----------------------------" \
              enabledebug       "Enable Debug" \
              disabledebug      "Disable Debug" \
@@ -1371,6 +1409,7 @@ Please configure your controller in the main menu instead of using Play Current 
       disablelistenkey)  samini_mod listenkeyboard No              ;;
       enablelistenmouse) samini_mod listenmouse Yes                ;;
       disablelistenmouse) samini_mod listenmouse No                ;;
+      ignoredevices)     menu_ignoredevices; continue              ;;
       enabledebug)       samini_mod samdebug Yes                   ;;
       disabledebug)      samini_mod samdebug No                    ;;
       enabledebuglog)    samini_mod samdebuglog Yes                ;;

@@ -152,13 +152,13 @@ type Pad struct {
 	Device Device
 }
 
-// Pads returns the joysticks to watch, skipping motion sensors and
-// software devices.
-func Pads(devs []Device) []Pad {
+// Pads returns the joysticks to watch, skipping motion sensors, software
+// devices and the ones ig skips (light guns, the ini's ignore list).
+func Pads(devs []Device, ig Ignore) []Pad {
 	var out []Pad
 	for _, d := range devs {
 		js := d.Handler("js")
-		if js == "" || d.MotionSensor() || d.Virtual() {
+		if js == "" || d.MotionSensor() || d.Virtual() || ig.Skips(d) {
 			continue
 		}
 		out = append(out, Pad{Node: "/dev/input/" + js, Device: d})
@@ -167,11 +167,13 @@ func Pads(devs []Device) []Pad {
 }
 
 // KeyboardHidraw returns the /dev/hidrawN nodes that belong to physical
-// keyboards, matched through the HID_PHYS the hidraw node reports.
-func (p Paths) KeyboardHidraw(devs []Device) []string {
+// keyboards, matched through the HID_PHYS the hidraw node reports. A
+// keyboard ig skips is left out: a light gun's keyboard shares its HID
+// node with the gun's aim, which would read as constant typing.
+func (p Paths) KeyboardHidraw(devs []Device, ig Ignore) []string {
 	phys := map[string]bool{}
 	for _, d := range devs {
-		if d.Keyboard() && !d.Virtual() && d.Phys != "" {
+		if d.Keyboard() && !d.Virtual() && !ig.Skips(d) && d.Phys != "" {
 			phys[d.Phys] = true
 		}
 	}
@@ -193,6 +195,32 @@ func (p Paths) KeyboardHidraw(devs []Device) []string {
 		}
 	}
 	return out
+}
+
+// Mice returns the node to read for mouse input. Normally that is
+// /dev/input/mice, every mouse at once; when ig skips a device that is a
+// mouse (a light gun aims as one), it is each other physical mouse's own
+// /dev/input/mouseN instead, which may be none.
+func Mice(devs []Device, ig Ignore) []string {
+	skip := false
+	var own []string
+	for _, d := range devs {
+		m := d.Handler("mouse")
+		if m == "" {
+			continue
+		}
+		if ig.Skips(d) {
+			skip = true
+			continue
+		}
+		if !d.Virtual() {
+			own = append(own, "/dev/input/"+m)
+		}
+	}
+	if !skip {
+		return []string{"/dev/input/mice"}
+	}
+	return own
 }
 
 // DeviceForNode finds the device that owns a node name such as "js0".
