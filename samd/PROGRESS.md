@@ -106,6 +106,15 @@ Build the ARM binary:
       Tests: launch/started_test.go (fake clock and files), session/started_test.go. Device Dec 14: Wings
       started (ags_current 5 s after), no reload
 
+- [x] laserdisc (Dec 15): the LaserdiscGames core (mrchrisster/Arcade-LaserdiscGames_MiSTer: Dragon's Lair, Space
+      Ace, DL II, Cliff Hanger, Super Don Quix-ote, Thayer's Quest) is SAM core `laserdisc`, an MRA core whose list
+      is _Arcade/_Laserdisc Games (laserdisc_setup.sh's launchers), each kept only if it has a `<file type="s">`
+      disc line and the .tar is under a games folder (cores/laserdisc.go). Every LaserdiscGames MRA leaves the
+      arcade list (official ones load no disc: the board shows nothing); only MRAs named after a laserdisc title
+      are read. Static grace 60 s (disc load). MRA setname read with attributes (`<setname same_dir="1">`) for
+      the mute target. In the default corelist; existing users switch it on under Cores.
+      Tests: picker/laserdisc_test.go, launch TestLaunchLaserdisc. Hardware check pending (Christoph's MiSTer)
+
 ## In progress / next
 - [ ] Hardware: real attract run with samd daemon (sent to the device Dec 8 07:00 UTC)
 - [ ] modes: categories (Sources done), kids/mature (filters done), `mode=` key per the layout doc

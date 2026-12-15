@@ -325,9 +325,16 @@ plays once before any repeats**, and never the same core twice in a row. With
 
 Supported cores (`corelist` names): 3do, amiga, amigacd32, ao486, arcade,
 atari2600, atari5200, atari7800, atarilynx, c64, cdi, coco2, colecovision,
-fds, gb, gba, gbc, genesis, gg, intellivision, jaguar, megacd, mgls, n64,
+fds, gb, gba, gbc, genesis, gg, intellivision, jaguar, laserdisc, megacd, mgls, n64,
 neogeo, neogeocd, nes, psx, s32x, saturn, sgb, sms, snes, stv, tgfx16,
 tgfx16cd, vectrex, wonderswan, wonderswancolor, x68k.
+
+`laserdisc` is the LaserdiscGames arcade core (Dragon's Lair, Space Ace, ...): its
+games are the launchers its `laserdisc_setup.sh` writes to `_Arcade/_Laserdisc Games`
+(an MRA with a `<file type="s" ... path="LaserdiscGames/X.tar"/>` line), kept only
+while the `.tar` is on the SD card or a USB drive's `games` folder. Every MRA whose
+`<rbf>` is LaserdiscGames is left out of `arcade` (only MRAs named after a laserdisc
+game are read, so big `_Arcade` folders scan as fast as before).
 
 A core that cannot run (its game folder is empty, a needed core file or config
 is missing, every pick fails) is dropped for the rest of the session and the

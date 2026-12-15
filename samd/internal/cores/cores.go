@@ -29,7 +29,7 @@ type Kind int
 
 const (
 	KindROM       Kind = iota // generic: write an MGL around the ROM
-	KindMRA                   // arcade, stv: load the .mra directly
+	KindMRA                   // arcade, stv, laserdisc: load the .mra directly
 	KindOwnMGL                // ao486, x68k, mgls: the list holds ready MGLs
 	KindAmiga                 // amiga: MegaAGS/AmigaVision boot file
 	KindAmigaCD32             // amigacd32: CD path patched into the core config
@@ -38,7 +38,7 @@ const (
 // Kind returns the launcher a core needs.
 func (c Core) Kind() Kind {
 	switch c.ID {
-	case "arcade", "stv":
+	case "arcade", "stv", "laserdisc":
 		return KindMRA
 	case "ao486", "x68k", "mgls":
 		return KindOwnMGL

@@ -31,6 +31,17 @@ var table = map[string]Core{
 		RBFDir: "_Arcade", MGLCore: "Arcade", SetName: "",
 		Delay: 2, Index: 0, Type: "f",
 	},
+	// The LaserdiscGames arcade core (Dragon's Lair, Space Ace, ...): its
+	// games are the launchers laserdisc_setup.sh writes, MRAs that load the
+	// packed disc (see picker's laserdisc builder).
+	"laserdisc": {
+		ID: "laserdisc", Pretty: "Laserdisc Arcade",
+		Exts:       []string{".mra"},
+		SkipBIOS:   false,
+		LaunchName: "LaserdiscGames", TTYPic: "Arcade",
+		RBFDir: "_Arcade", MGLCore: "LaserdiscGames", SetName: "",
+		Delay: 2, Index: 0, Type: "f",
+	},
 	"amigacd32": {
 		ID: "amigacd32", Pretty: "Commodore Amiga CD32",
 		Exts:       []string{".chd", ".cue"},
