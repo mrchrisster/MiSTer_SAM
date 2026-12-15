@@ -44,7 +44,7 @@ func TestBuildLaserdisc(t *testing.T) {
 	writeFile(t, root, ld+"Dragon's Lair.mra", ldLauncher("LaserdiscGames/lair_HD.tar"))
 	writeFile(t, root, ld+"Space Ace.mra", ldLauncher("LaserdiscGames/Space &amp; Ace.tar"))
 	writeFile(t, root, ld+"Cliff Hanger.mra", ldLauncher("LaserdiscGames/gone.tar")) // disc deleted
-	writeFile(t, root, ld+"Thayer's Quest.mra", ldOfficial)                            // no disc line
+	writeFile(t, root, ld+"Thayer's Quest.mra", ldOfficial)                          // no disc line
 	writeFile(t, root, "/media/fat/games/LaserdiscGames/lair_HD.tar", "x")
 	writeFile(t, root, "/media/usb0/games/LaserdiscGames/Space & Ace.tar", "x")
 
