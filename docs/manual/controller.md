@@ -20,7 +20,7 @@ It starts samd if it isn't running. Leaving the controller (`q`) leaves SAM runn
 
 - **Top right**: the **Mode** SAM plays in, the **Rating** filter when one is on, the
   **Music** playing (the song, for a radio station), the MiSTer's **Volume** (`0/7` to
-  `7/7`, or **Off** when muted) and, while SAM plays, the games' **Core volume**
+  `7/7`, or **Off** when muted) and, while SAM plays with music on, the games' **Core volume**
   (**Muted** when SAM holds each game silent, **Normal** when not).
 - **Under "\* running"**: the result of the last key you pressed, such as
   `[volume: ok]`.

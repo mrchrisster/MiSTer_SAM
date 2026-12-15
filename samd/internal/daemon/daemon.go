@@ -24,6 +24,7 @@ import (
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/extras"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/index"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/ini"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/input"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/launch"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/mister"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/modes"
@@ -43,6 +44,7 @@ const (
 	IniPath    = Mister + "/Scripts/MiSTer_SAM.ini"
 	Gamelists  = SamDir + "/SAM_Gamelists"
 	Rated      = SamDir + "/SAM_Rated"
+	Bestof     = SamDir + "/SAM_Bestof"
 	SessionDir = "/tmp/.SAM_List"
 	TmpDir     = "/tmp/.SAM_tmp"
 	ConfigDir  = Mister + "/config"
@@ -88,6 +90,9 @@ type Daemon struct {
 
 	mu  sync.Mutex
 	cur *session.Session
+	// lastSession is when the last session ended (SAM's game left the
+	// screen), for the watcher's Covered.
+	lastSession time.Time
 	// failed is why the last session ended on an error, until a game
 	// launches again; failedAt when (status: stopped_error).
 	failed   string
@@ -251,7 +256,8 @@ func (d *Daemon) startWatcher(ctx context.Context) error {
 	}
 	timeout := time.Duration(v.Int("samtimeout", 60)) * time.Second
 	menuOnly, mouse := v.Bool("menuonly", true), v.Bool("listenmouse", true)
-	key := fmt.Sprint(timeout, menuOnly, mouse)
+	ignore := v["ignore_input_devices"]
+	key := fmt.Sprint(timeout, menuOnly, mouse, ignore)
 	d.wmu.Lock()
 	defer d.wmu.Unlock()
 	if ctx.Err() != nil {
@@ -271,12 +277,23 @@ func (d *Daemon) startWatcher(ctx context.Context) error {
 		SamDir:     SamDir,
 		Rules:      watch.IdleRules{Timeout: timeout, MenuOnly: menuOnly},
 		MouseInput: mouse,
+		Ignore:     input.ParseIgnore(ignore),
 		Activity:   &watch.Files{Dir: d.j(TmpDir)},
 		Log:        d.o.Log,
 		Running: func() bool {
 			d.mu.Lock()
 			defer d.mu.Unlock()
 			return d.cur != nil
+		},
+		// A SAM script on the console older than this is hidden behind
+		// the game that ran since: it doesn't hold the idle start.
+		Covered: func() time.Time {
+			d.mu.Lock()
+			defer d.mu.Unlock()
+			if d.cur != nil {
+				return time.Now()
+			}
+			return d.lastSession
 		},
 		Prepare:      d.prepare,
 		PrepareAhead: prepareAhead,
@@ -403,6 +420,7 @@ func (d *Daemon) startGame(core, path string, idle bool) error {
 		}
 		d.mu.Lock()
 		d.cur = nil
+		d.lastSession = time.Now()
 		if err != nil && d.ctx.Err() == nil {
 			d.failed, d.failedAt = err.Error(), time.Now()
 		}
@@ -553,6 +571,27 @@ func (d *Daemon) build() (*session.Session, error) {
 		corelist, sources = modes.GOAT(text, func(core string) []string { return d.master(store, b, core) })
 		mode, fallback = "goat", nil
 	}
+	fv := v
+	if bestofNoAttract(v, mode) {
+		// The user asked, switching Best of on, to see the best games that
+		// have no attract mode too: the blacklists (SAM's and the static
+		// check's) don't apply in this mode, and the static check is off.
+		fv = ini.Values{}
+		for k, x := range v {
+			fv[k] = x
+		}
+		fv["disable_blacklist"] = "yes"
+	}
+	filters := picker.FiltersFromIni(fv, d.o.Gamelists, d.j(Rated))
+	var bestof *bestofLists
+	if v.Bool("sam_bestof", false) && mode != "goat" {
+		bestof = d.bestofLists(corelist, filters)
+		if len(bestof.cores) == 0 {
+			return nil, errors.New("best-of mode: no best-of list for any core of the corelist (Update SAM fetches them)")
+		}
+		corelist, mode = bestof.cores, "bestof"
+		fallback = nil
+	}
 	bgmOn := musicOn(v)
 	if bgmOn {
 		// As main: N64 and PSX games don't mix with background music.
@@ -565,10 +604,11 @@ func (d *Daemon) build() (*session.Session, error) {
 	pk := picker.New(picker.Config{
 		Corelist:        corelist,
 		Norepeat:        v.Bool("norepeat", true),
-		CoreWeight:      v.Bool("coreweight", false),
+		CoreWeight:      v.Bool("coreweight", false) || bestof != nil,
+		WeightNoRepeat:  bestof != nil,
 		Sources:         sources,
 		Custom:          custom,
-		Filters:         picker.FiltersFromIni(v, d.o.Gamelists, d.j(Rated)),
+		Filters:         filters,
 		Build:           b.Build,
 		Quick:           b.Quick,
 		Background:      true,
@@ -577,6 +617,8 @@ func (d *Daemon) build() (*session.Session, error) {
 		Fallback:        fallback,
 		FallbackWhy:     from,
 		Exists:          func(p string) bool { _, err := os.Stat(root + p); return err == nil },
+		Transform:       bestof.transform(),
+		Weight:          bestof.weight(),
 		Log:             d.o.Log,
 	})
 
@@ -614,13 +656,14 @@ func (d *Daemon) build() (*session.Session, error) {
 	var sp session.Picker = pk
 	var extend func(session.Event, launch.Game) (time.Duration, bool)
 	var skip func(launch.Game)
+	var quit func(session.Event, launch.Game) bool
 	listenJoy := v.Bool("listenjoy", true)
 	if v.Bool("m82", false) {
 		m, err := d.m82(v, b, store)
 		if err != nil {
 			return nil, err
 		}
-		mode, sp, extend, skip, gameTimer = "m82", m, m.Extend, m.Skip, m.Show
+		mode, sp, extend, skip, quit, gameTimer = "m82", m, m.Extend, m.Skip, m.Quit, m.Show
 		muteMode = audio.Off
 		if v.Bool("m82_muted", false) {
 			muteMode = audio.Global
@@ -655,7 +698,7 @@ func (d *Daemon) build() (*session.Session, error) {
 	afterVideo := false
 	return session.New(session.Config{
 		Takeover: d.o.LaunchVerify > 0,
-		Picker:   sp, Launcher: l, Cmd: d.o.Cmd, Extend: extend, Skip: skip, GameTimer: gameTimer, Mode: mode,
+		Picker:   sp, Launcher: l, Cmd: d.o.Cmd, Extend: extend, Skip: skip, Quit: quit, GameTimer: gameTimer, Mode: mode,
 		Rating:   picker.Rating(v),
 		Music:    ext.musicNow,
 		Corelist: sessionCores(mode, pk.Active()),
@@ -773,14 +816,24 @@ func (d *Daemon) build() (*session.Session, error) {
 				d.o.Log("before video: %v", err)
 			}
 		},
-		Main:     d.o.Main,
-		MenuWait: d.o.MenuWait,
-		Log:      d.o.Log,
+		// An AmigaVision launch that never got past the Kickstart screen
+		// is loaded once more, then skipped.
+		StartCheck: l.Started,
+		Main:       d.o.Main,
+		MenuWait:   d.o.MenuWait,
+		Log:        d.o.Log,
 	}), nil
 }
 
 // master returns a core's full list, building and storing it if needed.
 func (d *Daemon) master(store picker.FileStore, b picker.Builder, core string) []string {
+	if l, ok := store.Load(core); ok {
+		return l
+	}
+	// One scan of a core at a time: a background build may be scanning it.
+	m := picker.ScanLock(core)
+	m.Lock()
+	defer m.Unlock()
 	if l, ok := store.Load(core); ok {
 		return l
 	}

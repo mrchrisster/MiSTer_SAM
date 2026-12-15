@@ -341,6 +341,36 @@ func TestGOATMode(t *testing.T) {
 	r.waitFor(t, "stop", func() bool { return !r.status(t).Active })
 }
 
+// Best-of mode plays only the games on each core's best-of list, from the
+// ini's corelist; a core with no list sits out and a custom list wins.
+func TestBestOfMode(t *testing.T) {
+	r := newRig(t, `corelist="nes,snes,gb"
+gametimer="120"
+mute="Yes"
+disablebootrom="Yes"
+skipmessage="No"
+mode="bestof"
+`)
+	defer r.shutdown(t)
+	put(t, r.root, "/media/fat/games/NES/Zelda (USA) (Beta).nes", "x")
+	put(t, r.root, Bestof+"/nes_bestof.txt", "# NES\nZelda\nNot Owned\n")
+	put(t, r.root, Bestof+"/snes_bestof.txt", "Mario World\n")
+	put(t, r.root, Bestof+"/snes_bestof_custom.txt", "Nothing I Have\n")
+	if rep := r.call(t, "start", ""); !rep.OK {
+		t.Fatal(rep.Error)
+	}
+	for i := 0; i < 4; i++ {
+		r.waitFor(t, "the best-of game", func() bool { return strings.HasSuffix(r.status(t).Path, "NES/Zelda.nes") })
+		if m := r.status(t).Mode; m != "bestof" {
+			t.Fatal(m)
+		}
+		r.call(t, "next", "")
+		time.Sleep(30 * time.Millisecond)
+	}
+	r.call(t, "stop", "")
+	r.waitFor(t, "stop", func() bool { return !r.status(t).Active })
+}
+
 // stop answers only after the session has cleaned up, so a script can
 // tidy /tmp right after it.
 func TestStopWaitsForCleanup(t *testing.T) {
@@ -637,8 +667,8 @@ func TestPrevGoesBackToTheGameBefore(t *testing.T) {
 }
 
 // M82 as the bash SAM ran it (ai_docs/m82.md): Start is just another
-// button on a kiosk (it hands the game over, it does not end SAM), presses
-// on the menu ROM do nothing, and Next (Game Select) on a game goes straight
+// button on a game (it hands the game over, it does not end SAM), other
+// presses on the menu ROM do nothing, and Next (Game Select) on a game goes straight
 // to the next game, past the menu ROM, without ignoring the game.
 func TestM82StartAndGameSelect(t *testing.T) {
 	r := newRig(t, baseIni+"mode=\"m82\"\nignore_when_skip=\"Yes\"\nm82_game_timer=\"300\"\n")
@@ -650,10 +680,10 @@ func TestM82StartAndGameSelect(t *testing.T) {
 	}
 	r.waitFor(t, "the M82 menu", func() bool { return strings.Contains(r.status(t).Path, "M82 Game") })
 	time.Sleep(50 * time.Millisecond)
-	put(t, r.root, TmpDir+"/SAM_Joy_Activity", "Start")
+	put(t, r.root, TmpDir+"/SAM_Joy_Activity", "Button pushed")
 	time.Sleep(100 * time.Millisecond)
 	if st := r.status(t); !st.Active || !strings.Contains(st.Path, "M82 Game") || st.Remaining > 21 {
-		t.Fatalf("Start on the M82 menu changed something: %+v", st)
+		t.Fatalf("a button on the M82 menu changed something: %+v", st)
 	}
 	r.call(t, "next", "")
 	r.waitFor(t, "Zelda", func() bool { return strings.Contains(r.status(t).Path, "Zelda") })
@@ -744,5 +774,66 @@ func TestPreparedGameDroppedWhenTheIniChanges(t *testing.T) {
 	}
 	if lr.has("starting with the game picked") != "" {
 		t.Fatal("used a session built with the old settings")
+	}
+}
+
+// Start on the M82 menu ROM quits the kiosk to MiSTer's menu (decided
+// 2026-12-12): the one way out from a pad.
+func TestM82StartOnMenuQuits(t *testing.T) {
+	r := newRig(t, baseIni+"mode=\"m82\"\n")
+	defer r.shutdown(t)
+	put(t, r.root, "/media/fat/games/NES/M82 Game Selectable Working Product Display (USA).nes", "x")
+	put(t, r.root, Gamelists+"/m82_list.txt", "Zelda\n")
+	if rep := r.call(t, "start", ""); !rep.OK {
+		t.Fatal(rep.Error)
+	}
+	r.waitFor(t, "the M82 menu", func() bool { return strings.Contains(r.status(t).Path, "M82 Game") })
+	time.Sleep(50 * time.Millisecond)
+	put(t, r.root, TmpDir+"/SAM_Joy_Activity", "Start")
+	r.waitFor(t, "the kiosk to end", func() bool { return !r.status(t).Active })
+	if !strings.Contains(strings.Join(r.cmd.all(), "|"), "load_core /media/fat/menu.rbf") {
+		t.Fatalf("no menu: %v", r.cmd.all())
+	}
+	state, _ := os.ReadFile(r.root + "/tmp/SAM_state")
+	if strings.Contains(string(state), "game_kept=yes") {
+		t.Fatal("kept the M82 menu ROM running")
+	}
+}
+
+// Best of: the blacklists filter the lists (Zelda here) unless the user
+// asked for the games without an attract mode (bestof_noattract).
+func TestBestOfBlacklist(t *testing.T) {
+	for _, noAttract := range []bool{false, true} {
+		t.Run(fmt.Sprint("noattract=", noAttract), func(t *testing.T) {
+			r := newRig(t, `corelist="nes"
+gametimer="120"
+mute="Yes"
+disablebootrom="Yes"
+skipmessage="No"
+mode="bestof"
+`+fmt.Sprintf("bestof_noattract=%q\n", map[bool]string{false: "No", true: "Yes"}[noAttract]))
+			defer r.shutdown(t)
+			put(t, r.root, Bestof+"/nes_bestof.txt", "Zelda\nMario\n")
+			// The chosen copy is blacklisted: the title drops out, never
+			// the Europe copy instead.
+			put(t, r.root, "/media/fat/games/NES/Zelda (USA).nes", "x")
+			put(t, r.root, "/media/fat/games/NES/Zelda (Europe).nes", "x")
+			put(t, r.root, Gamelists+"/nes_blacklist_custom.txt", "Zelda\nZelda (USA)\n")
+			if rep := r.call(t, "start", ""); !rep.OK {
+				t.Fatal(rep.Error)
+			}
+			zelda := false
+			for i := 0; i < 8; i++ {
+				r.waitFor(t, "a game", func() bool { return r.status(t).Path != "" })
+				zelda = zelda || strings.Contains(r.status(t).Path, "/Zelda")
+				r.call(t, "next", "")
+				time.Sleep(30 * time.Millisecond)
+			}
+			r.call(t, "stop", "")
+			r.waitFor(t, "stop", func() bool { return !r.status(t).Active })
+			if zelda != noAttract {
+				t.Fatalf("blacklisted Zelda played: %v, want %v", zelda, noAttract)
+			}
+		})
 	}
 }

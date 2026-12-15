@@ -81,3 +81,24 @@ func TestStaticOffWhenGameTimeTooShort(t *testing.T) {
 	}
 	w.stop()
 }
+
+// Best of with the games without an attract mode: a still screen is what the
+// user asked for, so nothing is skipped or blacklisted.
+func TestStaticOffForBestOfNoAttract(t *testing.T) {
+	r := newRigWith(t, baseIni+"static_skip=\"Yes\"\nmode=\"bestof\"\nbestof_noattract=\"Yes\"\n", nil, func(o *Options) {
+		o.Screen, o.StaticDetector = stillScreen{}, fastStatic
+	})
+	defer r.shutdown(t)
+	put(t, r.root, Bestof+"/nes_bestof.txt", "Zelda\nMario\n")
+	r.call(t, "start", "")
+	r.waitFor(t, "a game", func() bool { return r.status(t).Path != "" })
+	first := r.status(t).Path
+	time.Sleep(300 * time.Millisecond)
+	if r.status(t).Path != first {
+		t.Fatal("static check skipped a best-of game with bestof_noattract on")
+	}
+	r.call(t, "stop", "")
+	if _, err := os.Stat(r.root + Gamelists + "/nes_blacklist_custom.txt"); err == nil {
+		t.Fatal("blacklisted a best-of game with bestof_noattract on")
+	}
+}

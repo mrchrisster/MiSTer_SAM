@@ -10,7 +10,7 @@ array.
 **When changes apply.** samd reads the ini fresh at every session start. Every
 change made through the menu also sends `samd reload`: a running SAM finishes
 the current game and continues with the new settings (no trip to the menu), and
-the idle watcher restarts if `samtimeout`, `menuonly` or `listenmouse` changed.
+the idle watcher restarts if `samtimeout`, `menuonly`, `listenmouse` or `ignore_input_devices` changed.
 After editing the ini by hand, run `samd reload` (or just stop and start SAM).
 
 **Who reads a key.** "samd" means the Go engine uses it. "menu" / "updater" means
@@ -25,7 +25,8 @@ samd assumes when a key is absent.
 
 | Key | Shipped | If missing | Read by | Meaning |
 |---|---|---|---|---|
-| `mode` | `normal` | old switches | samd, menu | `normal`, `goat`, `m82`, `video` or `commercials`: the only switch for these modes. Empty or missing (an ini from before `mode=`): the old switches decide; samd's first start, and Update SAM before it merges the new ini, fill it in from them, after backing the ini up to `MiSTer_SAM.ini.before-mode` |
+| `mode` | `normal` | old switches | samd, menu | `normal`, `goat`, `bestof`, `m82`, `video` or `commercials`: the only switch for these modes. Empty or missing (an ini from before `mode=`): the old switches decide; samd's first start, and Update SAM before it merges the new ini, fill it in from them, after backing the ini up to `MiSTer_SAM.ini.before-mode` |
+| `bestof_noattract` | `No` | no | samd, menu | Best of only. `Yes`: the blacklists don't filter the best-of lists and the static screen check is off. The menu asks when Best of is switched on |
 | `branch` | `main` | main | updater | Branch updates come from: `main`, `test`, or another (`sam-rewrite-2027` to try this branch) |
 
 ## When SAM starts and how long it shows a game
@@ -33,6 +34,7 @@ samd assumes when a key is absent.
 | Key | Shipped | If missing | Read by | Meaning |
 |---|---|---|---|---|
 | `samtimeout` | `60` | 60 | samd | Seconds without input before SAM starts. The current core (or menu) must also have been loaded for over a minute |
+| `autoplay` | `""` | not recorded | bash | The user's autoplay choice, set by Enable (`Yes`) and Disable (`No`). The menu, samd's start and Update SAM put SAM's `user-startup.sh` line back when it is `Yes` and the line is gone (another program rewrote the file), leave it off for `No`, and with nothing recorded and no line the menu asks once. The line itself is what starts SAM at boot |
 | `menuonly` | `Yes` | yes | samd | Start only while the MiSTer menu shows. `No`: also from a core left alone |
 | `gametimer` | `180` | 120 | samd | Seconds per game |
 | `roulettetimer` | `500` | | menu | The "Custom" time in Game Roulette, in seconds |
@@ -46,6 +48,7 @@ samd assumes when a key is absent.
 | `listenjoy` | `Yes` | yes | samd | Gamepads stop / control SAM. (Zaparoo taps always count) |
 | `listenkeyboard` | `Yes` | yes | samd | Keyboards (and MiSTer Remote key presses) stop SAM |
 | `listenmouse` | `Yes` | yes | samd | Mouse movement stops SAM; also whether the idle watcher reads `/dev/input/mice` |
+| `ignore_input_devices` | (empty) | yes | samd | USB `vendor_product` IDs (comma/space separated, `:` accepted) the watcher never reads: no pad, keyboard hidraw or mouse reader. GUN4IR guns (2341:8042-8049, or "GUN4IR" in the name) are always skipped. When a skipped device is a mouse the watcher reads each other mouse's `/dev/input/mouseN` instead of `/dev/input/mice`. Menu: Controls > Ignore input devices (`samd devices`) |
 
 Gamepad Start / Next buttons are not ini keys: they are in
 `sam_controllers.json` / `sam_controllers.custom.json` ([file-formats.md](file-formats.md)).

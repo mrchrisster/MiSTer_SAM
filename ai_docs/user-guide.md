@@ -57,7 +57,10 @@ The first run downloads everything else into `/media/fat/Scripts/.MiSTer_SAM/`:
 the samd engine, the menu, the boot hook, the key presser (`mbc`), controller
 maps, blacklists, rating lists, the GOAT / M82 / arcade orientation lists, and
 `MiSTer_SAM.ini` next to the script. It then adds one line to
-`/media/fat/linux/user-startup.sh` so SAM starts at every boot ("autoplay").
+`/media/fat/linux/user-startup.sh` so SAM starts at every boot ("autoplay"),
+right below its `#!` line, and records the choice as `autoplay="Yes"` in the ini.
+If another program later drops the line, SAM puts it back the next time it starts
+or its menu opens; after Disable (`autoplay="No"`) it never does.
 
 **Offline:** copy `MiSTer_SAM_on.sh` and `MiSTer_SAM.ini` to
 `/media/fat/Scripts/`, and the whole `.MiSTer_SAM` folder to
@@ -144,7 +147,7 @@ Start SAM
 SAM controller: watch, skip, search (SSH)
 Stop SAM
 -----------------------------
-Game Modes          normal, TV commercials, GOAT, 80s, mature TGFX-CD, kids, M82, Game Roulette
+Game Modes          normal, TV commercials, GOAT, Best of, 80s, mature TGFX-CD, kids, M82, Game Roulette
 Cores               which systems SAM picks from
 Game categories     switch hacks, betas, prototypes, demos, unlicensed... on or off
 Filters             category include, horizontal / vertical arcade
@@ -161,14 +164,15 @@ and similar are replaced) and then starts SAM:
 
 | Entry | What it sets |
 |---|---|
-| Default Setting | `mode=normal`: all cores, muted |
 | TV commercials | `mode=commercials`: a commercial, then the advertised game. Installs the H264 video core if needed |
 | GOAT | `mode=goat`: only the curated *Greatest Of All Time attract modes* list |
+| Best of | `mode=bestof`: only each system's top games (`SAM_Bestof`) |
 | 80s | 80s-era corelist, horizontal arcade only, background music on |
 | Mature TGFX | `rating=mature`, TurboGrafx-16 CD only, blacklist off |
 | Kids | `rating=kids` and a corelist of every core that has a rated list |
 | M82 | `mode=m82`: the NES M82 store kiosk |
 | Game Roulette | Pick a time per game (2 to 30 minutes, or `roulettetimer`). For one session SAM ignores all input and shuffles to a new game when the time is up, with sound on. You play each game until the timer moves on |
+| Default Setting | `mode=normal`: all cores, muted |
 
 ### Cores
 
@@ -212,7 +216,8 @@ first time samd starts (or by Update SAM), with a backup at
 |---|---|
 | `normal` | Random games from every core in `corelist`, filtered as you set |
 | `goat` | Only the games in `SAM_Gamelists/sam_goat_list.txt` that you own |
-| `m82` | The NES M82 kiosk: the M82 menu ROM, then one game from `m82_list.txt`, then the menu ROM again, in order, 21 seconds each. Press a button (Start too) on a game to play it for `m82_game_timer` seconds; Next is the cabinet's Game Select and goes straight to the next game. With `m82_muted="Yes"` the kiosk is silent until you press a button. Needs an NES ROM whose name contains "M82 Game" |
+| `bestof` | Only the games on each core's best-of list (`SAM_Bestof/<core>_bestof.txt`, or your `<core>_bestof_custom.txt`) that you own, from the cores in `corelist`; cores weighted by their list's size, never one twice in a row |
+| `m82` | The NES M82 kiosk: the M82 menu ROM, then one game from `m82_list.txt`, then the menu ROM again, in order, 21 seconds each. Press a button (Start too) on a game to play it for `m82_game_timer` seconds; Next is the cabinet's Game Select and goes straight to the next game; Start on the M82 menu ROM quits. With `m82_muted="Yes"` the kiosk is silent until you press a button. Needs an NES ROM whose name contains "M82 Game" |
 | `video` | Videos between games (see below) |
 | `commercials` | A TV commercial, then the game it advertises |
 
@@ -221,8 +226,13 @@ Notes:
 - GOAT: each title in the list is matched (case-insensitively) against your
   game list for that core; the first file containing the title is used. Titles
   you do not own are skipped.
-- M82: no button ends SAM; open the OSD to leave. Presses on the M82 menu do
-  nothing, `ignore_when_skip` does not apply to Game Select. Static screen
+- Best of: each line is an exact title (the file name before ` (` or ` [`, ignoring
+  case, punctuation and a No-Intro article moved to the end); ` | ` separates other
+  names. One copy per title: release before beta or hack, then USA, World, Europe,
+  Japan. Ratings, exclusions, categories, blacklists and path filters still apply.
+  A core with no list sits the mode out.
+- M82: Start on the M82 menu quits (or open the OSD); other presses on the M82
+  menu do nothing, `ignore_when_skip` does not apply to Game Select. Static screen
   detection, ratings, arcade orientation and video are not used in M82. The
   old engine's behaviour, which this matches, is in `m82.md`.
 - To change the GOAT or M82 games, edit `sam_goat_list.txt` or `m82_list.txt`.

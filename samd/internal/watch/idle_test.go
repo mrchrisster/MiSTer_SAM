@@ -3,6 +3,8 @@ package watch
 import (
 	"testing"
 	"time"
+
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/mister"
 )
 
 func TestIdleLeft(t *testing.T) {
@@ -33,5 +35,31 @@ func TestBlockingName(t *testing.T) {
 	}
 	if n := blockingName("python3 /tmp/update_all.py"); n != "update_all.py" {
 		t.Fatalf("got %q", n)
+	}
+	if w := blockingWhy("/bin/bash /media/fat/scripts/mister_sam_on.sh", 1234); w != "when mister_sam_on.sh ends (pid 1234)" {
+		t.Fatalf("got %q", w)
+	}
+}
+
+func TestCoveredAt(t *testing.T) {
+	t0 := time.Date(2026, 12, 12, 13, 0, 0, 0, time.UTC)
+	session, mainStart := t0, t0
+	w := &Watcher{cfg: Config{
+		Covered: func() time.Time { return session },
+		Main:    func() mister.MainState { return mister.MainState{Since: mainStart} },
+	}}
+	// The later of the two: a core load since SAM's last session counts.
+	mainStart = t0.Add(time.Minute)
+	if got := w.coveredAt(); !got.Equal(mainStart) {
+		t.Fatalf("Main started later: %v", got)
+	}
+	session = t0.Add(time.Hour)
+	if got := w.coveredAt(); !got.Equal(session) {
+		t.Fatalf("session later: %v", got)
+	}
+	// After a samd restart (no session remembered) Main's start alone.
+	session = time.Time{}
+	if got := w.coveredAt(); !got.Equal(mainStart) {
+		t.Fatalf("no session: %v", got)
 	}
 }

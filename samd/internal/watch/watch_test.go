@@ -11,6 +11,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/input"
 )
 
 func TestShouldStart(t *testing.T) {
@@ -41,35 +43,79 @@ func TestShouldStart(t *testing.T) {
 
 func TestBlockingProcess(t *testing.T) {
 	proc := t.TempDir()
-	mk := func(pid int, cmd ...string) {
-		os.MkdirAll(filepath.Join(proc, fmt.Sprint(pid)), 0o755)
-		os.WriteFile(filepath.Join(proc, fmt.Sprint(pid), "cmdline"), []byte(strings.Join(cmd, "\x00")+"\x00"), 0o644)
+	mk := func(pid int, stdin string, cmd ...string) {
+		dir := filepath.Join(proc, fmt.Sprint(pid))
+		os.MkdirAll(filepath.Join(dir, "fd"), 0o755)
+		os.WriteFile(filepath.Join(dir, "cmdline"), []byte(strings.Join(cmd, "\x00")+"\x00"), 0o644)
+		if stdin != "" {
+			os.Symlink(stdin, filepath.Join(dir, "fd", "0"))
+		}
 	}
-	mk(1, "/sbin/init")
-	mk(50, "/media/fat/Scripts/.MiSTer_SAM/samd", "watch")
-	if p := blockingProcess(proc, 50); p != "" {
-		t.Fatalf("nothing should block: %q", p)
+	rm := func(pids ...int) {
+		for _, p := range pids {
+			os.RemoveAll(filepath.Join(proc, fmt.Sprint(p)))
+		}
 	}
-	mk(60, "/bin/bash", "/media/fat/Scripts/update_all.sh")
-	if p := blockingProcess(proc, 50); !strings.Contains(p, "update_all") {
-		t.Errorf("updater: %q", p)
+	none := func(what string) {
+		t.Helper()
+		if p, _ := blockingProcess(proc, 50, time.Time{}); p != "" {
+			t.Errorf("%s blocked: %q", what, p)
+		}
 	}
-	os.RemoveAll(filepath.Join(proc, "60"))
-	mk(70, "bash", "/media/fat/Scripts/MiSTer_SAM_on.sh", "loop_core")
-	if p := blockingProcess(proc, 50); p == "" {
-		t.Error("SAM running")
+	mk(1, "/dev/console", "/sbin/init")
+	mk(50, "/dev/null", "/media/fat/Scripts/.MiSTer_SAM/samd", "watch")
+	none("nothing")
+	mk(60, "/dev/pts/0", "/bin/bash", "/media/fat/Scripts/update_all.sh")
+	if p, pid := blockingProcess(proc, 50, time.Time{}); !strings.Contains(p, "update_all") || pid != 60 {
+		t.Errorf("updater: %q %d", p, pid)
 	}
-	os.RemoveAll(filepath.Join(proc, "70"))
+	rm(60)
+	// SAM's script on the MiSTer's own screen (the menu from Scripts).
+	mk(70, "/dev/tty2", "bash", "/media/fat/Scripts/MiSTer_SAM_on.sh")
+	if p, pid := blockingProcess(proc, 50, time.Time{}); p == "" || pid != 70 {
+		t.Errorf("SAM menu on the console: %q %d", p, pid)
+	}
+	rm(70)
 	// Commands that only name such a file don't block.
-	mk(80, "cp", "/media/fat/Scripts/MiSTer_SAM.ini", "/tmp/MiSTer_SAM.ini.after_update")
-	mk(81, "tail", "-f", "/media/fat/Scripts/MiSTer_SAM_on.sh")
-	mk(82, "/bin/bash", "-c", "echo update")
-	if p := blockingProcess(proc, 50); p != "" {
-		t.Errorf("a command naming the files blocked: %q", p)
+	mk(80, "/dev/pts/1", "cp", "/media/fat/Scripts/MiSTer_SAM.ini", "/tmp/MiSTer_SAM.ini.after_update")
+	mk(81, "/dev/pts/1", "tail", "-f", "/media/fat/Scripts/MiSTer_SAM_on.sh")
+	mk(82, "/dev/pts/1", "/bin/bash", "-c", "echo update")
+	none("a command naming the files")
+	rm(80, 81, 82)
+	// An update blocks wherever it runs, in the background too.
+	mk(83, "/dev/null", "/tmp/MiSTer_SAM_on.sh", "update")
+	if p, _ := blockingProcess(proc, 50, time.Time{}); p == "" {
+		t.Error("SAM's update")
 	}
-	mk(83, "/media/fat/Scripts/MiSTer_SAM_on.sh", "update")
-	if p := blockingProcess(proc, 50); p == "" {
-		t.Error("the script run directly")
+	rm(83)
+	// A SAM menu over SSH (one a dropped connection left behind too), the
+	// script's background jobs, and one whose fd can't be read don't.
+	mk(90, "/dev/pts/3", "/bin/bash", "/media/fat/Scripts/MiSTer_SAM_on.sh")
+	mk(91, "/dev/pts/3", "/bin/bash", "/media/fat/Scripts/MiSTer_SAM_on.sh", "menu")
+	mk(92, "/dev/null", "/bin/bash", "/media/fat/Scripts/MiSTer_SAM_on.sh", "bootstart")
+	mk(93, "", "/bin/bash", "/media/fat/Scripts/MiSTer_SAM_on.sh")
+	none("SSH menu or background job")
+	rm(90, 91, 92, 93)
+
+	// A menu on the console that a SAM game has covered since it started
+	// waits unseen: it doesn't block. One opened after SAM's last game does.
+	os.WriteFile(filepath.Join(proc, "stat"), []byte("cpu 1 2 3\nbtime 1000000\nprocesses 9\n"), 0o644)
+	mk(95, "/dev/tty2", "/bin/bash", "/media/fat/Scripts/MiSTer_SAM_on.sh")
+	// starttime 5000 ticks = 50 s after boot; the comm holds a space and ')'.
+	os.WriteFile(filepath.Join(proc, "95", "stat"), []byte("95 (MiSTer SAM) x) S 1 95 95 0 -1 4194560 1 0 0 0 0 0 0 0 20 0 1 0 5000 100 200\n"), 0o644)
+	started := time.Unix(1000050, 0)
+	if at, ok := procStart(proc, filepath.Join(proc, "95")); !ok || !at.Equal(started) {
+		t.Fatalf("procStart: %v %v", at, ok)
+	}
+	if p, _ := blockingProcess(proc, 50, started.Add(-time.Minute)); p == "" {
+		t.Error("a menu opened after SAM's last game")
+	}
+	if p, _ := blockingProcess(proc, 50, started.Add(time.Minute)); p != "" {
+		t.Errorf("a menu a game covered since blocked: %q", p)
+	}
+	mk(96, "/dev/null", "/tmp/MiSTer_SAM_on.sh", "update")
+	if p, _ := blockingProcess(proc, 50, started.Add(time.Hour)); p == "" {
+		t.Error("an update, however old")
 	}
 }
 
@@ -467,4 +513,55 @@ func TestIdlePreparesBeforeTheStart(t *testing.T) {
 	if strings.Join(order, ",") != "prepare,start" {
 		t.Fatalf("order %v", order)
 	}
+}
+
+// A GUN4IR's aim (pad axes, mouse, its keyboard's shared HID node) and a
+// pad on ignore_input_devices are never read; a real mouse still is.
+func TestIgnoredDevicesAreNotRead(t *testing.T) {
+	f := newFake(t)
+	gun := "I: Bus=0003 Vendor=2341 Product=8046 Version=1\nN: Name=\"GUN4IR Pro Micro P1\"\nP: Phys=usb-gun/input2\nS: Sysfs=/devices/platform/usb/gun\nH: Handlers=event7 js1 mouse0\nB: EV=1b\n\n" +
+		"I: Bus=0003 Vendor=2341 Product=8046 Version=1\nN: Name=\"GUN4IR Pro Micro P1 Keyboard\"\nP: Phys=usb-gun/input2\nS: Sysfs=/devices/platform/usb/gunk\nH: Handlers=sysrq kbd event8\nB: KEY=fffffffffffffffe\n\n"
+	stick := strings.Replace(padBlock("js2", "Stick"), "Vendor=1234 Product=abcd", "Vendor=0f0d Product=00c1", 1)
+	mouse := "I: Bus=0003 Vendor=046d Product=c077 Version=1\nN: Name=\"Mouse\"\nP: Phys=usb-mouse/input0\nS: Sysfs=/devices/platform/usb/mouse\nH: Handlers=event10 mouse1\nB: EV=17\n\n"
+	f.devices(padBlock("js0", "Pad") + gun + stick + mouse)
+	for _, js := range []string{"js0", "js1", "js2"} {
+		f.writePad(js)
+	}
+	os.MkdirAll(f.p("sys/class/hidraw/hidraw4/device"), 0o755)
+	os.WriteFile(f.p("sys/class/hidraw/hidraw4/device/uevent"), []byte("HID_PHYS=usb-gun/input2\n"), 0o644)
+	for _, n := range []string{"dev/hidraw4", "dev/input/mice", "dev/input/mouse1"} {
+		if err := syscall.Mkfifo(f.p(n), 0o644); err != nil {
+			t.Skip("no fifos:", err)
+		}
+	}
+	gunRaw, _ := os.OpenFile(f.p("dev/hidraw4"), os.O_RDWR, 0)
+	mice, _ := os.OpenFile(f.p("dev/input/mice"), os.O_RDWR, 0)
+	mouse1, _ := os.OpenFile(f.p("dev/input/mouse1"), os.O_RDWR, 0)
+	defer gunRaw.Close()
+	defer mice.Close()
+	defer mouse1.Close()
+
+	_, lb, stop := f.watcher(Config{MouseInput: true, Ignore: input.ParseIgnore("0f0d:00c1")})
+	defer stop()
+	eventually(t, "pad watched", func() bool { return lb.has("watching controller /dev/input/js0") })
+	eventually(t, "gun logged", func() bool { return lb.has(`ignoring "GUN4IR Pro Micro P1" (2341_8046, light gun)`) })
+	eventually(t, "stick logged", func() bool { return lb.has(`ignoring "Stick" (0f0d_00c1, ignore_input_devices)`) })
+	time.Sleep(50 * time.Millisecond)
+	if lb.has("watching controller /dev/input/js1") || lb.has("watching controller /dev/input/js2") || lb.has("watching keyboard") {
+		t.Error("an ignored device was watched")
+	}
+	// The gun aims and presses: nothing counts.
+	f.writePad("js1", 0)
+	f.writePad("js2", 9)
+	gunRaw.Write([]byte{1, 0, 4, 0, 0, 0, 0, 0})
+	mice.Write([]byte{8, 1, 0}) // the gun, as /dev/input/mice sees it
+	time.Sleep(200 * time.Millisecond)
+	for _, a := range []string{"SAM_Joy_Activity", "SAM_Keyboard_Activity", "SAM_Mouse_Activity"} {
+		if got := f.activity(a); got != "" {
+			t.Errorf("%s = %q from an ignored device", a, got)
+		}
+	}
+	// The real mouse, on its own node, still counts.
+	mouse1.Write([]byte{8, 1, 0})
+	eventually(t, "real mouse", func() bool { return f.activity("SAM_Mouse_Activity") == "Mouse moved" })
 }

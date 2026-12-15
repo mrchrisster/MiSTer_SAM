@@ -20,6 +20,7 @@ https://github.com/user-attachments/assets/b6f267fc-cf3d-45da-8d48-3d6ad1f1732e
 **Showcase modes**
 - 📺 [TV Commercials](docs/manual/commercials.md)
 - 🐐 [GOAT mode](docs/manual/goat.md)
+- 🏆 [Best of mode](docs/manual/bestof.md)
 - 🏪 [M82 mode](docs/manual/m82.md)
 - [All game modes](docs/manual/game-modes.md)
 
@@ -32,7 +33,9 @@ https://github.com/user-attachments/assets/b6f267fc-cf3d-45da-8d48-3d6ad1f1732e
 - [Buttons and controllers](docs/manual/controls.md)
 
 **Beyond the TV**
-- [Remote control (SSH, socket, Echo Show)](docs/manual/remote-control.md)
+- 📟 [tty2oled display](docs/manual/tty2oled.md)
+- 📱 [Echo Show now playing](docs/manual/remote-control.md#a-now-playing-screen-on-an-echo-show)
+- [Remote control (SSH, socket)](docs/manual/remote-control.md)
 
 **Reference**
 - [Every ini setting](ai_docs/settings.md)
@@ -64,6 +67,12 @@ on HDMI and on a 15 kHz CRT alike, with nothing to set up.
 Only the **G**reatest **O**f **A**ll **T**ime attract modes: a hand-picked list of
 Neo Geo and arcade games whose attract sequences are worth watching from start to
 finish. **[Read more](docs/manual/goat.md)**
+
+### 🏆 Best of mode
+
+Only the best games of each system: the top 100 for the big libraries, the top 10 or
+20 for small ones, from the EverDrive packs' best-of lists and public rankings.
+**[Read more](docs/manual/bestof.md)**
 
 ![The SAM main menu](docs/images/menu_main.png)
 
@@ -152,7 +161,7 @@ whose name contains "M82 Game". **[Read more](docs/manual/m82.md)**
 - **Autoplay**: SAM starts by itself when the MiSTer is idle on the menu, or also
   inside a core you left alone, if you like.
 - **Game modes**: Normal, [TV Commercials](docs/manual/commercials.md),
-  [GOAT](docs/manual/goat.md), 80s, [Kids Safe](docs/manual/kids-safe.md), Mature
+  [GOAT](docs/manual/goat.md), [Best of](docs/manual/bestof.md), 80s, [Kids Safe](docs/manual/kids-safe.md), Mature
   TurboGrafx-CD, the NES **M82** store kiosk and **Game Roulette**
   ([all modes](docs/manual/game-modes.md)).
 - **Every core plays in turn**: each system gets a turn before any repeats, and no
@@ -168,7 +177,7 @@ whose name contains "M82 Game". **[Read more](docs/manual/m82.md)**
 - **Sound your way**: muted (default), muted per core, or with sound;
   [music](docs/manual/music.md) from `/media/fat/music` or an internet radio station
   (an 80s station built in), with the games silenced underneath.
-- **tty2oled**: the core and game name on a [tty2oled](https://github.com/venice1200/MiSTer_tty2oled/) display.
+- **tty2oled**: the core and game name on a small OLED display ([more](docs/manual/tty2oled.md)).
 - **Game search**: find any game in your library from the SAM controller and play it next.
 
 ## Supported systems

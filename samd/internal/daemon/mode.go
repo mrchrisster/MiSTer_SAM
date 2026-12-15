@@ -9,10 +9,10 @@ import (
 )
 
 // Modes are SAM's ways of playing, chosen by the one mode= key. The older
-// switches (m82, sam_goat_list, samvideo, samvideo_tvc) are what samd
+// switches (m82, sam_goat_list, sam_bestof, samvideo, samvideo_tvc) are what samd
 // reads underneath; when mode= is set it decides all of them, so two
 // switches can never ask for two modes at once.
-var Modes = []string{"normal", "goat", "m82", "video", "commercials"}
+var Modes = []string{"normal", "goat", "bestof", "m82", "video", "commercials"}
 
 // applyMode sets the old switches from mode=, in memory only. An empty or
 // unknown mode leaves the ini as it is (an ini from before mode=).
@@ -33,6 +33,7 @@ func applyMode(v ini.Values) {
 	}
 	v["m82"] = yes(mode == "m82")
 	v["sam_goat_list"] = yes(mode == "goat")
+	v["sam_bestof"] = yes(mode == "bestof")
 	v["samvideo"] = yes(mode == "video" || mode == "commercials")
 	if mode == "video" || mode == "commercials" {
 		v["samvideo_tvc"] = yes(mode == "commercials")
@@ -47,6 +48,10 @@ func ModeFromLegacy(v ini.Values) string {
 		return "m82"
 	case v.Bool("sam_goat_list", false):
 		return "goat"
+	case v.Bool("sam_bestof", false):
+		// Missing until 2026-12-12: the controller showed a stopped
+		// Best of SAM as Normal (iniMode reads the mode back from here).
+		return "bestof"
 	case v.Bool("samvideo", false) && v.Bool("samvideo_tvc", false):
 		return "commercials"
 	case v.Bool("samvideo", false):

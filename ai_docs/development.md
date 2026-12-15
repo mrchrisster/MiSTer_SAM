@@ -103,6 +103,15 @@ installs `MiSTer_SAM_on.sh` and the default ini, creates a fake
 `Volume.dat` is untouched and the engine's socket survived `tmp_reset`. It found
 main's `tmp_reset` wiping `/tmp/.SAM_tmp` mid-stop.
 
+`samd/test/autoplay.sh` (the same rules: repository root, root, a container)
+runs SAM's autoplay functions from `MiSTer_SAM_on.sh` against a fake
+`user-startup.sh`: Enable on a missing file, a comment-only file, Windows line
+endings, a byte order mark, a command before SAM's that may not return, and a
+file it cannot write; Disable; `autoplay_check` for each pair of line state and
+`autoplay=` (put back only for `Yes`; asked once in the menu when nothing is
+recorded, with a stub `dialog` in a `script` terminal); the menu's status and the
+Setup script's check. 18 of its 26 checks fail on the code before it (2026-12-12).
+
 ## CI
 
 `.github/workflows/samd.yml`, on pushes to `sam-rewrite-2027` and on pull
@@ -121,8 +130,12 @@ requests that touch `samd/**`, `MiSTer_SAM_on.sh`, `MiSTer_SAM.ini` or
    uploaded as the artifact `samd-arm-<sha>` (30 days). Nothing is committed or
    released by CI.
 
-`main-updateall_branch.yml` belongs to main's update_all packaging and is not
-part of the rewrite.
+`main-updateall_branch.yml` ("Release to update_all") publishes main to
+update_all users: it copies main to the `updateall` branch and rebuilds the
+Downloader database on the `db` branch. It runs only when started by hand
+(Actions > Release to update_all > Run workflow), so update_all users get a
+release when main is ready, not every push. `bundle.yml` still rebuilds the
+Update SAM bundle on every push to main and test.
 
 ## Trying it on a MiSTer
 

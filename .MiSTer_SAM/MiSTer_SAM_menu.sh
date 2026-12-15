@@ -17,23 +17,28 @@ sam_menu_file="/tmp/.sam_menu_choice"
 #-------------------------------------------------------------------------------
 function menu_presets() {
   inmenu=1
+  # The reset (Default Setting) stays last, under a divider: add new modes
+  # above the divider (Christoph, 2026-12-12).
   while true; do
     dialog --clear --ascii-lines --no-tags --ok-label "Select" --cancel-label "Exit" \
            --backtitle "Super Attract Mode" --title "[ Game Modes ]" \
            --menu "Use the arrow keys or d-pad+A to navigate" 0 0 0 \
-             menu_preset_standard      "Default Setting - Play all cores muted" \
              menu_preset_svc           "Play TV commercials and then show the advertised game." \
              menu_preset_goat_mode     "Play the Greatest of All Time Attract modes." \
+             menu_preset_bestof_mode   "Play the best games of each system." \
              menu_preset_80s           "Play 80s Music, no Handhelds and only Horiz. games." \
              menu_preset_maturetgfx    "Play Games rated mature for TurboGrafx-CD." \
              menu_preset_kids          "All-Ages ESRB games only (Kids Safe)" \
              menu_preset_m82_mode      "Turn your MiSTer into a NES M82 unit." \
              menu_preset_roulette_mode "Game Roulette (timed random games)" \
+             -----                     "-----------------------------" \
+             menu_preset_standard      "Default Setting - Play all cores muted" \
       2> "${sam_menu_file}"
 
     local rc=$? choice=$(<"${sam_menu_file}")
     clear
     (( rc != 0 )) && return    # Back/Exit
+    [[ "$choice" == ----- ]] && continue    # the divider
 
     # If the function exists, just call it:
     if declare -F "$choice" >/dev/null; then
@@ -102,6 +107,31 @@ function menu_preset_goat_mode() {
   sam_menu_start; return
 }
 
+# Best of: the top games of each system in the corelist, from the best-of
+# lists (SAM_Bestof), systems weighted by the size of their list.
+function menu_preset_bestof_mode() {
+  reset_ini
+  dialog --clear --ascii-lines --no-cancel \
+         --backtitle "Super Attract Mode" --title "[ BEST OF MODE ]" \
+         --msgbox "Best of mode plays only the best games of each system: the top 100 for big libraries, the top 50, 20 or 10 for smaller ones.\n\nSystems with longer lists come up more often. Your corelist, rating and exclusion settings still apply." \
+         0 0
+  # Some of the best games have no attract mode (a still title screen):
+  # SAM's blacklists and its static screen check keep them out. Ask.
+  if dialog --clear --ascii-lines --defaultno \
+            --backtitle "Super Attract Mode" --title "[ BEST OF MODE ]" \
+            --yes-label "Show them" --no-label "Skip them" \
+            --yesno "Some of the best games have no attract mode: they sit on their title screen (Snatcher, for example). SAM normally skips such games and blacklists them.\n\nShow them in Best of mode anyway?" \
+            0 0; then
+    samini_mod bestof_noattract Yes
+  else
+    samini_mod bestof_noattract No
+  fi
+  samini_mod mode bestof
+  get_bestof_lists
+  tmp_reset
+  sam_menu_start; return
+}
+
 function menu_preset_80s() {
 	reset_ini
 	samini_mod corelist "amiga,arcade,fds,genesis,megacd,n64,neogeo,nes,saturn,s32x,sms,snes,tgfx16,tgfx16cd,psx"
@@ -147,7 +177,7 @@ menu_preset_m82_mode() {
 	reset_ini
 	dialog --clear --no-cancel --ascii-lines \
 		--backtitle "Super Attract Mode" --title "[ M82 MODE ]" \
-		--msgbox "SAM will act as an M82 unit for NES. To disable this, go to MiSTer_SAM.ini and set mode to normal or pick another preset.\n\nAny button on a game plays it. Select (Next) is the Game Select button: the next game. Open the OSD to leave.\n\nGame Timer is set to ${m82_game_timer}s per Game - Change m82_game_timer in SAM's ini" 0 0
+		--msgbox "SAM will act as an M82 unit for NES. To disable this, go to MiSTer_SAM.ini and set mode to normal or pick another preset.\n\nAny button on a game plays it. Select (Next) is the Game Select button: the next game. Start on the M82 menu screen quits.\n\nGame Timer is set to ${m82_game_timer}s per Game - Change m82_game_timer in SAM's ini" 0 0
 		samini_mod mode m82
 		sam_menu_start; return
 	
@@ -767,7 +797,7 @@ function menu_addons_samd() {
 
     dialog --clear --ascii-lines --no-cancel \
            --backtitle "Super Attract Mode" --title "[ SAMVIDEO, MUSIC & TTY2OLED ]" \
-           --msgbox "Changes saved! They apply the next time SAM starts." 0 0
+           --msgbox "Changes saved! They apply from the next game." 0 0
   done
 }
 
@@ -910,6 +940,7 @@ function menu_controls() {
            --ok-label "Select" --cancel-label "Back" --menu "How you control SAM" 0 0 0 \
              menu_exitbehavior "Exit behavior (what a button press does)" \
              menu_listen       "Which devices stop SAM: pad, keyboard, mouse" \
+             menu_ignoredevices "Ignore input devices (light guns, ...)" \
       2> "${sam_menu_file}"
     rc=$? choice=$(<"${sam_menu_file}")
     clear
@@ -931,6 +962,42 @@ function menu_listen() {
   for e in listenjoy listenkeyboard listenmouse; do
     if [[ " ${on//\"/} " == *" $e "* ]]; then samini_mod "$e" Yes; else samini_mod "$e" No; fi
   done
+}
+
+# menu_ignoredevices picks connected devices whose input SAM never reads
+# (ignore_input_devices, their USB vendor_product IDs): a device that sends
+# input all the time keeps SAM from starting on its own. samd lists the
+# devices; GUN4IR light guns are always ignored and only named here.
+function menu_ignoredevices() {
+  local -a lines items guns sel
+  local l id skip kinds name
+  mapfile -t lines < <("${samd_bin}" devices 2>/dev/null)
+  for l in "${lines[@]}"; do
+    IFS=$'\t' read -r id skip kinds name <<< "$l"
+    [[ -z "$id" ]] && continue
+    if [[ "$skip" == "light gun" ]]; then
+      guns+=("${name} (${id/_/:})")
+      continue
+    fi
+    [[ "$kinds" == - ]] && kinds=""
+    items+=("$id" "${name:0:40}  ${id/_/:}${kinds:+  [${kinds}]}" "$([[ "$skip" == listed ]] && echo on || echo off)")
+  done
+  local text="SAM never reads the devices you tick: they neither start nor stop SAM. Use it for a device that sends input all the time."
+  if (( ${#guns[@]} )); then
+    text+="\n\nLight guns, always ignored: ${guns[*]}"
+  fi
+  if (( ${#items[@]} == 0 )); then
+    dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ Ignore input devices ]" \
+           --msgbox "${text}\n\nNo other input devices found. Connect the device and open this again." 0 0
+    clear
+    return
+  fi
+  dialog --clear --ascii-lines --no-tags --separate-output --backtitle "Super Attract Mode" \
+         --title "[ Ignore input devices ]" --ok-label "Save" --cancel-label "Back" \
+         --checklist "${text}" 0 0 0 "${items[@]}" 2> "${sam_menu_file}" || { clear; return; }
+  mapfile -t sel < "${sam_menu_file}"
+  clear
+  samini_mod ignore_input_devices "$(IFS=,; echo "${sel[*]}")"
 }
 
 # Maintenance: updates, game lists, the ini file, reset and uninstall.
@@ -1013,7 +1080,7 @@ function menu_rating() {
   samini_mod kids_safe No
   rating="${choice}" kids_safe="no"
   dialog --clear --ascii-lines --no-cancel --backtitle "Super Attract Mode" --title "[ Rating filter ]" \
-         --msgbox "Rating filter: ${choice}. It applies the next time SAM starts." 0 0
+         --msgbox "Rating filter: ${choice}. It applies from the next game." 0 0
 }
 
 #-------------------------------------------------------------------------------
@@ -1021,7 +1088,7 @@ function menu_rating() {
 #-------------------------------------------------------------------------------
 # key|kind|choices|label   kind: bool, num, choice (choices space separated)
 SAM_SETTINGS=(
-  "mode|choice|normal goat m82 video commercials|Game mode (video: SAM video; commercials: then their game)"
+  "mode|choice|normal goat bestof m82 video commercials|Game mode (video: SAM video; commercials: then their game)"
   "samtimeout|num||Idle seconds before SAM starts"
   "gametimer|num||Seconds per game"
   "menuonly|bool||Start SAM only from the menu"
@@ -1033,6 +1100,7 @@ SAM_SETTINGS=(
   "ignore_when_skip|bool||Skipping a game also ignores it"
   "rating|choice|no kids mature|Rating filter"
   "disable_blacklist|bool||Allow static-screen blacklisted games"
+  "bestof_noattract|bool||Best of: show games without attract mode"
   "arcadeorient|choice|all horizontal vertical|Arcade orientation"
   "coreweight|bool||Weight cores by number of games"
   "norepeat|bool||No repeats until the list is played"
@@ -1316,6 +1384,7 @@ Please configure your controller in the main menu instead of using Play Current 
              disablelistenkey  "Disable Keyboard detection" \
              enablelistenmouse "Enable Mouse detection" \
              disablelistenmouse "Disable Mouse detection" \
+             ignoredevices     "Ignore input devices (light guns, ...)" \
              -----             "-----------------------------" \
              enabledebug       "Enable Debug" \
              disabledebug      "Disable Debug" \
@@ -1340,6 +1409,7 @@ Please configure your controller in the main menu instead of using Play Current 
       disablelistenkey)  samini_mod listenkeyboard No              ;;
       enablelistenmouse) samini_mod listenmouse Yes                ;;
       disablelistenmouse) samini_mod listenmouse No                ;;
+      ignoredevices)     menu_ignoredevices; continue              ;;
       enabledebug)       samini_mod samdebug Yes                   ;;
       disabledebug)      samini_mod samdebug No                    ;;
       enabledebuglog)    samini_mod samdebuglog Yes                ;;

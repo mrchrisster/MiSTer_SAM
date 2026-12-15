@@ -56,6 +56,7 @@ func (p *fakePicker) Exclude(core, game string) { p.excluded = append(p.excluded
 type fakeLauncher struct {
 	mu        sync.Mutex
 	launched  []string
+	paths     []string
 	relaunch  int
 	failCore  map[string]error
 	launchedC chan launch.Game
@@ -76,6 +77,7 @@ func (l *fakeLauncher) Launch(ctx context.Context, core, path string) (launch.Ga
 	}
 	g := launch.Game{Core: core, Path: path, Name: path, Cmd: "load_core x"}
 	l.launched = append(l.launched, core)
+	l.paths = append(l.paths, path)
 	if l.during != nil {
 		l.during(len(l.launched))
 	}
@@ -644,13 +646,38 @@ func TestUnavailableGameExcluded(t *testing.T) {
 // loaded, so neither ends the session; Next tells the mode it skipped.
 func TestModeInputKeepsTheSession(t *testing.T) {
 	r := newRig("nes")
+	// The hooks run on the session's goroutine: guard what they record.
+	var mu sync.Mutex
 	var seen []EventKind
 	var skipped []string
+	snap := func() ([]EventKind, []string) {
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]EventKind(nil), seen...), append([]string(nil), skipped...)
+	}
+	// until waits for the session to have handled what was sent; a fixed
+	// sleep failed on a loaded CI runner.
+	until := func(what string, ok func(seen []EventKind, skipped []string) bool) {
+		t.Helper()
+		for end := time.Now().Add(2 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+			if sn, sk := snap(); ok(sn, sk) {
+				return
+			} else if time.Now().After(end) {
+				t.Fatalf("%s: mode saw %v, skip hook got %v", what, sn, sk)
+			}
+		}
+	}
 	r.s.cfg.Extend = func(ev Event, g launch.Game) (time.Duration, bool) {
+		mu.Lock()
 		seen = append(seen, ev.Kind)
+		mu.Unlock()
 		return time.Hour, true
 	}
-	r.s.cfg.Skip = func(g launch.Game) { skipped = append(skipped, g.Path) }
+	r.s.cfg.Skip = func(g launch.Game) {
+		mu.Lock()
+		skipped = append(skipped, g.Path)
+		mu.Unlock()
+	}
 	r.l.during = func(n int) {
 		if n == 2 { // a press while the second game loads
 			r.events <- Event{Kind: InputOther}
@@ -660,29 +687,30 @@ func TestModeInputKeepsTheSession(t *testing.T) {
 	g := r.waitLaunch(t)
 	r.events <- Event{Kind: InputStart}
 	r.events <- Event{Kind: InputOther}
-	time.Sleep(50 * time.Millisecond)
+	until("Start and a press", func(sn []EventKind, _ []string) bool { return len(sn) >= 2 })
 	select {
 	case res := <-done:
 		t.Fatalf("a button ended the session: %+v", res)
 	default:
 	}
-	if len(seen) != 2 || seen[0] != InputStart {
-		t.Fatalf("mode saw %v", seen)
+	if sn, _ := snap(); len(sn) != 2 || sn[0] != InputStart {
+		t.Fatalf("mode saw %v", sn)
 	}
 	// A press made while the next game loads goes to the mode too.
 	r.events <- Event{Kind: InputNext}
 	r.waitLaunch(t)
-	time.Sleep(50 * time.Millisecond)
+	until("a press during the load", func(sn []EventKind, sk []string) bool { return len(sn) >= 3 && len(sk) >= 1 })
 	select {
 	case res := <-done:
 		t.Fatalf("input during load ended the session: %+v", res)
 	default:
 	}
-	if len(skipped) != 1 || skipped[0] != g.Path {
-		t.Fatalf("skip hook got %v", skipped)
+	sn, sk := snap()
+	if len(sk) != 1 || sk[0] != g.Path {
+		t.Fatalf("skip hook got %v", sk)
 	}
-	if len(seen) != 3 {
-		t.Fatalf("mode saw %v", seen)
+	if len(sn) != 3 {
+		t.Fatalf("mode saw %v", sn)
 	}
 	r.events <- Event{Kind: CmdStop}
 	r.finish(t, done)

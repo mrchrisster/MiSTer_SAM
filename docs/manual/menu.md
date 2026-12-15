@@ -11,7 +11,9 @@ keys) to move, **A** (or Enter) to select, **B** (or Esc) to go back. Over SSH, 
 The three lines at the top always say what SAM is doing:
 
 - **SAM IS PLAYING** and the game on screen (or *SAM IS STOPPED*).
-- **AUTOPLAY ON / OFF**: whether SAM starts by itself, and after how long.
+- **AUTOPLAY ON / OFF**: whether SAM starts by itself, and after how long. If autoplay
+  is off and you never chose that (another program removed it), the menu asks once
+  whether to turn it back on.
 - The current **Mode**, **Game time** and **Mute** setting.
 
 SAM keeps playing while the menu is open. **Changes apply from the next game**: no
@@ -42,14 +44,15 @@ the defaults for that mode, then starts SAM.
 
 | Entry | Mode |
 |---|---|
-| Default Setting | Every core, muted |
 | Play TV commercials... | [TV Commercials](commercials.md): a commercial, then its game |
 | Play the Greatest of All Time... | [GOAT](goat.md): only the best attract modes |
+| Play the best games of each system | [Best of](bestof.md): each system's top games |
 | Play 80s Music... | 80s systems, horizontal arcade, music |
 | Play Games rated mature for TurboGrafx-CD | Mature-rated TurboGrafx-16 CD games |
 | All-Ages ESRB games only | [Kids Safe](kids-safe.md) |
 | Turn your MiSTer into a NES M82 unit | The [M82 store kiosk](m82.md) |
 | Game Roulette | [Timed random games](game-modes.md#game-roulette) to actually play |
+| Default Setting | Every core, muted |
 
 ## Cores
 

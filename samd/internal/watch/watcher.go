@@ -38,7 +38,9 @@ type Config struct {
 	Prepare      func()
 	PrepareAhead time.Duration
 	Running      func() bool             // SAM is running or starting: not idle
+	Covered      func() time.Time        // when a session last ran (now while one does)
 	MouseInput   bool                    // watch /dev/input/mice
+	Ignore       input.Ignore            // devices never read: light guns, ignore_input_devices
 	Main         func() mister.MainState // default <Root>/proc
 }
 
@@ -144,11 +146,16 @@ func (w *Watcher) Run(ctx context.Context) error {
 func (w *Watcher) signature() string {
 	devs, _ := w.p.LoadDevices()
 	var b strings.Builder
-	for _, pad := range input.Pads(devs) {
+	for _, pad := range input.Pads(devs, w.cfg.Ignore) {
 		fmt.Fprintf(&b, "%s=%s;", pad.Node, pad.Device.ID())
 	}
-	for _, node := range w.p.KeyboardHidraw(devs) {
+	for _, node := range w.p.KeyboardHidraw(devs, w.cfg.Ignore) {
 		fmt.Fprintf(&b, "%s;", node)
+	}
+	if w.cfg.MouseInput {
+		for _, node := range input.Mice(devs, w.cfg.Ignore) {
+			fmt.Fprintf(&b, "%s;", node)
+		}
 	}
 	return b.String()
 }
@@ -170,7 +177,16 @@ func (w *Watcher) startDevices(ctx context.Context, wg *sync.WaitGroup) string {
 	if err != nil {
 		w.cfg.Log("reading input devices: %v", err)
 	}
-	for _, pad := range input.Pads(devs) {
+	for _, d := range devs {
+		if w.cfg.Ignore.Skips(d) && !d.Virtual() {
+			why := "ignore_input_devices"
+			if !w.cfg.Ignore.Listed(d) {
+				why = "light gun"
+			}
+			w.cfg.Log("ignoring %q (%s, %s)", d.Name, d.ID(), why)
+		}
+	}
+	for _, pad := range input.Pads(devs, w.cfg.Ignore) {
 		pad := pad
 		m := w.mappings.For(pad.Device.ID())
 		// The user's own custom file wins; otherwise the buttons the pad is
@@ -180,18 +196,21 @@ func (w *Watcher) startDevices(ctx context.Context, wg *sync.WaitGroup) string {
 		wg.Add(1)
 		go func() { defer wg.Done(); w.pad(ctx, pad, m, own) }()
 	}
-	for _, node := range w.p.KeyboardHidraw(devs) {
+	for _, node := range w.p.KeyboardHidraw(devs, w.cfg.Ignore) {
 		node := node
 		w.cfg.Log("watching keyboard %s", node)
 		wg.Add(1)
 		go func() { defer wg.Done(); w.rawReader(ctx, node, Keyboard, "Button pushed", 300*time.Millisecond) }()
 	}
 	if w.cfg.MouseInput {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			w.rawReader(ctx, "/dev/input/mice", Mouse, "Mouse moved", 400*time.Millisecond)
-		}()
+		for _, node := range input.Mice(devs, w.cfg.Ignore) {
+			node := node
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				w.rawReader(ctx, node, Mouse, "Mouse moved", 400*time.Millisecond)
+			}()
+		}
 	}
 	return sig
 }
@@ -380,11 +399,28 @@ func (w *Watcher) Idle() (left time.Duration, why string, ok bool) {
 	if why == "" {
 		// The idle start waits for these; say so rather than count down
 		// to a start that won't come.
-		if p := blockingProcess(w.p.J("/proc"), os.Getpid()); p != "" {
-			return 0, "when " + blockingName(p) + " ends", true
+		if p, pid := blockingProcess(w.p.J("/proc"), os.Getpid(), w.coveredAt()); p != "" {
+			return 0, blockingWhy(p, pid), true
 		}
 	}
 	return left, why, true
+}
+
+// coveredAt is the last time something else took the screen from a script
+// on the console: a SAM session (now while one runs) or a core load, which
+// starts a new Main (the menu after a game included). Main's start time
+// needs no memory, so it holds across a samd restart (an update) too.
+func (w *Watcher) coveredAt() time.Time {
+	var at time.Time
+	if w.cfg.Covered != nil {
+		at = w.cfg.Covered()
+	}
+	if w.cfg.Main != nil {
+		if since := w.cfg.Main().Since; since.After(at) {
+			at = since
+		}
+	}
+	return at
 }
 
 // idleLoop starts SAM after samtimeout without input, like main's MCP.
@@ -423,8 +459,8 @@ func (w *Watcher) idleLoop(ctx context.Context) {
 			continue
 		}
 		w.cfg.Activity.Clear()
-		if p := blockingProcess(w.p.J("/proc"), os.Getpid()); p != "" {
-			w.cfg.Log("idle, but not starting SAM while this runs: %s", p)
+		if p, pid := blockingProcess(w.p.J("/proc"), os.Getpid(), w.coveredAt()); p != "" {
+			w.cfg.Log("idle, but not starting SAM while this runs (pid %d): %s", pid, p)
 			continue
 		}
 		w.cfg.Log("no activity for %s, starting SAM", w.cfg.Rules.Timeout)
@@ -463,7 +499,7 @@ func (w *Watcher) maybePrepare(s IdleState) {
 	if busy || w.cfg.Running != nil && w.cfg.Running() {
 		return
 	}
-	if blockingProcess(w.p.J("/proc"), os.Getpid()) != "" {
+	if p, _ := blockingProcess(w.p.J("/proc"), os.Getpid(), w.coveredAt()); p != "" {
 		return
 	}
 	w.prepared = s.LastActivity

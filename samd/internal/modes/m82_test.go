@@ -89,3 +89,14 @@ func TestM82StartHandsOver(t *testing.T) {
 		t.Fatal(left, keep)
 	}
 }
+
+// Start on the M82 menu ROM quits; Start on a game and other buttons on the
+// menu don't.
+func TestM82Quit(t *testing.T) {
+	m, _ := BuildM82(nes, []string{"Metroid"})
+	bios, game := launch.Game{Path: m.Bios}, launch.Game{Path: nes[2]}
+	start, other := session.Event{Kind: session.InputStart}, session.Event{Kind: session.InputOther}
+	if !m.Quit(start, bios) || m.Quit(start, game) || m.Quit(other, bios) {
+		t.Fatal("wrong quit rule")
+	}
+}
