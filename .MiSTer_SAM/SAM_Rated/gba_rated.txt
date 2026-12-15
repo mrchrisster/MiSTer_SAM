@@ -200,7 +200,6 @@ Cars - Motori Ruggenti
 Cars Mater-National Championship
 Cartoon Network Block Party
 Cartoon Network Speedway
-Castlevania - Minuet Of Dawn
 Castleween
 Cat in the Hat, The
 Catz
@@ -217,7 +216,6 @@ Chou Makaimura R
 Chronicles of Narnia, The - The Lion, the Witch and the Wardrobe
 ChuChu Rocket!
 CIMA - The Enemy
-Classic NES Series - Castlevania
 Classic NES Series - Donkey Kong
 Classic NES Series - Dr. Mario
 Classic NES Series - Metroid
@@ -555,8 +553,6 @@ Leaked from an Intelligent System's FTP
 Legend of Spyro, The - A New Beginning
 Legend of Spyro, The - The Eternal Night
 Legend of Zelda, The - The Minish Cap
-Legends of Wrestling 2
-Legends of Wrestling II
 LEGO Bionicle
 Lego Football Mania
 LEGO Island 2 - The Brickster's Revenge
@@ -698,7 +694,6 @@ Need for Speed - Underground
 Need for Speed - Underground 2
 Need for Speed Most Wanted
 Need for Speed Underground 2
-NES Classics - Castlevania
 NFL Blitz 20-03
 NFL Blitz 2002
 NFL Blitz 2003
@@ -827,7 +822,6 @@ Rayman Advance
 Razmoket Rencontrent les Delajungle, Les
 Razmoket, Les - Voler N'Est Pas Jouer
 Razor Freestyle Scooter
-Ready 2 Rumble Boxing - Round 2
 Rescue Heroes - Billy Blazes!
 Retail release
 Rhythm Tengoku
@@ -968,7 +962,6 @@ Starsky & Hutch
 Strawberry Shortcake - Summertime Adventure
 Strawberry Shortcake - Summertime Adventure - Special Edition
 Strawberry Shortcake - Sweet Dreams
-Street Fighter Alpha 3
 Street Jam Basketball
 Strike Force Hydra
 Stuart Little 2
@@ -982,7 +975,6 @@ Super Collapse! II
 Super Dodge Ball Advance
 Super Dropzone - Intergalactic Rescue Mission
 Super Duper Sumos
-Super Ghouls N Ghosts
 Super Ghouls'n Ghosts
 Super Mario Advance
 Super Mario Advance - Super Mario USA + Mario Brothers
@@ -996,7 +988,6 @@ Super Mario Ball
 Super Monkey Ball Jr.
 Super Puzzle Bobble Advance
 Super Puzzle Fighter II
-Super Street Fighter II Turbo Revival
 Superman - Countdown to Apokolips
 Superman Returns - Fortress of Solitude
 Surf's Up
@@ -1022,7 +1013,7 @@ The Ant Bully
 The Bee Game
 The Berenstain Bears and the Spooky Old Tree
 The Bible Game
-The Fairly Oddparents - Shadow Showdown
+The Fairly OddParents - Shadow Showdown
 The Hobbit
 The Incredible Hulk
 The Incredibles
@@ -1071,8 +1062,6 @@ Tony Hawk's Underground
 Tony Hawk's Underground 2
 Top Gear GT Championship
 Top Gear Rally
-Top Gun - Combat Zones
-Top Gun - Firestorm Advance
 Top Spin 2
 Totally Spies!
 Tottoko Hamutarou - Hamu-Hamu Sports
@@ -1129,7 +1118,6 @@ Worms World Party
 WTA Tour Tennis
 WTA Tour Tennis Pocket
 WWE - Road to WrestleMania X8
-WWF - Road to WrestleMania
 X-Bladez - Inline Skater
 X-Men - Reign of Apocalypse
 X-Men 2 - La Vengeance de Wolverine

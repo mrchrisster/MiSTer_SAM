@@ -11,7 +11,6 @@ Alex Kidd in Miracle World 2
 Alex Kidd in Shinobi World
 Alex Kidd no Miracle World
 Alex Kido
-Altered Beast
 Arcade Smash Hits
 Bonanza Bros.
 Bubble Bobble
@@ -62,7 +61,6 @@ Sonic The Hedgehog 2
 Space Harrier
 Speedball 2
 SpellCaster
-Street Fighter II'
 Super Space Invaders
 Super Wonder Boy - Monster World
 Tecmo World Cup '93
@@ -72,4 +70,3 @@ Wonder Boy
 Wonder Boy III - The Dragon's Trap
 Wonder Boy in Monster Land
 Wonder Boy in Monster World
-WWF Wrestlemania - Steel Cage Challenge

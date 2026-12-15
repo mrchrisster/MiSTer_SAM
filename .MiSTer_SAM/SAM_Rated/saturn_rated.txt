@@ -34,7 +34,6 @@ Burning Rangers
 Bust-A-Move 2 - Arcade Edition
 Bust-A-Move 3
 Casper
-Center Ring Boxing
 Christmas Nights into Dreams...
 Clockwork Knight - Pepperouchau no Daibouken Gekan
 Clockwork Knight - Pepperouchau no Daibouken Joukan
@@ -68,7 +67,6 @@ FIFA Soccer 97
 Frank Thomas Big Hurt Baseball
 Galactic Attack
 Gex
-Ghen War
 Grand Slam
 Grid Runner
 Hang-On GP
@@ -92,8 +90,6 @@ Madden NFL 97
 Madden NFL 98
 Magic Carpet
 Manx TT Super Bike
-MechWarrior 2
-MechWarrior 2 - 31st Century Combat - Arcade Combat Edition
 Mega Man 8
 Mega Man X4
 Minnesota Fats - Pool Legend
@@ -118,7 +114,6 @@ NHL Powerplay 96
 Nights into Dreams...
 Norse by Norsewest - The Return of the Lost Vikings
 Olympic Soccer
-Pacific Theater of Operations II
 Pandemonium!
 Panzer Dragoon
 Panzer Dragoon II Zwei
@@ -158,9 +153,7 @@ Sega Worldwide Soccer 98
 Shanghai - Triple-Threat
 Shining the Holy Ark
 Shining Wisdom
-Shockwave Assault
 SimCity 2000
-Skeleton Warriors
 Sky Target
 Slam ’n Jam ’96 Featuring Magic & Kareem
 Sonic 3D - Flickies’ Island
@@ -204,5 +197,3 @@ World Series Baseball 98
 World Series Baseball II
 Worldwide Soccer - Sega International Victory Goal Edition
 Worms
-WWF In Your House
-WWF WrestleMania - The Arcade Game

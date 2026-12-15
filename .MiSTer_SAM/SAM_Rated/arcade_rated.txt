@@ -9,7 +9,6 @@
 Ace
 Aero Fighters
 Alex Kidd: The Lost Stars
-Altered Beast
 Arcana Heart
 Asteroids
 Asteroids Deluxe
@@ -27,7 +26,6 @@ Breakout
 Bubble Bobble
 Burger Time
 California Speed
-Castlevania
 Centipede
 Centipede Dux
 Chaos Field
@@ -167,8 +165,6 @@ Spelunker II - 23 no Kagi
 Spirit
 Star Sweep
 Stars
-Street Fight
-Street Fighter II: The World Warrior
 Strider 2
 Strider Hiryu
 Strider Hiryu 2

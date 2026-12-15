@@ -14,7 +14,6 @@ Aladdin II
 Alex Kidd - Cheongong Maseong
 Alex Kidd - Tenkuu Majou
 Alex Kidd in the Enchanted Castle
-Altered Beast II - The Seven Depths of Hell
 Bare Knuckle II
 Beyond Oasis
 Bible Adventures
@@ -68,15 +67,12 @@ Galaxy Force II
 Garry Kitchen's Super Battletank - War in the Gulf
 Gauntlet
 Gauntlet IV
-Ghouls 'n Ghosts
 I Love Mickey Mouse - Fushigi no Oshiro Daibouken
 Incredible Hulk, The
 International Superstar Soccer Deluxe
 Jurassic Park
 Jurassic Park - Rampage Edition
 Kid Chameleon
-King of the Monsters
-King of the Monsters 2
 Klax
 Landstalker
 Landstalker - Die Schaetze von Koenig Nolo
@@ -197,5 +193,3 @@ Wonder Boy III - Monster Lair
 Wonder Boy in Monster World
 Wonder Boy V - Monster World III
 Wrestleball
-Zombies
-Zombies Ate My Neighbors

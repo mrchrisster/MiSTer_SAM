@@ -50,3 +50,38 @@ Brain Dead 13
 Crimewave
 Buffy the Vampire Slayer
 Daredevil
+# The "worth a look" titles of the hand-list audit, cut 2026-12-15.
+# Fighting and wrestling
+Street Fighter II
+Street Fighter Alpha
+Street Fight
+WWF
+Legends of Wrestling
+Ready 2 Rumble
+Center Ring Boxing
+King of the Monsters
+Tournament Fighters
+# Horror and gore
+Castlevania
+Ghouls 'n Ghosts
+Ghouls N Ghosts
+Ghosts 'n Goblins
+Ghosts N Goblins
+Altered Beast
+Zombies
+Zombies Ate My Neighbors
+Dracula - Crazy Vampire
+Skeleton Warriors
+# Guns and war
+007
+James Bond
+Top Gun
+Gunship
+Vigilante 8
+MechWarrior
+Pacific Theater of Operations
+Ghen War
+Shockwave Assault
+Last Ninja
+Metal Marines
+Battlezone

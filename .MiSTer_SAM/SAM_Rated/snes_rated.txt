@@ -60,8 +60,6 @@ Bugs Bunny - Rabbit Rampage
 Bust-A-Move
 Capcom's MVP Football
 Captain Commando
-Castlevania - Dracula X
-Castlevania - Vampire's Kiss
 Chou Makaimura
 Chrono Trigger
 Chuck Rock
@@ -126,9 +124,6 @@ Kid Klown in Crazy Chase
 Kid Klown no Crazy Chase
 Kiki Kaikai - Nazo no Kuro Manteau
 Kiki Kaikai - Tsukiyo Soushi
-King of the Monsters
-King of the Monsters 2
-King of the Monsters 2 - Next Thing
 Kirby Bowl
 Kirby's Dream Course
 Kirby's Dream Land 3
@@ -155,7 +150,6 @@ Mega Man Soccer
 Mega Man X
 Mega Man X2
 Mega Man X3
-Metal Marines
 Mickey no Magical Adventure
 Mickey to Minnie - Magical Adventure 2
 Micro Machines
@@ -238,7 +232,6 @@ Star Fox
 Star Ocean
 Stargate
 Starwing
-Street Fighter II - The World Warrior
 Strike Gunner S.T.G
 Striker
 Stunt Race FX
@@ -258,7 +251,6 @@ Super Family Tennis
 Super Formation Soccer
 Super Genjin
 Super Genjin 2
-Super Ghouls 'N Ghosts
 Super Mario All-Stars
 Super Mario Collection
 Super Morph

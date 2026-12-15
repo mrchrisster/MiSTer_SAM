@@ -4,11 +4,9 @@
 # ESRB ratings from libretro-database (CC BY-SA 4.0,
 # https://github.com/libretro/libretro-database).
 Aladdin
-Altered_Beast
 Bonanza_Bros.
 Bubba_'n'_Stix
 Bubble_Bobble
-Castlevania
 Colonization
 Colony
 Crystal_Quest
@@ -18,7 +16,6 @@ Dragon's_Lair
 Flight_of_the_Amazon_Queen
 Future_Basketball
 Game_of_Life
-Ghouls_'N_Ghosts
 IK+
 King's_Quest
 King's_Quest_I
@@ -47,7 +44,6 @@ SimAnt
 SimCity
 SimLife
 Space_Ace
-Street_Fighter_II
 Super_C
 Super_Hang-On
 Teenage_Mutant_Ninja_Turtles

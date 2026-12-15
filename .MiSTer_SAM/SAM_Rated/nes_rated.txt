@@ -132,9 +132,6 @@ BurgerTime
 California Games
 Caltron - 6 in 1
 Captain Silver
-Castlevania
-Castlevania II - Simon's Quest
-Castlevania III - Dracula's Curse
 Chip 'n Dale - Rescue Rangers
 Chip to Dale no Daisakusen
 Chou-Wakusei Senki - MetaFight
@@ -355,7 +352,6 @@ Teenage Mutant Ninja Turtles - Donatello's Destiny
 Teenage Mutant Ninja Turtles - Leonardo's Legacy
 Teenage Mutant Ninja Turtles - Michelangelo's Mission
 Teenage Mutant Ninja Turtles - Raphael's Rampage
-Teenage Mutant Ninja Turtles - Tournament Fighters
 Teenage Mutant Ninja Turtles 2 - The Manhattan Project
 Teenage Mutant Ninja Turtles II - The Arcade Game
 Teenage Mutant Ninja Turtles III - The Manhattan Project
@@ -386,8 +382,6 @@ Wizardry - Proving Grounds of the Mad Overlord
 Wizardry - The Knight of Diamonds
 World Grand-Prix - Pole to Finish
 Wrecking Crew
-WWF Wrestlemania Challenge
-WWF Wrestlemania Steel Cage Challenge
 Xevious
 Xevious - The Avenger
 Xevious Alternate

@@ -3,7 +3,6 @@
 # tools/kids_lists/manual/gbc.txt or veto/gbc.txt, not this file.
 # ESRB ratings from libretro-database (CC BY-SA 4.0,
 # https://github.com/libretro/libretro-database).
-007 - The World Is Not Enough
 10-Pin Bowling
 102 Dalmatas - Cachorros Al Rescate
 102 Dalmatians - Puppies to the Rescue
@@ -133,7 +132,6 @@ Donkey Kong 2001
 Donkey Kong Country
 Doug - La Grande Aventure
 Doug's Big Game
-Dracula - Crazy Vampire
 Dragon Ball Z - Legendary Super Warriors
 Dragon Dance
 Dragon Quest I & II
@@ -437,7 +435,6 @@ Razmoket a Paris, Les - Le Film
 Razmoket, Les - 100% Angelica
 Razmoket, Les - Voyage dans le Temps
 Razor Freestyle Scooter
-Ready 2 Rumble Boxing
 Rescue Heroes - Fire Frenzy
 Reservoir Rat
 Return of the Ninja
@@ -502,7 +499,6 @@ Star Wars - Yoda Stories
 Star Wars Episode I - Obi-Wan's Adventures
 Star Wars Episode I - Racer
 Stranded Kids
-Street Fighter Alpha - Warriors' Dreams
 Stuart Little - The Journey Home
 Super Black Bass Pocket 3
 Super Breakout!
@@ -559,7 +555,6 @@ Top Gear Pocket
 Top Gear Pocket 2
 Top Gear Rally
 Top Gear Rally 2
-Top Gun - Fire Storm
 Tottoko Hamutarou 2 - Hamu-chan Zu Daishuugou Dechu
 Towers - Lord Baniff's Deceit
 Toy Story Racer
@@ -575,7 +570,6 @@ Uno
 V-Rally - Championship Edition
 V-Rally - Edition 99
 Vegas Games
-Vigilante 8
 VIP
 Wacky Races
 Walt Disney World Quest - Magical Racing Tour
@@ -598,9 +592,6 @@ World Destruction League - Thunder Tanks
 World Soccer GB 2
 World Soccer GB 2000
 Worms Armageddon
-WWF Attitude
-WWF Betrayal
-WWF WrestleMania 2000
 X-Men - Mutant Academy
 X-Men - Mutant Wars
 X-Men - Wolverine's Rage
