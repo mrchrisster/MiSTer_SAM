@@ -20,7 +20,6 @@ Assault
 Asteroids
 Atari Video Cube
 Atlantis
-Battlezone
 Beamrider
 Bermuda Triangle
 Bugs Bunny

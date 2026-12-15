@@ -3,7 +3,6 @@
 # tools/kids_lists/manual/psx.txt or veto/psx.txt, not this file.
 # ESRB ratings from libretro-database (CC BY-SA 4.0,
 # https://github.com/libretro/libretro-database).
-007 - The World Is Not Enough
 1Xtreme
 2002 FIFA World Cup
 Ace Combat
@@ -25,8 +24,6 @@ Arc the Lad II
 Arc the Lad II - Characters & World CG Movie Collection
 Arc the Lad III
 Arcade's Greatest Hits - Williams
-Army Men - Sarge's Heroes
-Army Men - Sarge's Heroes 2
 Assault Rigs
 Astronoka
 ATV - Quad Power Racing
@@ -200,8 +197,6 @@ Frogger
 Frogger 2 - Swampy's Revenge
 G Darius
 G-Darius
-G-Police
-G-Police - Weapons of Justice
 Gallop Racer
 Gallop Racer 2
 Gallop Racer 2000
@@ -229,7 +224,6 @@ Grandia - Prelude
 Grind Session
 Guardian's Crusade
 Gubble
-Gunship
 Harry Potter & The Sorcerer's Stone
 Harry Potter and the Chamber of Secrets
 Harry Potter and the Philosopher's Stone
@@ -448,8 +442,6 @@ Razor Freestyle Scooter
 RC Helicopter
 RC Revenge
 RC Stunt Copter
-Ready 2 Rumble Boxing
-Ready 2 Rumble Boxing - Round 2
 ReBoot
 Reel Fishing
 Reel Fishing II
@@ -584,9 +576,6 @@ Um Jammer Lammy
 V-Rally - Championship Edition 2
 Vagrant Story
 Vanishing Point
-Vigilante 8
-Vigilante 8 - 2nd Battle
-Vigilante 8 - 2nd Offense
 Virtual Kasparov
 Virtual Pool 3
 Walt Disney World Quest - Magical Racing Tour

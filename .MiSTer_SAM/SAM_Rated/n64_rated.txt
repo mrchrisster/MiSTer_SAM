@@ -24,7 +24,6 @@ Banjo-Tooie
 Bassmasters 2000
 Batman Beyond - Return of the Joker
 Batman of the Future - Return of the Joker
-Battlezone - Rise of the Black Dogs
 Beetle Adventure Racing!
 Big Mountain 2000
 Blues Brothers 2000
@@ -180,7 +179,6 @@ NHL Blades of Steel '99
 NHL Breakaway 99
 NHL Pro 99
 Nintendo All-Star! Dairantou Smash Brothers
-Nuclear Strike 64
 O.D.T.
 Off Road Challenge
 Olympic Hockey 98
