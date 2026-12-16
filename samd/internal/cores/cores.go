@@ -113,3 +113,105 @@ func (c Core) MGL(rompath string) string {
 var attrEscaper = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;")
 
 func escapeAttr(s string) string { return attrEscaper.Replace(s) }
+
+// ForMGL names the SAM core an MGL's game is for, as SAM would have played
+// it directly: rbf is the MGL's <rbf> ("_Console/NES", "_Console/
+// NESZapper_20240101.rbf"), setname its <setname>, file the game it loads
+// (empty when none). The core file's name picks the core, the setname or
+// the file's extension tells cores that share one apart (gb / gbc, sms /
+// gg). A core file SAM doesn't know (NESZapper) goes by the extension,
+// then by the known core its name starts with. Unknown: the core file's
+// name in lower case, never "mgls".
+func ForMGL(rbf, setname, file string) string {
+	base := rbfName(rbf)
+	if base == "" {
+		return ""
+	}
+	byExt := func(ids []string) []string {
+		var out []string
+		for _, id := range ids {
+			if c := table[id]; file != "" && len(c.Exts) > 0 && c.HasExt(file) {
+				out = append(out, id)
+			}
+		}
+		return out
+	}
+	var named []string
+	for _, id := range IDs() {
+		if c := table[id]; id != "mgls" && c.MGLCore != "" && strings.EqualFold(c.MGLCore, base) {
+			named = append(named, id)
+		}
+	}
+	if len(named) > 1 {
+		for _, id := range named {
+			if setname != "" && strings.EqualFold(table[id].SetName, setname) {
+				return id
+			}
+		}
+		if e := byExt(named); len(e) > 0 {
+			named = e
+		}
+		// no setname: the core's own system (nes, not fds; sms, not gg)
+		for _, id := range named {
+			if strings.EqualFold(id, table[id].MGLCore) {
+				return id
+			}
+		}
+		for _, id := range named {
+			if table[id].SetName == "" {
+				return id
+			}
+		}
+	}
+	if len(named) > 0 {
+		return named[0]
+	}
+	var all []string
+	for _, id := range IDs() {
+		if k := table[id].Kind(); id != "mgls" && k == KindROM {
+			all = append(all, id)
+		}
+	}
+	prefixed := func(ids []string) string {
+		best := ""
+		for _, id := range ids {
+			m := table[id].MGLCore
+			if len(base) < len(m) || !strings.EqualFold(base[:len(m)], m) {
+				continue
+			}
+			// the longest name wins; on a tie the core's own system
+			if b := table[best].MGLCore; len(m) > len(b) || len(m) == len(b) && strings.EqualFold(id, m) {
+				best = id
+			}
+		}
+		return best
+	}
+	if e := byExt(all); len(e) == 1 {
+		return e[0]
+	} else if len(e) > 1 {
+		if id := prefixed(e); id != "" {
+			return id
+		}
+		return e[0]
+	}
+	if id := prefixed(all); id != "" {
+		return id
+	}
+	return strings.ToLower(base)
+}
+
+// rbfName is the core file's name in an MGL's <rbf>, without folder,
+// extension or build date: "_Console/Genesis_20240101.rbf" is "Genesis".
+func rbfName(rbf string) string {
+	b := strings.TrimSpace(rbf)
+	if i := strings.LastIndexAny(b, `/\`); i >= 0 {
+		b = b[i+1:]
+	}
+	if strings.HasSuffix(strings.ToLower(b), ".rbf") {
+		b = b[:len(b)-4]
+	}
+	if i := strings.LastIndexByte(b, '_'); i >= 0 && len(b)-i == 9 && strings.Trim(b[i+1:], "0123456789") == "" {
+		b = b[:i]
+	}
+	return b
+}

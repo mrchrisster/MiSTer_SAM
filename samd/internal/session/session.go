@@ -227,6 +227,12 @@ type Session struct {
 	ahead *picker.Pick // PickAhead's pick, launched first
 
 	coreFails map[string]int // failed launches in a row, per core (launchNext's goroutine only)
+
+	// counting, if set, is called as a game's countdown starts: the tests
+	// wait for it before an input, because on the session's first game an
+	// input that lands before then is the stale one dropInput drops.
+	counting func()
+
 	// startFails: games skipped by StartCheck in a row, per core (Run's goroutine only)
 	startFails map[string]int
 }
@@ -666,6 +672,9 @@ wait:
 // countdown waits for the game's time to run out (ok false) or for an event
 // that matters (ok true). Input the user turned off in the ini is ignored.
 func (s *Session) countdown(ctx context.Context, events <-chan Event, g launch.Game, timer time.Duration) (Event, bool) {
+	if s.counting != nil {
+		s.counting()
+	}
 	t := time.NewTimer(timer)
 	defer t.Stop()
 	var check <-chan time.Time

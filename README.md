@@ -74,6 +74,11 @@ Only the best games of each system: the top 100 for the big libraries, the top 1
 20 for small ones, from the EverDrive packs' best-of lists and public rankings.
 **[Read more](docs/manual/bestof.md)**
 
+### ⭐ Favorites mode
+
+Only the games you added with the Favorites script, console and arcade.
+**[Read more](docs/manual/games-and-filters.md#neo-geo-romsets-and-your-own-mgl-files)**
+
 ![The SAM main menu](docs/images/menu_main.png)
 
 </td>
@@ -161,7 +166,7 @@ whose name contains "M82 Game". **[Read more](docs/manual/m82.md)**
 - **Autoplay**: SAM starts by itself when the MiSTer is idle on the menu, or also
   inside a core you left alone, if you like.
 - **Game modes**: Normal, [TV Commercials](docs/manual/commercials.md),
-  [GOAT](docs/manual/goat.md), [Best of](docs/manual/bestof.md), 80s, [Kids Safe](docs/manual/kids-safe.md), Mature
+  [GOAT](docs/manual/goat.md), [Best of](docs/manual/bestof.md), Favorites, 80s, [Kids Safe](docs/manual/kids-safe.md), Mature
   TurboGrafx-CD, the NES **M82** store kiosk and **Game Roulette**
   ([all modes](docs/manual/game-modes.md)).
 - **Every core plays in turn**: each system gets a turn before any repeats, and no

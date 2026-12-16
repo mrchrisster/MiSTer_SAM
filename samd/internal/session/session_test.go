@@ -98,6 +98,7 @@ type rig struct {
 	restored int
 	ended    []Ending
 	main     *fakeMain
+	counting chan struct{} // a game's countdown started
 }
 
 // fakeMain is MiSTer Main in /proc: a load_core restarts it with a new pid
@@ -141,6 +142,7 @@ func newRig(cores ...string) *rig {
 		events: make(chan Event, 10),
 		main:   &fakeMain{st: mister.MainState{PID: 100, Count: 1, Args: []string{"/media/fat/MiSTer", "/media/fat/_Console/NES.rbf"}}},
 	}
+	r.counting = make(chan struct{}, 100)
 	r.cmd.OnSend = r.main.load
 	r.cmd.Lost = func() bool { r.main.mu.Lock(); defer r.main.mu.Unlock(); return r.main.gone }
 	r.s = New(Config{
@@ -151,6 +153,12 @@ func newRig(cores ...string) *rig {
 		Main:     r.main.Main,
 		MenuWait: 200 * time.Millisecond,
 	})
+	r.s.counting = func() {
+		select {
+		case r.counting <- struct{}{}:
+		default:
+		}
+	}
 	return r
 }
 
@@ -179,6 +187,20 @@ func (r *rig) waitLaunch(t *testing.T) launch.Game {
 	return launch.Game{}
 }
 
+// waitGame is waitLaunch, then waits until the session counts the game
+// down. Use it before an input on the session's first game: an input that
+// lands before the countdown is that game's stale one and is dropped.
+func (r *rig) waitGame(t *testing.T) launch.Game {
+	t.Helper()
+	g := r.waitLaunch(t)
+	select {
+	case <-r.counting:
+	case <-time.After(2 * time.Second):
+		t.Fatal("no countdown")
+	}
+	return g
+}
+
 func (r *rig) finish(t *testing.T, done chan result) result {
 	t.Helper()
 	select {
@@ -193,7 +215,7 @@ func (r *rig) finish(t *testing.T, done chan result) result {
 func TestStartButtonKeepsTheGame(t *testing.T) {
 	r := newRig("nes", "snes")
 	done := r.start(context.Background(), "")
-	r.waitLaunch(t)
+	r.waitGame(t)
 	r.events <- Event{Kind: InputStart}
 	res := r.finish(t, done)
 	if res.end != EndPlay || r.restored != 1 || len(r.cmd.Cmds) != 0 || r.l.relaunch != 0 {
@@ -207,7 +229,7 @@ func TestStartButtonKeepsTheGame(t *testing.T) {
 func TestOtherButtonGoesToMenuUnlessPlayCurrent(t *testing.T) {
 	r := newRig("nes")
 	done := r.start(context.Background(), "")
-	r.waitLaunch(t)
+	r.waitGame(t)
 	r.events <- Event{Kind: InputOther}
 	if res := r.finish(t, done); res.end != EndMenu || strings.Join(r.cmd.Cmds, ",") != "load_core /media/fat/menu.rbf" {
 		t.Fatalf("%+v %v", res, r.cmd.Cmds)
@@ -217,7 +239,7 @@ func TestOtherButtonGoesToMenuUnlessPlayCurrent(t *testing.T) {
 	r.s.cfg.PlayCurrent = true
 	r.s.cfg.MuteCore = true
 	done = r.start(context.Background(), "")
-	r.waitLaunch(t)
+	r.waitGame(t)
 	r.events <- Event{Kind: InputKeyboard}
 	if res := r.finish(t, done); res.end != EndPlay || r.l.relaunch != 1 {
 		t.Fatalf("%+v relaunch %d", res, r.l.relaunch)
@@ -258,7 +280,7 @@ func TestNextSkipsAndNextOnCore(t *testing.T) {
 	r := newRig("nes", "snes")
 	r.s.cfg.IgnoreWhenSkip = true
 	done := r.start(context.Background(), "gb")
-	if g := r.waitLaunch(t); g.Core != "gb" {
+	if g := r.waitGame(t); g.Core != "gb" {
 		t.Fatalf("first core %s", g.Core)
 	}
 	r.events <- Event{Kind: InputNext}
@@ -571,7 +593,7 @@ func TestCommercialStatus(t *testing.T) {
 		t.Fatalf("%+v / %+v", st, got)
 	}
 	release <- struct{}{}
-	if g := r.waitLaunch(t); g.Path != "/g/MP3.z64" || r.s.Status().Playing != "game" {
+	if g := r.waitGame(t); g.Path != "/g/MP3.z64" || r.s.Status().Playing != "game" {
 		t.Fatal(g, r.s.Status())
 	}
 	r.events <- Event{Kind: CmdStop}
@@ -684,7 +706,7 @@ func TestModeInputKeepsTheSession(t *testing.T) {
 		}
 	}
 	done := r.start(context.Background(), "")
-	g := r.waitLaunch(t)
+	g := r.waitGame(t)
 	r.events <- Event{Kind: InputStart}
 	r.events <- Event{Kind: InputOther}
 	until("Start and a press", func(sn []EventKind, _ []string) bool { return len(sn) >= 2 })
