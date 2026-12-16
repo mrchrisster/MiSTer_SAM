@@ -56,6 +56,7 @@ func (p *fakePicker) Exclude(core, game string) { p.excluded = append(p.excluded
 type fakeLauncher struct {
 	mu        sync.Mutex
 	launched  []string
+	paths     []string
 	relaunch  int
 	failCore  map[string]error
 	launchedC chan launch.Game
@@ -76,6 +77,7 @@ func (l *fakeLauncher) Launch(ctx context.Context, core, path string) (launch.Ga
 	}
 	g := launch.Game{Core: core, Path: path, Name: path, Cmd: "load_core x"}
 	l.launched = append(l.launched, core)
+	l.paths = append(l.paths, path)
 	if l.during != nil {
 		l.during(len(l.launched))
 	}

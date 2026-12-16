@@ -67,7 +67,7 @@ func TestParseDevicesAndClassify(t *testing.T) {
 	if !devs[3].Virtual() || devs[4].Virtual() || devs[0].Virtual() {
 		t.Error("virtual: uinput is virtual, a Bluetooth uhid pad is not")
 	}
-	pads := Pads(devs)
+	pads := Pads(devs, Ignore{})
 	var nodes []string
 	for _, p := range pads {
 		nodes = append(nodes, p.Node)
@@ -90,7 +90,7 @@ func TestKeyboardHidraw(t *testing.T) {
 	mk("hidraw0", "usb-ffb40000.usb-1.1/input3") // the pad
 	mk("hidraw1", "usb-ffb40000.usb-1.2/input0") // the keyboard
 	mk("hidraw2", "usb-ffb40000.usb-1.2/input1") // the keyboard's media keys
-	got := Paths{root}.KeyboardHidraw(ParseDevices(strings.NewReader(procDevices)))
+	got := Paths{root}.KeyboardHidraw(ParseDevices(strings.NewReader(procDevices)), Ignore{})
 	if strings.Join(got, " ") != "/dev/hidraw1" {
 		t.Errorf("got %v", got)
 	}

@@ -42,7 +42,14 @@ func (b Builder) Build(core string) ([]string, error) {
 	}
 	switch c.Kind() {
 	case cores.KindMRA:
-		return b.find(mraDir(core), ".mra", true)
+		out, err := b.find(mraDir(core), ".mra", true)
+		switch core {
+		case "arcade":
+			out = b.withoutLaserdisc(out)
+		case "laserdisc":
+			out = b.laserdisc(out)
+		}
+		return out, err
 	case cores.KindOwnMGL:
 		var out []string
 		var errs []error
@@ -109,14 +116,74 @@ func (b Builder) Quick(core string) []string {
 		}
 		out = append(out, path.Join(dir, name))
 	}
-	return out
+	return b.withoutLaserdisc(out)
 }
 
 func mraDir(core string) string {
-	if core == "stv" {
+	switch core {
+	case "stv":
 		return "/media/fat/_Arcade/_ST-V"
+	case "laserdisc":
+		return cores.LaserdiscDir
 	}
 	return "/media/fat/_Arcade"
+}
+
+// withoutLaserdisc leaves the LaserdiscGames core's MRAs out of the arcade
+// list: the setup script's launchers are the laserdisc core's games, and
+// the official MRAs load no disc (the board runs with nothing to show).
+// Only MRAs named after a laserdisc game are read.
+func (b Builder) withoutLaserdisc(in []string) []string {
+	out := in[:0:0]
+	for _, p := range in {
+		if cores.InLaserdiscDir(p) {
+			continue
+		}
+		if cores.MaybeLaserdisc(p) {
+			if data, err := os.ReadFile(b.Root + p); err == nil && cores.IsLaserdiscMRA(data) {
+				continue
+			}
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+// laserdisc keeps the launchers that can play: a LaserdiscGames MRA that
+// loads a disc which is on this MiSTer. A launcher whose disc is gone (the
+// game's .tar deleted, its USB drive unplugged) is logged and left out.
+func (b Builder) laserdisc(in []string) []string {
+	var out []string
+	for _, p := range in {
+		data, err := os.ReadFile(b.Root + p)
+		if err != nil || !cores.IsLaserdiscMRA(data) {
+			continue
+		}
+		root, file, ok := cores.LaserdiscDisc(data)
+		if !ok {
+			b.logf("laserdisc: %s loads no disc, left out (run laserdisc_setup again)", path.Base(p))
+			continue
+		}
+		found := false
+		for _, d := range cores.LaserdiscDiscPaths(root, file) {
+			if st, err := os.Stat(b.Root + d); err == nil && !st.IsDir() {
+				found = true
+				break
+			}
+		}
+		if !found {
+			b.logf("laserdisc: %s: disc %s not found, left out", path.Base(p), file)
+			continue
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+func (b Builder) logf(format string, a ...any) {
+	if b.Log != nil {
+		b.Log(format, a...)
+	}
 }
 
 func (b Builder) mglDirs(core string) []string {

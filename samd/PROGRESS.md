@@ -96,6 +96,24 @@ Build the ARM binary:
       one-off /tmp/.SAM_List corelist is logged and shown as `corelist_from`, and falls back to the
       ini's corelist when nothing in it plays (the CD32 report: amigacd32 played though the ini leaves it out, most likely from such a list).
       Hardware check pending (Christoph's MiSTer)
+- [x] AmigaVision launch check (Dec 14, the Carrier Command report: the Amiga stopped on Kickstart's "insert
+      disk" screen, whose floppy animation the static check takes for motion): `launch.Started` waits up to
+      20 s after the launch for games/Amiga/shared/ags_current to change (mtime + size compared for equality,
+      as the stamps: the clock may jump); `amiga: AmigaVision did not start TITLE`, then the session loads the
+      game once more (fresh game time, OnLaunch again), and a second failure skips it; two Amiga games in a
+      row skipped so drop Amiga for the session. Deleted counts as not started (AmigaVision removes it for a
+      title it can't boot: device, Dec 14; compared with the last stamp samd saw, so the reload fails too). No ags_current before or after: no verdict (logged).
+      Tests: launch/started_test.go (fake clock and files), session/started_test.go. Device Dec 14: Wings
+      started (ags_current 5 s after), no reload
+
+- [x] laserdisc (Dec 15): the LaserdiscGames core (mrchrisster/Arcade-LaserdiscGames_MiSTer: Dragon's Lair, Space
+      Ace, DL II, Cliff Hanger, Super Don Quix-ote, Thayer's Quest) is SAM core `laserdisc`, an MRA core whose list
+      is _Arcade/_Laserdisc Games (laserdisc_setup.sh's launchers), each kept only if it has a `<file type="s">`
+      disc line and the .tar is under a games folder (cores/laserdisc.go). Every LaserdiscGames MRA leaves the
+      arcade list (official ones load no disc: the board shows nothing); only MRAs named after a laserdisc title
+      are read. Static grace 60 s (disc load). MRA setname read with attributes (`<setname same_dir="1">`) for
+      the mute target. In the default corelist; existing users switch it on under Cores.
+      Tests: picker/laserdisc_test.go, launch TestLaunchLaserdisc. Hardware check pending (Christoph's MiSTer)
 
 ## In progress / next
 - [ ] Hardware: real attract run with samd daemon (sent to the device Dec 8 07:00 UTC)

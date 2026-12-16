@@ -50,7 +50,7 @@ func (w *Watcher) watchHotplug(ctx context.Context, wg *sync.WaitGroup, changes 
 	return nil
 }
 
-// relevant is true if any event names a js, event or hidraw node, or the
+// relevant is true if any event names a js, event, hidraw or mouse node, or the
 // input directory itself.
 func relevant(b []byte) bool {
 	for i := 0; i+syscall.SizeofInotifyEvent <= len(b); {
@@ -62,7 +62,7 @@ func relevant(b []byte) bool {
 		}
 		name := string(trimNul(b[start:end]))
 		i = end
-		if hasPrefix(name, "js") || hasPrefix(name, "event") || hasPrefix(name, "hidraw") || name == "input" || ev.Mask&syscall.IN_Q_OVERFLOW != 0 {
+		if hasPrefix(name, "js") || hasPrefix(name, "event") || hasPrefix(name, "hidraw") || hasPrefix(name, "mouse") || name == "input" || ev.Mask&syscall.IN_Q_OVERFLOW != 0 {
 			return true
 		}
 	}

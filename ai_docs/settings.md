@@ -10,7 +10,7 @@ array.
 **When changes apply.** samd reads the ini fresh at every session start. Every
 change made through the menu also sends `samd reload`: a running SAM finishes
 the current game and continues with the new settings (no trip to the menu), and
-the idle watcher restarts if `samtimeout`, `menuonly` or `listenmouse` changed.
+the idle watcher restarts if `samtimeout`, `menuonly`, `listenmouse` or `ignore_input_devices` changed.
 After editing the ini by hand, run `samd reload` (or just stop and start SAM).
 
 **Who reads a key.** "samd" means the Go engine uses it. "menu" / "updater" means
@@ -48,6 +48,7 @@ samd assumes when a key is absent.
 | `listenjoy` | `Yes` | yes | samd | Gamepads stop / control SAM. (Zaparoo taps always count) |
 | `listenkeyboard` | `Yes` | yes | samd | Keyboards (and MiSTer Remote key presses) stop SAM |
 | `listenmouse` | `Yes` | yes | samd | Mouse movement stops SAM; also whether the idle watcher reads `/dev/input/mice` |
+| `ignore_input_devices` | (empty) | yes | samd | USB `vendor_product` IDs (comma/space separated, `:` accepted) the watcher never reads: no pad, keyboard hidraw or mouse reader. GUN4IR guns (2341:8042-8049, or "GUN4IR" in the name) are always skipped. When a skipped device is a mouse the watcher reads each other mouse's `/dev/input/mouseN` instead of `/dev/input/mice`. Menu: Controls > Ignore input devices (`samd devices`) |
 
 Gamepad Start / Next buttons are not ini keys: they are in
 `sam_controllers.json` / `sam_controllers.custom.json` ([file-formats.md](file-formats.md)).

@@ -24,6 +24,7 @@ import (
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/extras"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/index"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/ini"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/input"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/launch"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/mister"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/modes"
@@ -255,7 +256,8 @@ func (d *Daemon) startWatcher(ctx context.Context) error {
 	}
 	timeout := time.Duration(v.Int("samtimeout", 60)) * time.Second
 	menuOnly, mouse := v.Bool("menuonly", true), v.Bool("listenmouse", true)
-	key := fmt.Sprint(timeout, menuOnly, mouse)
+	ignore := v["ignore_input_devices"]
+	key := fmt.Sprint(timeout, menuOnly, mouse, ignore)
 	d.wmu.Lock()
 	defer d.wmu.Unlock()
 	if ctx.Err() != nil {
@@ -275,6 +277,7 @@ func (d *Daemon) startWatcher(ctx context.Context) error {
 		SamDir:     SamDir,
 		Rules:      watch.IdleRules{Timeout: timeout, MenuOnly: menuOnly},
 		MouseInput: mouse,
+		Ignore:     input.ParseIgnore(ignore),
 		Activity:   &watch.Files{Dir: d.j(TmpDir)},
 		Log:        d.o.Log,
 		Running: func() bool {
@@ -835,14 +838,24 @@ func (d *Daemon) build() (*session.Session, error) {
 				d.o.Log("before video: %v", err)
 			}
 		},
-		Main:     d.o.Main,
-		MenuWait: d.o.MenuWait,
-		Log:      d.o.Log,
+		// An AmigaVision launch that never got past the Kickstart screen
+		// is loaded once more, then skipped.
+		StartCheck: l.Started,
+		Main:       d.o.Main,
+		MenuWait:   d.o.MenuWait,
+		Log:        d.o.Log,
 	}), nil
 }
 
 // master returns a core's full list, building and storing it if needed.
 func (d *Daemon) master(store picker.FileStore, b picker.Builder, core string) []string {
+	if l, ok := store.Load(core); ok {
+		return l
+	}
+	// One scan of a core at a time: a background build may be scanning it.
+	m := picker.ScanLock(core)
+	m.Lock()
+	defer m.Unlock()
 	if l, ok := store.Load(core); ok {
 		return l
 	}

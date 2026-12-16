@@ -39,12 +39,8 @@ Catrap
 Centipede
 Chessmaster, The
 Crystal Quest
-Desert Strike - Return to the Gulf
 Dig Dug
 Donkey Kong
-Double Dragon
-Double Dragon 3 - The Arcade Game
-Double Dragon II
 Dr. Franken
 Dr. Franken 3
 Dr. Franken II
@@ -78,7 +74,6 @@ Hyper Black Bass
 Hyper Black Bass '95
 Indien dans la Ville, Un
 International Superstar Soccer
-James Bond 007
 Jet Pack
 Jurassic Park
 Jurassic Park Part 2 - The Chaos Continues
@@ -150,7 +145,6 @@ Spud's Adventure
 Star Sweep
 Star Wars - The Empire Strikes Back
 Stargate
-Street Fighter II
 Super Mario Land
 Super Star Wars - Return of the Jedi
 Takahashi Meijin no Bouken-jima III
@@ -181,8 +175,6 @@ Vegas Stakes
 World Cup 98
 World Soccer GB
 Worms
-WWF Superstars 2
-WWF War Zone
 Yoshi
 Yoshi no Cookie
 Yoshi no Panepon

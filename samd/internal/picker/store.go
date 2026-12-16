@@ -3,8 +3,10 @@ package picker
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/index"
 )
@@ -29,10 +31,23 @@ type FileStore struct {
 	Log     func(format string, a ...any) // why a list is scanned again
 }
 
-func (s FileStore) logf(format string, a ...any) {
-	if s.Log != nil {
-		s.Log(format, a...)
+// staleSaid holds, per list, the reason last logged for not trusting it.
+// Load is a check, called by more than one caller for one change (the first
+// pick's ready check, then the background build before and after it takes
+// the core's lock): the log said "games changed ...; scanning" three times
+// for one scan, which read as three scans (2026-12-13). The reason is said
+// once until the list is saved again or the reason changes.
+var staleSaid sync.Map // path -> string
+
+func (s FileStore) stale(core, format string, a ...any) {
+	if s.Log == nil {
+		return
 	}
+	msg := fmt.Sprintf(format, a...)
+	if old, ok := staleSaid.Swap(s.path(core), msg); ok && old == msg {
+		return
+	}
+	s.Log("%s", msg)
 }
 
 func (s FileStore) path(core string) string { return filepath.Join(s.Dir, core+"_gamelist.txt") }
@@ -54,14 +69,14 @@ func (s FileStore) Load(core string) ([]string, bool) {
 		head, stamps, ok := bytes.Cut(got, []byte(index.StampSep))
 		switch {
 		case !ok:
-			s.logf("%s: the list has no folder stamps yet; scanning once", core)
+			s.stale(core, "%s: the list has no folder stamps yet; scanning once", core)
 			return nil, false
 		case !bytes.Equal(head, []byte(want)):
-			s.logf("%s: the game folders present changed; scanning", core)
+			s.stale(core, "%s: the game folders present changed; scanning", core)
 			return nil, false
 		}
 		if why := index.StampChanged(s.Root, string(stamps)); why != "" {
-			s.logf("%s: games changed (%s); scanning", core, why)
+			s.stale(core, "%s: games changed (%s); scanning", core, why)
 			return nil, false
 		}
 	}
@@ -70,6 +85,7 @@ func (s FileStore) Load(core string) ([]string, bool) {
 
 // Save writes the list; a nil list removes it, like main's rm before a rebuild.
 func (s FileStore) Save(core string, games []string) error {
+	staleSaid.Delete(s.path(core))
 	if games == nil {
 		err := errors.Join(rmMissingOK(s.path(core)), rmMissingOK(s.src(core)))
 		return err

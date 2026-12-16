@@ -74,7 +74,11 @@ type Game struct {
 	System  string
 	File    string
 	agsBoot string
-	cd32MGL string // the game's own AmigaVision CD32 launcher
+	// ags_current as it was before ags_boot was written (agsStamp; "" when
+	// missing): AmigaVision rewrites it as it boots the game (Started).
+	agsBefore string
+	pick      string // the path Launch was given (Amiga: the title)
+	cd32MGL   string // the game's own AmigaVision CD32 launcher
 }
 
 // Launcher holds what load_core reads from the ini and the system.
@@ -89,6 +93,7 @@ type Launcher struct {
 	SkipTime   time.Duration // ini skiptime
 	AmigaPath  string        // MegaAGS/AmigaVision folder
 	AmigaCore  string        // minimig rbf, used when _Computer/Amiga.mgl is missing
+	AgsWait    time.Duration // Started's wait for AmigaVision; default AgsWait
 	NeoGeoName bool          // ini useneogeotitles
 	Now        func() time.Time
 	Sleep      func(ctx context.Context, d time.Duration) bool
@@ -163,9 +168,8 @@ func stem(p string) string {
 }
 
 var (
-	setnameRe = regexp.MustCompile(`<setname>([^<]*)</setname>`)
-	rbfRe     = regexp.MustCompile(`<rbf>([^<]+)</rbf>`)
-	rbfDate   = regexp.MustCompile(`_\d{8}$`)
+	rbfRe   = regexp.MustCompile(`<rbf>([^<]+)</rbf>`)
+	rbfDate = regexp.MustCompile(`_\d{8}$`)
 	// <setname same_dir="1">X</setname> too
 	mglSetname = regexp.MustCompile(`<setname[^>]*>([^<]*)</setname>`)
 	notAlnum   = regexp.MustCompile(`[^[:alnum:]]`)
@@ -178,7 +182,7 @@ func (l *Launcher) Prepare(core, path string) (Game, error) {
 	if !ok {
 		return Game{}, fmt.Errorf("launch: unknown core %q", core)
 	}
-	g := Game{Core: c.ID, Pretty: c.Pretty, Path: path}
+	g := Game{Core: c.ID, Pretty: c.Pretty, Path: path, pick: path}
 	switch c.Kind() {
 	case cores.KindMRA:
 		return l.prepareMRA(g, path)
@@ -291,7 +295,9 @@ func (l *Launcher) prepareMRA(g Game, path string) (Game, error) {
 		return g, fmt.Errorf("launch: MRA: %w", err)
 	}
 	g.Name = strings.TrimSuffix(filepath.Base(g.Path), filepath.Ext(g.Path))
-	if m := setnameRe.FindSubmatch(data); m != nil {
+	// <setname same_dir="1">dlair</setname> (the LaserdiscGames
+	// MRAs) names the core in Main as a bare <setname> does.
+	if m := mglSetname.FindSubmatch(data); m != nil {
 		g.TTYCore = notAlnum.ReplaceAllString(string(m[1]), "")
 	}
 	g.MuteTarget = g.TTYCore
@@ -469,6 +475,15 @@ func (l *Launcher) Launch(ctx context.Context, core, path string) (Game, error) 
 	if err != nil {
 		return g, err
 	}
+	if g.agsBoot != "" {
+		g.agsBefore = l.agsStamp()
+		if g.agsBefore == "" {
+			// Deleted since samd last saw it: AmigaVision removes it for a
+			// title it can't boot. Compare with what it was then, or a reload
+			// after such a launch (or the next Amiga game) can't tell.
+			g.agsBefore = agsLastSeen(l.Root + l.AmigaPath)
+		}
+	}
 	if err := l.stage(g); err != nil {
 		return g, err
 	}
@@ -600,6 +615,93 @@ func (l *Launcher) WaitReady(ctx context.Context, max time.Duration) {
 		l.lastIno = 0
 	}
 	l.readyMu.Unlock()
+}
+
+// LaunchPath is what Launch was given for this game, to launch it again:
+// the file, or an Amiga game's title.
+func (g Game) LaunchPath() string {
+	if g.pick != "" {
+		return g.pick
+	}
+	return g.Path
+}
+
+// ErrNotStarted means the core loaded but the game never came up: an
+// AmigaVision launch whose Amiga stayed on the Kickstart "insert disk"
+// screen (Dec 13, Carrier Command: the hard drive not found, intermittent;
+// the floppy animation there keeps the static screen check from seeing it).
+var ErrNotStarted = errors.New("did not start")
+
+// AgsWait is how long Started gives AmigaVision to start the game after the
+// launch returned (Main restarted and ready). On the device it wrote
+// ags_current 4 s and 13 s after load_core.
+const AgsWait = 20 * time.Second
+
+// Started waits until a launched game has really started, as far as samd
+// can tell, and returns ErrNotStarted if it did not. Only AmigaVision says
+// so: it rewrites games/Amiga/shared/ags_current with the title it boots,
+// so an ags_current unchanged since before ags_boot was written means the
+// Amiga never got to AmigaVision. A deleted one is no start either: AmigaVision
+// removes it when it can't boot the title (seen on the device, Dec 14), and
+// may do so on its way to writing the new one, so it is waited for.
+// Any other game, and a setup where
+// ags_current never appears (nothing to go by), pass at once or at the
+// deadline. A cancelled ctx (the game's turn ended) passes too.
+func (l *Launcher) Started(ctx context.Context, g Game) error {
+	if g.agsBoot == "" {
+		return nil
+	}
+	wait := l.AgsWait
+	if wait <= 0 {
+		wait = AgsWait
+	}
+	deadline := l.now().Add(wait)
+	for {
+		now := l.agsStamp()
+		if now != "" && now != g.agsBefore {
+			return nil
+		}
+		if !l.now().Before(deadline) {
+			if now == "" && g.agsBefore == "" {
+				// Never written, before or since: this AmigaVision (or
+				// MegaAGS) may not write it at all.
+				l.logf("amiga: no %s/shared/ags_current; can't tell whether %s started", l.AmigaPath, g.Name)
+				return nil
+			}
+			return fmt.Errorf("amiga: AmigaVision did not start %s: %w", g.Name, ErrNotStarted)
+		}
+		if !l.sleep(ctx, time.Second) {
+			return nil
+		}
+	}
+}
+
+// agsStamp is ags_current's modification time and size, "" when missing.
+// Compared for equality only: a MiSTer without a clock module runs in 1970
+// until NTP sets the time, so "newer than ags_boot" could be wrong.
+func (l *Launcher) agsStamp() string {
+	st, err := os.Stat(filepath.Join(l.Root+l.AmigaPath, "shared", "ags_current"))
+	if err != nil {
+		return ""
+	}
+	stamp := fmt.Sprintf("%d %d", st.ModTime().UnixNano(), st.Size())
+	agsMu.Lock()
+	agsSeen[l.Root+l.AmigaPath] = stamp
+	agsMu.Unlock()
+	return stamp
+}
+
+// agsSeen is the last ags_current stamp seen, per AmigaVision folder, for the
+// daemon's whole run (a launcher lives one session).
+var (
+	agsMu   sync.Mutex
+	agsSeen = map[string]string{}
+)
+
+func agsLastSeen(dir string) string {
+	agsMu.Lock()
+	defer agsMu.Unlock()
+	return agsSeen[dir]
 }
 
 // Relaunch loads the same game again, used when the user plays a game that

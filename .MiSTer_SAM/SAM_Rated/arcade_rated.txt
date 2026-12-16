@@ -9,7 +9,6 @@
 Ace
 Aero Fighters
 Alex Kidd: The Lost Stars
-Altered Beast
 Arcana Heart
 Asteroids
 Asteroids Deluxe
@@ -27,7 +26,6 @@ Breakout
 Bubble Bobble
 Burger Time
 California Speed
-Castlevania
 Centipede
 Centipede Dux
 Chaos Field
@@ -35,7 +33,6 @@ City Connection
 Cleopatra
 Cleopatra Fortune
 Columns '97
-Contra
 Cosmo Gang the Puzzle
 Crazy Taxi
 Cruis'n Exotica
@@ -63,7 +60,6 @@ DoDonPachi II - Bee Storm
 DoDonPachi II - Fung Bou
 DoDonPachi III
 DoDonPachi Trainer
-Double Dragon
 Double Dribble
 Dragon Spirit
 Dragon's Lair
@@ -73,7 +69,6 @@ Extreme
 Fantasy Zone II - The Tears of Opa-Opa
 Ferrari F355 Challenge
 Fever SOS
-Final Fight Revenge - Final Revenge
 Finalizer - Super Transformation
 Flicky
 Frogger
@@ -116,7 +111,7 @@ New Rally X
 NFL
 NFL Blitz
 Off Road Challenge
-Pac-Man
+Pac-man
 Pac-Man & Chomp Chomp
 Pac-Man - Puck Man
 Pac-Man Club- Club Lambada
@@ -170,8 +165,6 @@ Spelunker II - 23 no Kagi
 Spirit
 Star Sweep
 Stars
-Street Fight
-Street Fighter II: The World Warrior
 Strider 2
 Strider Hiryu
 Strider Hiryu 2
@@ -185,7 +178,6 @@ Strikers 1945 Plus
 Super 2
 Super Breakout
 Super C
-Super Contra
 Super Dodge Ball
 Super Hang-On
 Super Puzzle Fighter II Turbo
@@ -209,7 +201,6 @@ Trio The Punch - Never Forget Me...
 Tron
 Under Defeat
 Vigilante
-Violence Fight
 Virtua Formula
 Virtua Racing
 Virtua Tennis

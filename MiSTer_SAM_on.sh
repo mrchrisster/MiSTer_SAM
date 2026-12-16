@@ -85,7 +85,7 @@ function init_vars() {
 	declare -g core_count_file="/tmp/.SAM_tmp/sv_corecount"	
 	declare -gi disablecoredel="0"	
 	declare -gi gametimer=120
-	declare -gl corelist="amiga,3do,amigacd32,ao486,arcade,atari2600,atari5200,atari7800,atarilynx,c64,cdi,coco2,colecovision,intellivision,fds,gb,gbc,gba,genesis,gg,jaguar,megacd,n64,neogeo,neogeocd,nes,s32x,saturn,sgb,sms,snes,stv,tgfx16,tgfx16cd,vectrex,wonderswan,wonderswancolor,psx,x68k,mgls"
+	declare -gl corelist="amiga,3do,amigacd32,ao486,arcade,atari2600,atari5200,atari7800,atarilynx,c64,cdi,coco2,colecovision,intellivision,fds,gb,gbc,gba,genesis,gg,jaguar,laserdisc,megacd,n64,neogeo,neogeocd,nes,s32x,saturn,sgb,sms,snes,stv,tgfx16,tgfx16cd,vectrex,wonderswan,wonderswancolor,psx,x68k,mgls"
 	declare -gl corelistall="${corelist}"
 	declare -gl skipmessage="Yes"
 	declare -gl disablebootrom="no"
@@ -211,6 +211,7 @@ function init_vars() {
 	declare -g smspathrbf="_Console"
 	declare -g snespathrbf="_Console"
 	declare -g stvpathrbf="_Arcade"
+	declare -g laserdiscpathrbf="_Arcade"
 	declare -g tgfx16pathrbf="_Console"
 	declare -g tgfx16cdpathrbf="_Console"
     declare -g psxpathrbf="_Console"
@@ -274,6 +275,7 @@ function init_data() {
 		["sms"]="Sega Master System"
 		["snes"]="Super Nintendo"
 		["stv"]="Sega Titan Video"
+		["laserdisc"]="Laserdisc Arcade"
 		["tgfx16"]="NEC TurboGrafx-16 "
         ["tgfx16cd"]="NEC TurboGrafx-16 CD"
         ["psx"]="Sony Playstation"
@@ -366,6 +368,7 @@ function init_data_cores() {
 		["amigacd32"]="chd,cue" 
 		["ao486"]="mgl"	
 		["arcade"]="mra"
+		["laserdisc"]="mra"
 		["atari2600"]="a26"     
 		["atari5200"]="a52,car" 
 		["atari7800"]="a78"     
@@ -435,6 +438,7 @@ function init_data_cores() {
 		["sms"]="${smspathfilter}"
 		["snes"]="${snespathfilter}"
 		["stv"]="${stvpathfilter}"
+		["laserdisc"]="${laserdiscpathfilter}"
 		["tgfx16"]="${tgfx16pathfilter}"
         ["tgfx16"]="${tgfx16pathfilter}"
         ["tgfx16cd"]="${tgfx16cdpathfilter}"
@@ -480,6 +484,7 @@ function init_data_cores() {
 		["sms"]="${smspathrbf}"
 		["snes"]="${snespathrbf}"
         ["stv"]="${stvpathrbf}"
+        ["laserdisc"]="${laserdiscpathrbf}"
         ["tgfx16"]="${tgfx16pathrbf}"
         ["tgfx16cd"]="${tgfx16cdpathrbf}"
         ["psx"]="${psxpathrbf}"
@@ -522,6 +527,7 @@ function init_data_cores() {
 		["sms"]="No"
         ["snes"]="No"
         ["stv"]="No"
+        ["laserdisc"]="No"
         ["tgfx16"]="No"
         ["tgfx16cd"]="Yes"
         ["psx"]="No"
@@ -566,6 +572,7 @@ function init_data_cores() {
 		["sms"]="SMS"
 		["snes"]="SNES"
 		["stv"]="S-TV"
+		["laserdisc"]="LaserdiscGames"
 		["tgfx16"]="TGFX16"
         ["tgfx16cd"]="TGFX16"
         ["psx"]="PSX"
@@ -609,6 +616,7 @@ function init_data_cores() {
 		["sms"]="SMS"
 		["snes"]="SNES"
 		["stv"]="S-TV"
+		["laserdisc"]="Arcade"
         ["tgfx16"]="TGFX16"
         ["tgfx16cd"]="TGFX16"
         ["psx"]="PSX"
@@ -652,6 +660,7 @@ function init_data_cores() {
 		["sms"]="SMS"
 		["snes"]="SNES"
 		["stv"]="S-TV"
+		["laserdisc"]="LaserdiscGames"
 		["tgfx16"]="TurboGrafx16"
         ["tgfx16cd"]="TurboGrafx16"
         ["psx"]="PSX"
@@ -702,6 +711,7 @@ function init_data_cores() {
 		["sms"]="1"
 		["snes"]="2"
 		["stv"]="2"
+		["laserdisc"]="2"
         ["tgfx16"]="1"
         ["tgfx16cd"]="1"
         ["psx"]="1"
@@ -745,6 +755,7 @@ function init_data_cores() {
 		["sms"]="1"
 		["snes"]="1"
 		["stv"]="0"
+		["laserdisc"]="0"
         ["tgfx16"]="0"
         ["tgfx16cd"]="0"
         ["psx"]="1"
@@ -787,6 +798,7 @@ function init_data_cores() {
 		["sms"]="f"
 		["snes"]="f"
 		["stv"]="f"
+		["laserdisc"]="f"
 		["tgfx16"]="f"
         ["tgfx16cd"]="s"
         ["psx"]="s"
@@ -1879,6 +1891,11 @@ function build_mra_list() {
         "arcade")
             mra_path="/media/fat/_Arcade"
             ;;
+        "laserdisc")
+            # laserdisc_setup.sh's launchers (the LaserdiscGames core's MRAs
+            # that load a disc); samd also drops those whose disc is gone
+            mra_path="/media/fat/_Arcade/_Laserdisc Games"
+            ;;
         *)
             samdebug "ERROR: build_mra_list called with unsupported core '${core_type}'"
             return 1
@@ -1900,7 +1917,13 @@ function build_mra_list() {
     fi
 
     # 3. Build the list directly into the destination file using find.
-    find "${mra_path}" -not -path '*/.*' -type f -iname "*.mra" > "${output_file}"
+    if [[ "${core_type}" == "arcade" ]]; then
+        # laserdisc games are their own core; the LaserdiscGames core's own
+        # MRAs in _Arcade load no disc (samd checks the core, bash the folder)
+        find "${mra_path}" -not -path '*/.*' -not -path '*/_Laserdisc Games/*' -type f -iname "*.mra" > "${output_file}"
+    else
+        find "${mra_path}" -not -path '*/.*' -type f -iname "*.mra" > "${output_file}"
+    fi
     
     samdebug "Created ${core_type} MRA gamelist in '${dest_dir}'."
     sync "${output_file}"
@@ -2093,7 +2116,7 @@ function ensure_list() {
 
     # Determine which builder to use
     case "${core_type}" in
-        "arcade"|"stv") build_func="build_mra_list" ;;
+        "arcade"|"stv"|"laserdisc") build_func="build_mra_list" ;;
         "ao486"|"x68k"|"mgls") build_func="build_mgl_list" ;;
         "amiga")        build_func="build_amiga_list" ;;
         *)              build_func="build_gamelist" ;;

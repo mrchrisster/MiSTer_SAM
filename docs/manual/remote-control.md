@@ -125,12 +125,17 @@ SAM pairs well with a small "now playing" screen beside the MiSTer. The
 app turns an Echo Show 5 running LineageOS into one. It reads chipster6502's
 [MiSTer Monitor](https://github.com/chipster6502/MiSTer_monitor) server and shows the
 current game's cover, year, genre and description, the system logo, and SAM's state.
-While SAM runs, a green bar and a timer count down to the next game; during a commercial
-the bar turns orange.
+While SAM runs, the bottom row shows the Super Attract Mode logo, a countdown to the next
+game, and buttons to go back, pause and skip. Commercials get their own screen, and in M82
+mode the screen shows the twelve slots and the game that comes up next.
 
-| SAM running | A DOS game | In the menu |
-|---|---|---|
-| ![SAM playing Switch on the Mega CD, with cover, description and the countdown bar](../../Media/echo_show_sam.jpg) | ![SAM playing Secret of the Silver Blades on the ao486 core](../../Media/echo_show_dos.jpg) | ![The menu screen: clock, MiSTer status and the last game played](../../Media/echo_show_menu.jpg) |
+| SAM on the Mega CD | SAM on the Saturn |
+|---|---|
+| ![SAM playing Ecco: The Tides of Time on the Mega CD, with the cover, details, countdown and skip buttons](../../Media/echo_show_megacd.jpg) | ![SAM playing Cotton Boomerang on the Saturn](../../Media/echo_show_saturn.jpg) |
+
+| An Amiga game, described from Wikipedia | In the menu |
+|---|---|
+| ![SAM playing Banshee on the Amiga, with a Wikipedia summary](../../Media/echo_show_amiga.jpg) | ![The menu screen: clock, MiSTer status and the last game played](../../Media/echo_show_menu.jpg) |
 
 Covers come from chipster6502's artwork packs, the MiSTer's own artwork, then
 libretro-thumbnails (also for DOS games, matched by title) and, optionally,
