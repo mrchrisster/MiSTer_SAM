@@ -112,7 +112,11 @@ func (w *staticWatch) launched(g launch.Game) {
 	w.stop()
 	det := w.det
 	if det.Grace == 0 {
-		det.Grace = staticGrace(g.Core)
+		core := g.Core
+		if g.System != "" {
+			core = g.System // an mgls game: its own core's boot time
+		}
+		det.Grace = staticGrace(core)
 	}
 	static := det.Static
 	if static == 0 {

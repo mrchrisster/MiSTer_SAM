@@ -167,6 +167,23 @@ func TestChecks(t *testing.T) {
 	}
 }
 
+// mgls plays MGLs and the arcade favourites' MRAs; ao486 takes only MGLs.
+func TestChecksMGLsTakeMRAs(t *testing.T) {
+	p := testPicker(Config{Corelist: []string{"mgls", "ao486"}, Store: MemStore{
+		"mgls":  {"/fav/Pac-Man.mra", "/fav/readme.txt"},
+		"ao486": {"/g/dos/Doom.mra"},
+	}})
+	for i := 0; i < 10; i++ {
+		pk, err := p.Next()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if pk.Core != "mgls" || pk.Path != "/fav/Pac-Man.mra" {
+			t.Fatalf("bad pick %v", pk)
+		}
+	}
+}
+
 func TestNoGames(t *testing.T) {
 	p := testPicker(Config{Corelist: []string{"nes", "bogus"}, Store: MemStore{}})
 	// The error says why each core dropped out.
@@ -266,6 +283,21 @@ func TestFileStoreAndBuilder(t *testing.T) {
 	check("psx", "/media/fat/games/PSX/a.cue|/media/fat/games/PSX/b.chd")
 	b.AmigaSelect = "games"
 	check("amiga", "Lemmings|Turrican")
+
+	// The Favorites script's folder: games as .mgl files, arcade games as
+	// links to their MRAs, a "cores" link and core shortcuts (links to .rbf).
+	fav := "media/fat/_@Favorites"
+	mk(fav + "/Sonic.mgl")
+	mk(fav + "/Shooters/Gradius.mgl")
+	os.Symlink("../_Arcade/Pac-Man.mra", filepath.Join(root, fav, "Pac-Man.mra"))
+	os.Symlink("../../_Arcade/_ST-V/Astra.mra", filepath.Join(root, fav, "Shooters/Astra.mra"))
+	os.Symlink("../_Arcade/Gone.mra", filepath.Join(root, fav, "Gone.mra")) // broken
+	os.Symlink("../_Arcade/cores", filepath.Join(root, fav, "cores"))
+	os.Symlink("../_Arcade/cores/x.rbf", filepath.Join(root, fav, "X.rbf"))
+	os.Symlink("../_Arcade/_Alt", filepath.Join(root, fav, "Linked.mra")) // a folder
+	b.MGLDirs = []string{"/" + fav}
+	check("mgls", "/"+fav+"/Pac-Man.mra|/"+fav+"/Shooters/Astra.mra|/"+fav+"/Shooters/Gradius.mgl|/"+fav+"/Sonic.mgl")
+	check("ao486", "/media/fat/_DOS Games/Doom.MGL") // ao486 and x68k still skip links
 
 	fs := FileStore{Dir: filepath.Join(root, "lists")}
 	fs.Save("nes", []string{"/a.nes"})
@@ -640,5 +672,23 @@ func TestPicksDontWaitForTheBackgroundBuild(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("a pick waited for the nes scan")
+	}
+}
+
+// A refilled shuffle list doesn't start with the game that just played:
+// with two Favorites, 1942 showed twice in a row on the MiSTer.
+func TestNorepeatAcrossRefill(t *testing.T) {
+	store := MemStore{"mgls": {"/fav/Duck Hunt.mgl", "/fav/1942.mra"}}
+	p := testPicker(Config{Corelist: []string{"mgls"}, Store: store, Norepeat: true})
+	prev := ""
+	for i := 0; i < 200; i++ {
+		pk, err := p.Next()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if pk.Path == prev {
+			t.Fatalf("pick %d: %s twice in a row", i, pk.Path)
+		}
+		prev = pk.Path
 	}
 }

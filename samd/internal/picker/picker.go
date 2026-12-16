@@ -95,6 +95,7 @@ type Picker struct {
 	active   []string            // cores still playable this session
 	rotation []string            // cores not yet played this round
 	session  map[string][]string // filtered shuffle lists
+	lastGame map[string]string   // each core's last game: a refilled list doesn't start with it
 	last     string
 	started  bool
 	why      map[string]string // why each dropped core dropped out
@@ -514,6 +515,11 @@ func (p *Picker) pickGame(core string) (Pick, error) {
 			return Pick{}, errors.New("no games left after the filters")
 		}
 		i := p.cfg.Rand.IntN(len(l))
+		if p.cfg.Norepeat && len(l) > 1 && l[i] == p.lastGame[core] {
+			// The list was just refilled and drew the game that played
+			// last: a short list (two Favorites) showed it twice in a row.
+			i = (i + 1 + p.cfg.Rand.IntN(len(l)-1)) % len(l)
+		}
 		game := l[i]
 		if p.cfg.Norepeat {
 			p.session[core] = append(l[:i:i], l[i+1:]...)
@@ -522,6 +528,10 @@ func (p *Picker) pickGame(core string) (Pick, error) {
 			p.cfg.Log("%s: %v", core, err)
 			continue
 		}
+		if p.lastGame == nil {
+			p.lastGame = map[string]string{}
+		}
+		p.lastGame[core] = game
 		return Pick{Core: core, Path: game}, nil
 	}
 	return Pick{}, fmt.Errorf("%d games in a row failed their checks", p.cfg.Retries)
@@ -535,6 +545,9 @@ func (p *Picker) check(c cores.Core, game string) error {
 	case cores.KindAmiga:
 		return nil
 	case cores.KindOwnMGL:
+		if c.ID == "mgls" && strings.HasSuffix(strings.ToLower(game), ".mra") {
+			break // an arcade favourite in mgls_dirs
+		}
 		if !strings.HasSuffix(strings.ToLower(game), ".mgl") {
 			return fmt.Errorf("not an MGL: %s", game)
 		}

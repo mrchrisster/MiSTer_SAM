@@ -9,8 +9,10 @@ import (
 	"errors"
 	"fmt"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/neogeo"
+	"html"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -20,6 +22,7 @@ import (
 
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/audio"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/cores"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/index"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/mister"
 )
 
@@ -64,7 +67,13 @@ type Game struct {
 	MuteTarget string // the <name>_volume.cfg stem for mute=core
 	Cmd        string // the command sent to Main
 	MainPID    int    // the Main that loaded it, when the launch was checked
-	agsBoot    string
+	// System and File are what the game is, for the game log (SAM_Games.log,
+	// SAM_Game.txt, ACTIVEGAME) that the Monitor and the Echo find covers
+	// by: the core it runs on and its own file. Empty: Core and Path. Set
+	// for mgls, whose Core is SAM's category and whose Path is the MGL.
+	System  string
+	File    string
+	agsBoot string
 	// ags_current as it was before ags_boot was written (agsStamp; "" when
 	// missing): AmigaVision rewrites it as it boots the game (Started).
 	agsBefore string
@@ -176,23 +185,15 @@ func (l *Launcher) Prepare(core, path string) (Game, error) {
 	g := Game{Core: c.ID, Pretty: c.Pretty, Path: path, pick: path}
 	switch c.Kind() {
 	case cores.KindMRA:
-		g.Path = cntrl.ReplaceAllString(path, "")
-		data, err := os.ReadFile(l.Root + g.Path)
-		if err != nil {
-			return g, fmt.Errorf("launch: MRA: %w", err)
-		}
-		g.Name = strings.TrimSuffix(filepath.Base(g.Path), ".mra")
-		// <setname same_dir="1">dlair</setname> (the LaserdiscGames
-		// MRAs) names the core in Main as a bare <setname> does.
-		if m := mglSetname.FindSubmatch(data); m != nil {
-			g.TTYCore = notAlnum.ReplaceAllString(string(m[1]), "")
-		}
-		g.MuteTarget = g.TTYCore
-		if g.MuteTarget == "" {
-			g.MuteTarget = g.Name
-		}
-		g.Cmd = "load_core " + g.Path
+		return l.prepareMRA(g, path)
 	case cores.KindOwnMGL:
+		if c.ID == "mgls" && strings.HasSuffix(strings.ToLower(path), ".mra") {
+			// an arcade favourite (a link to an MRA) in mgls_dirs: loaded
+			// as Main's menu loads it, through the link
+			g, err := l.prepareMRA(g, path)
+			g.System, g.Pretty = "arcade", arcadePretty()
+			return g, err
+		}
 		if !exists(l.Root + path) {
 			return g, fmt.Errorf("launch: %s: %w", path, os.ErrNotExist)
 		}
@@ -221,6 +222,8 @@ func (l *Launcher) Prepare(core, path string) (Game, error) {
 		}
 		if c.ID != "mgls" {
 			g.Name = strings.ReplaceAll(g.Name, "_", " ")
+		} else {
+			l.mglGame(&g, data)
 		}
 		g.Cmd = "load_core " + path
 	case cores.KindAmiga:
@@ -282,6 +285,108 @@ func (l *Launcher) Prepare(core, path string) (Game, error) {
 		}
 	}
 	return g, nil
+}
+
+// prepareMRA loads an arcade game's .mra directly.
+func (l *Launcher) prepareMRA(g Game, path string) (Game, error) {
+	g.Path = cntrl.ReplaceAllString(path, "")
+	data, err := os.ReadFile(l.Root + g.Path)
+	if err != nil {
+		return g, fmt.Errorf("launch: MRA: %w", err)
+	}
+	g.Name = strings.TrimSuffix(filepath.Base(g.Path), filepath.Ext(g.Path))
+	// <setname same_dir="1">dlair</setname> (the LaserdiscGames
+	// MRAs) names the core in Main as a bare <setname> does.
+	if m := mglSetname.FindSubmatch(data); m != nil {
+		g.TTYCore = notAlnum.ReplaceAllString(string(m[1]), "")
+	}
+	g.MuteTarget = g.TTYCore
+	if g.MuteTarget == "" {
+		g.MuteTarget = g.Name
+	}
+	g.Cmd = "load_core " + g.Path
+	return g, nil
+}
+
+var (
+	mglFile = regexp.MustCompile(`<file\b[^>]*?\bpath\s*=\s*"([^"]*)"`)
+)
+
+func arcadePretty() string {
+	c, _ := cores.Get("arcade")
+	return c.Pretty
+}
+
+// mglGame works out what an mgls MGL plays, as if SAM had launched the game
+// itself: the core from its <rbf> (System, and Pretty for the status and
+// log), the game's own file from its <file path> (File). Main reads a
+// relative path from the core's games folder, so "../../../../../media/
+// fat/games/NES/x.nes" (SAM's and Favorites' form) is that absolute path,
+// and a bare "x.nes" is looked up in the core's game folders on every
+// drive. A file that can't be found leaves the MGL's own path; an MGL with
+// no <file> (a core or a DOS launcher) only gets its core.
+func (l *Launcher) mglGame(g *Game, data []byte) {
+	rbf := ""
+	if m := rbfRe.FindSubmatch(data); m != nil {
+		rbf = string(m[1])
+	}
+	set := ""
+	if m := mglSetname.FindSubmatch(data); m != nil {
+		set = strings.TrimSpace(string(m[1]))
+	}
+	file := ""
+	if m := mglFile.FindSubmatch(data); m != nil {
+		file = strings.TrimSpace(html.UnescapeString(string(m[1])))
+	}
+	g.System = cores.ForMGL(rbf, set, file)
+	if c, ok := cores.Get(g.System); ok {
+		g.Pretty = c.Pretty
+	}
+	if file == "" {
+		return
+	}
+	isFile := func(p string) bool {
+		// a game inside a zip (".../@NES 2022.zip/1 US/Duck Hunt.nes"), as
+		// the core's own game lists log it: the zip must be a file
+		if i := strings.Index(strings.ToLower(p), ".zip/"); i >= 0 {
+			p = p[:i+4]
+		}
+		st, err := os.Stat(l.Root + p)
+		return err == nil && !st.IsDir()
+	}
+	var tries []string
+	switch {
+	case strings.HasPrefix(file, "/"):
+		tries = []string{path.Clean(file)}
+	case strings.HasPrefix(file, "../"):
+		// from any games folder: enough ../ reach the root
+		tries = []string{path.Clean("/media/fat/games/" + rbfHome(rbf) + "/" + file)}
+	default:
+		if s, err := index.Lookup(g.System); err == nil {
+			for _, d := range (index.Scanner{Root: l.Root}).Folders(s, false) {
+				tries = append(tries, path.Join(d, file))
+			}
+		}
+		tries = append(tries, path.Join("/media/fat/games", rbfHome(rbf), file))
+	}
+	for _, p := range tries {
+		if isFile(p) {
+			g.File = p
+			return
+		}
+	}
+	l.logf("%s: %s not found, logged as the MGL", g.Path, file)
+}
+
+// rbfHome is the games folder Main gives a core file with no other name
+// for it: the file's name without folder and date.
+func rbfHome(rbf string) string {
+	b := strings.TrimSpace(rbf)
+	if i := strings.LastIndexAny(b, `/\`); i >= 0 {
+		b = b[i+1:]
+	}
+	b = strings.TrimSuffix(strings.TrimSuffix(b, ".rbf"), ".RBF")
+	return rbfDate.ReplaceAllString(b, "")
 }
 
 const amigaCD32Cfg = "/media/fat/config/AmigaCD32.cfg"
@@ -621,7 +726,7 @@ func (l *Launcher) stage(g Game) error {
 		}
 		return writeFile(mgl, []byte(c.MGL(g.Path)))
 	case cores.KindOwnMGL:
-		if g.Core == "mgls" {
+		if g.Core == "mgls" && !strings.HasSuffix(strings.ToLower(g.Path), ".mra") {
 			data, err := os.ReadFile(l.Root + g.Path)
 			if err != nil {
 				return err
@@ -703,15 +808,21 @@ func writeFile(p string, data []byte) error {
 
 // record writes the files PlayLog, Zaparoo and SAM's own tools read.
 func (l *Launcher) record(g Game) {
-	target := g.Path
+	target, core := g.Path, g.Core
+	if g.File != "" {
+		target = g.File
+	}
+	if g.System != "" {
+		core = g.System
+	}
 	if target == "" {
 		target = g.Name
 	}
 	if f, err := os.OpenFile(l.state("SAM_Games.log"), os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o644); err == nil {
-		fmt.Fprintf(f, "%s - %s - %s\n", l.now().Format("15:04:05"), g.Core, target)
+		fmt.Fprintf(f, "%s - %s - %s\n", l.now().Format("15:04:05"), core, target)
 		f.Close()
 	}
-	writeFile(l.state("SAM_Game.txt"), []byte(fmt.Sprintf("%s (%s)\n", g.Name, g.Core)))
+	writeFile(l.state("SAM_Game.txt"), []byte(fmt.Sprintf("%s (%s)\n", g.Name, core)))
 	writeFile(l.state("ACTIVEGAME"), []byte(target+"\n"))
 }
 

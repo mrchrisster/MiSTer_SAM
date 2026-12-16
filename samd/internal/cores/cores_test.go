@@ -63,3 +63,28 @@ func TestEveryMainCorelistCoreIsKnown(t *testing.T) {
 		}
 	}
 }
+
+func TestForMGL(t *testing.T) {
+	for _, c := range []struct{ rbf, set, file, want string }{
+		{"_Console/NES", "", "../../../../../media/fat/games/NES/Duck Hunt.nes", "nes"},
+		{"_Console/NES_20240101.rbf", "", "", "nes"},
+		{"_Console/NESZapper", "", "/media/fat/games/NES/Duck Hunt.nes", "nes"}, // by extension
+		{"_Console/NESZapper", "", "", "nes"},                                   // by its name's start
+		{"_Console/NES", "", "x.fds", "fds"},
+		{"_Console/GAMEBOY", "GBC", "x.gbc", "gbc"},
+		{"_Console/GAMEBOY", "", "x.gbc", "gbc"},
+		{"_Console/GAMEBOY", "", "x.gb", "gb"},
+		{"_Console/SMS", "GameGear", "", "gg"},
+		{"_Console/SMS", "", "", "sms"},
+		{"_Console/ATARI7800", "", "x.a26", "atari2600"},
+		{"_Console/TurboGrafx16", "", "x.chd", "tgfx16cd"},
+		{"_Console/MegaDrive", "", "", "genesis"},
+		{"_Computer/ao486", "", "", "ao486"},
+		{"_Console/SomethingNew_20250101.rbf", "", "", "somethingnew"},
+		{"", "", "", ""},
+	} {
+		if got := ForMGL(c.rbf, c.set, c.file); got != c.want {
+			t.Errorf("ForMGL(%q, %q, %q) = %q, want %q", c.rbf, c.set, c.file, got, c.want)
+		}
+	}
+}

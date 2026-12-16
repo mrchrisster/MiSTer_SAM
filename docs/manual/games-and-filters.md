@@ -53,6 +53,18 @@ Already had SAM installed? Switch **laserdisc** on under **Cores**: an existing
 `mgls_dirs="/media/fat/_MGLs,/media/usb0/MGLs"` (subfolders included). SAM loads each MGL
 as it is.
 
+**Only your Favorites.** The Favorites script keeps its list in `/media/fat/_@Favorites`:
+games as MGL files, arcade games as links to their MRAs. Choose **Game Modes → Play only
+your Favorites** in SAM's menu (or set `mode="favorites"`) and SAM plays only those games,
+whatever your core list says. If your Favorites live somewhere else, list the folders in
+`favorites_dir`.
+
+SAM plays the MGLs and the arcade favourites (an `.mra` in one of those folders, linked or
+not, loads as an arcade game). Core shortcuts are skipped. Each game is shown and logged as its
+own system and file (NES and the ROM, not "mgls" and the MGL), so the Monitor and the Echo
+Show find its cover. To mix your favourites in with everything else instead, add
+`/media/fat/_@Favorites` to `mgls_dirs` and `mgls` to your usual `corelist`.
+
 ## Filters
 
 Applied in this order to each system's games:
