@@ -45,6 +45,7 @@ const (
 	Gamelists  = SamDir + "/SAM_Gamelists"
 	Rated      = SamDir + "/SAM_Rated"
 	Bestof     = SamDir + "/SAM_Bestof"
+	Seasonal   = SamDir + "/SAM_Seasonal"
 	SessionDir = "/tmp/.SAM_List"
 	TmpDir     = "/tmp/.SAM_tmp"
 	ConfigDir  = Mister + "/config"
@@ -606,7 +607,16 @@ func (d *Daemon) build() (*session.Session, error) {
 	}
 	filters := picker.FiltersFromIni(fv, d.o.Gamelists, d.j(Rated))
 	var bestof *bestofLists
-	if v.Bool("sam_bestof", false) && mode != "goat" {
+	if season := seasonOf(v); season != "" && mode != "goat" && !favorites {
+		// A seasonal mode (Halloween, Christmas): the season's hand-picked
+		// games of each system, played as Best of plays its lists.
+		bestof = d.seasonLists(season, corelist, filters)
+		if len(bestof.cores) == 0 {
+			return nil, fmt.Errorf("%s mode: no %s list for any core of the corelist (Update SAM fetches them)", season, season)
+		}
+		corelist, mode = bestof.cores, season
+		fallback = nil
+	} else if v.Bool("sam_bestof", false) && mode != "goat" {
 		bestof = d.bestofLists(corelist, filters)
 		if len(bestof.cores) == 0 {
 			return nil, errors.New("best-of mode: no best-of list for any core of the corelist (Update SAM fetches them)")

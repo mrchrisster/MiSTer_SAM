@@ -48,6 +48,7 @@ the defaults for that mode, then starts SAM.
 | Play the Greatest of All Time... | [GOAT](goat.md): only the best attract modes |
 | Play the best games of each system | [Best of](bestof.md): each system's top games |
 | Play only your Favorites | [Favorites](games-and-filters.md#neo-geo-romsets-and-your-own-mgl-files): the Favorites script's list (needs saved favorites) |
+| Halloween / Christmas | [Seasonal modes](game-modes.md#halloween-and-christmas): only the games that fit the season |
 | Play 80s Music... | 80s systems, horizontal arcade, music |
 | Play Games rated mature for TurboGrafx-CD | Mature-rated TurboGrafx-16 CD games |
 | All-Ages ESRB games only | [Kids Safe](kids-safe.md) |

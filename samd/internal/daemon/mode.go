@@ -9,10 +9,26 @@ import (
 )
 
 // Modes are SAM's ways of playing, chosen by the one mode= key. The older
-// switches (m82, sam_goat_list, sam_bestof, sam_favorites, samvideo, samvideo_tvc) are what samd
+// switches (m82, sam_goat_list, sam_bestof, sam_favorites, sam_season, samvideo, samvideo_tvc) are what samd
 // reads underneath; when mode= is set it decides all of them, so two
 // switches can never ask for two modes at once.
-var Modes = []string{"normal", "goat", "bestof", "favorites", "m82", "video", "commercials"}
+var Modes = []string{"normal", "goat", "bestof", "favorites", "halloween", "christmas", "m82", "video", "commercials"}
+
+// Seasons are the seasonal modes: the hand-picked games of each system
+// that fit the season (SAM_Seasonal/<core>_<season>.txt). sam_season=
+// names the one on.
+var Seasons = []string{"halloween", "christmas"}
+
+// seasonOf is the seasonal mode the ini turns on, or "".
+func seasonOf(v ini.Values) string {
+	s := strings.TrimSpace(v.Lower("sam_season", ""))
+	for _, x := range Seasons {
+		if s == x {
+			return s
+		}
+	}
+	return ""
+}
 
 // FavoritesDir is where the Favorites script (mrext) keeps its list: games
 // as .mgl files, arcade games as links to their MRAs. favorites_dir= in
@@ -48,6 +64,10 @@ func applyMode(v ini.Values) {
 	v["sam_goat_list"] = yes(mode == "goat")
 	v["sam_bestof"] = yes(mode == "bestof")
 	v["sam_favorites"] = yes(mode == "favorites")
+	v["sam_season"] = ""
+	if mode == "halloween" || mode == "christmas" {
+		v["sam_season"] = mode
+	}
 	v["samvideo"] = yes(mode == "video" || mode == "commercials")
 	if mode == "video" || mode == "commercials" {
 		v["samvideo_tvc"] = yes(mode == "commercials")
@@ -68,6 +88,8 @@ func ModeFromLegacy(v ini.Values) string {
 		return "bestof"
 	case v.Bool("sam_favorites", false):
 		return "favorites"
+	case seasonOf(v) != "":
+		return seasonOf(v)
 	case v.Bool("samvideo", false) && v.Bool("samvideo_tvc", false):
 		return "commercials"
 	case v.Bool("samvideo", false):

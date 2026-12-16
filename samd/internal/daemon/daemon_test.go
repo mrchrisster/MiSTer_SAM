@@ -371,6 +371,54 @@ mode="bestof"
 	r.waitFor(t, "stop", func() bool { return !r.status(t).Active })
 }
 
+// A seasonal mode plays only each core's list for that season
+// (SAM_Seasonal/<core>_<season>.txt), a custom list winning, as Best of
+// plays its lists; the best-of lists play no part.
+func TestSeasonalMode(t *testing.T) {
+	for _, season := range Seasons {
+		t.Run(season, func(t *testing.T) {
+			r := newRig(t, `corelist="nes,snes,gb"
+gametimer="120"
+mute="Yes"
+disablebootrom="Yes"
+skipmessage="No"
+mode="`+season+`"
+`)
+			defer r.shutdown(t)
+			put(t, r.root, Bestof+"/snes_bestof.txt", "Mario World\n")
+			put(t, r.root, Seasonal+"/nes_"+season+".txt", "# NES\nZelda\nNot Owned\n")
+			put(t, r.root, Seasonal+"/snes_"+season+".txt", "Mario World\n")
+			put(t, r.root, Seasonal+"/snes_"+season+"_custom.txt", "Nothing I Have\n")
+			if rep := r.call(t, "start", ""); !rep.OK {
+				t.Fatal(rep.Error)
+			}
+			for i := 0; i < 4; i++ {
+				r.waitFor(t, "the "+season+" game", func() bool { return strings.HasSuffix(r.status(t).Path, "NES/Zelda.nes") })
+				if m := r.status(t).Mode; m != season {
+					t.Fatal(m)
+				}
+				r.call(t, "next", "")
+				time.Sleep(30 * time.Millisecond)
+			}
+			r.call(t, "stop", "")
+			r.waitFor(t, "stop", func() bool { return !r.status(t).Active })
+		})
+	}
+}
+
+// With no list for any core of the corelist a seasonal mode says so.
+func TestSeasonalModeNoList(t *testing.T) {
+	r := newRig(t, `corelist="nes"
+gametimer="120"
+mute="Yes"
+mode="halloween"
+`)
+	defer r.shutdown(t)
+	if rep := r.call(t, "start", ""); rep.OK || !strings.Contains(rep.Error, "halloween") {
+		t.Fatalf("%+v", rep)
+	}
+}
+
 // Favorites mode plays the Favorites script's folder (its MGLs and its
 // links to MRAs) as the mgls system, whatever the corelist, mgls_dirs or a
 // one-off list from the menu say; with no folder it says what to do.

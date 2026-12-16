@@ -83,6 +83,12 @@ Favorites** in the SAM menu's game modes, or set `mode="favorites"` in `MiSTer_S
 Keep your Favorites somewhere else? List the folders in `favorites_dir`.
 **[Read more](docs/manual/game-modes.md#favorites)**
 
+### 🎃 Halloween and 🎄 Christmas modes
+
+Only the games that fit the season, hand-picked for each system: spooky games for
+Halloween, Christmas and wintry games for Christmas.
+**[Read more](docs/manual/game-modes.md#halloween-and-christmas)**
+
 ![The SAM main menu](docs/images/menu_main.png)
 
 </td>
@@ -170,7 +176,7 @@ whose name contains "M82 Game". **[Read more](docs/manual/m82.md)**
 - **Autoplay**: SAM starts by itself when the MiSTer is idle on the menu, or also
   inside a core you left alone, if you like.
 - **Game modes**: Normal, [TV Commercials](docs/manual/commercials.md),
-  [GOAT](docs/manual/goat.md), [Best of](docs/manual/bestof.md), [Favorites](docs/manual/game-modes.md#favorites), 80s, [Kids Safe](docs/manual/kids-safe.md), Mature
+  [GOAT](docs/manual/goat.md), [Best of](docs/manual/bestof.md), [Favorites](docs/manual/game-modes.md#favorites), Halloween, Christmas, 80s, [Kids Safe](docs/manual/kids-safe.md), Mature
   TurboGrafx-CD, the NES **M82** store kiosk and **Game Roulette**
   ([all modes](docs/manual/game-modes.md)).
 - **Every core plays in turn**: each system gets a turn before any repeats, and no

@@ -1216,7 +1216,7 @@ function samd_migrate_mode() {
 	if grep -q '^mode=' "${ini}"; then
 		samini_mod mode "${m}" "${ini}"
 	else
-		printf '\n# Game mode: normal, goat, bestof, favorites, m82, video or commercials (set by the Game Modes menu)\nmode="%s"\n' "${m}" >> "${ini}"
+		printf '\n# Game mode: normal, goat, bestof, favorites, halloween, christmas, m82, video or commercials (set by the Game Modes menu)\nmode="%s"\n' "${m}" >> "${ini}"
 	fi
 	sync
 }
@@ -1317,7 +1317,8 @@ function samd_h264_player() {
 	sync
 }
 
-# samd_mode_lists fetches the lists a game mode needs (GOAT, M82) if a
+# samd_mode_lists fetches the lists a game mode needs (GOAT, M82, Best of,
+# the seasons) if a
 # fresh install or a reset left them out.
 function samd_mode_lists() {
 	local ini="/media/fat/Scripts/MiSTer_SAM.ini" mode f
@@ -1326,6 +1327,7 @@ function samd_mode_lists() {
 		goat) f=sam_goat_list.txt ;;
 		m82)  f=m82_list.txt ;;
 		bestof) [ -s "${mrsampath}/SAM_Bestof/index.txt" ] || get_bestof_lists; return 0 ;;
+		halloween|christmas) [ -s "${mrsampath}/SAM_Seasonal/index.txt" ] || get_seasonal_lists; return 0 ;;
 		*) return 0 ;;
 	esac
 	[ -s "${gamelistpath}/${f}" ] && return 0
@@ -3595,6 +3597,22 @@ function get_bestof_lists() {
 	done < "${dir}/index.txt"
 }
 
+# get_seasonal_lists fetches the seasonal modes' lists (Halloween,
+# Christmas): SAM_Seasonal/index.txt names them, <core>_<season>.txt. The
+# user's own <core>_<season>_custom.txt files are never touched.
+function get_seasonal_lists() {
+	local dir="${mrsampath}/SAM_Seasonal" f
+	echo "Checking the seasonal lists..."
+	mkdir -p "${dir}"
+	check_and_update "${raw_base}/.MiSTer_SAM/SAM_Seasonal/index.txt" /tmp/seasonal_index.txt "${dir}/index.txt" "seasonal index" >/dev/null
+	[ -s "${dir}/index.txt" ] || { echo "Error: could not fetch the seasonal lists." >&2; return 1; }
+	while IFS= read -r f; do
+		f=${f%$'\r'}
+		[[ "${f}" =~ ^[a-z0-9]+_(halloween|christmas)\.txt$ ]] || continue
+		check_and_update "${raw_base}/.MiSTer_SAM/SAM_Seasonal/${f}" "/tmp/${f}" "${dir}/${f}" "${f}" >/dev/null
+	done < "${dir}/index.txt"
+}
+
 function get_ratedlist() {
 	echo "Checking the kids and mature rating lists..."
 
@@ -3764,6 +3782,7 @@ function sam_update() { # sam_update (next command)
 		# The best-of lists: kept current once installed (Best of mode
 		# fetches them the first time).
 		[ -f "${mrsampath}/SAM_Bestof/index.txt" ] && get_bestof_lists
+		[ -f "${mrsampath}/SAM_Seasonal/index.txt" ] && get_seasonal_lists
 		get_samstuff MiSTer_SAM_off.sh /media/fat/Scripts
 		# Super_Attract_Mode_Setup.sh and _Start.sh replaced MiSTer_SAM_start.sh
 		# (2026-12): names new users find in Scripts. update_all drops the

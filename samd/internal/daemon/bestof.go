@@ -16,6 +16,7 @@ import (
 // narrowed to its best-of games when the session first needs it, so the
 // scans stay in the background as in normal mode.
 type bestofLists struct {
+	kind  string            // "bestof", or a season: "halloween", "christmas"
 	cores []string          // the corelist's cores that have a list, in order
 	text  map[string]string // core -> list text
 	mu    sync.Mutex
@@ -29,15 +30,27 @@ type bestofLists struct {
 }
 
 func (d *Daemon) bestofLists(corelist []string, filters func(string) lists.Filters) *bestofLists {
-	bl := &bestofLists{text: map[string]string{}, found: map[string]int{}, filters: filters, log: d.o.Log}
+	return d.curatedLists("bestof", d.j(Bestof), corelist, filters)
+}
+
+// seasonLists are a seasonal session's lists (Halloween, Christmas):
+// SAM_Seasonal/<core>_<season>.txt, or the user's own
+// <core>_<season>_custom.txt beside it. They are played as Best of plays
+// its lists: one exact title a line, systems weighted by the games found.
+func (d *Daemon) seasonLists(season string, corelist []string, filters func(string) lists.Filters) *bestofLists {
+	return d.curatedLists(season, d.j(Seasonal), corelist, filters)
+}
+
+func (d *Daemon) curatedLists(kind, dir string, corelist []string, filters func(string) lists.Filters) *bestofLists {
+	bl := &bestofLists{kind: kind, text: map[string]string{}, found: map[string]int{}, filters: filters, log: d.o.Log}
 	var none []string
 	for _, c := range corelist {
 		var text string
-		for _, name := range []string{c + "_bestof_custom.txt", c + "_bestof.txt"} {
-			if b, err := os.ReadFile(filepath.Join(d.j(Bestof), name)); err == nil && modes.BestOfCount(string(b)) > 0 {
+		for _, name := range []string{c + "_" + kind + "_custom.txt", c + "_" + kind + ".txt"} {
+			if b, err := os.ReadFile(filepath.Join(dir, name)); err == nil && modes.BestOfCount(string(b)) > 0 {
 				text = string(b)
-				if name != c+"_bestof.txt" {
-					d.o.Log("%s: best-of list from %s", c, name)
+				if name != c+"_"+kind+".txt" {
+					d.o.Log("%s: %s list from %s", c, kind, name)
 				}
 				break
 			}
@@ -50,7 +63,7 @@ func (d *Daemon) bestofLists(corelist []string, filters func(string) lists.Filte
 		bl.text[c] = text
 	}
 	if len(none) > 0 {
-		d.o.Log("best-of mode: no best-of list for %v; they sit this mode out", none)
+		d.o.Log("%s mode: no %s list for %v; they sit this mode out", kind, kind, none)
 	}
 	return bl
 }
@@ -85,7 +98,7 @@ func (bl *bestofLists) transform() func(string, []string) []string {
 		bl.mu.Lock()
 		bl.found[core] = len(out)
 		bl.mu.Unlock()
-		bl.log("%s: %d of the %d best-of titles found", core, len(out), modes.BestOfCount(bl.text[core]))
+		bl.log("%s: %d of the %d %s titles found", core, len(out), modes.BestOfCount(bl.text[core]), bl.kind)
 		return out
 	}
 }

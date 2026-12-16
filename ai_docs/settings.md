@@ -25,7 +25,7 @@ samd assumes when a key is absent.
 
 | Key | Shipped | If missing | Read by | Meaning |
 |---|---|---|---|---|
-| `mode` | `normal` | old switches | samd, menu | `normal`, `goat`, `bestof`, `favorites`, `m82`, `video` or `commercials`: the only switch for these modes. Empty or missing (an ini from before `mode=`): the old switches decide; samd's first start, and Update SAM before it merges the new ini, fill it in from them, after backing the ini up to `MiSTer_SAM.ini.before-mode` |
+| `mode` | `normal` | old switches | samd, menu | `normal`, `goat`, `bestof`, `favorites`, `halloween`, `christmas`, `m82`, `video` or `commercials`: the only switch for these modes. Empty or missing (an ini from before `mode=`): the old switches decide; samd's first start, and Update SAM before it merges the new ini, fill it in from them, after backing the ini up to `MiSTer_SAM.ini.before-mode` |
 | `bestof_noattract` | `No` | no | samd, menu | Best of only. `Yes`: the blacklists don't filter the best-of lists and the static screen check is off. The menu asks when Best of is switched on |
 | `branch` | `main` | main | updater | Branch updates come from: `main`, `test`, or another (`sam-rewrite-2027` to try this branch) |
 

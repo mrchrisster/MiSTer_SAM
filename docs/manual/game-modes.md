@@ -37,6 +37,19 @@ libraries, the top 50, 20 or 10 for smaller ones, the bigger lists coming up mor
 from `/media/fat/_@Favorites` (or the folders in `favorites_dir`). Your core list doesn't
 matter in this mode. **[More](games-and-filters.md#neo-geo-romsets-and-your-own-mgl-files).**
 
+## Halloween and Christmas
+
+`mode="halloween"` or `mode="christmas"`. Only the games that fit the season, hand-picked for
+each system: for Halloween horror, monsters, ghosts, vampires and zombies (Castlevania,
+Ghouls'n Ghosts, Splatterhouse, Resident Evil, Zombies Ate My Neighbors...); for Christmas
+Christmas and Santa first, then snow, ice and winter sports (Daze Before Christmas, Home
+Alone, Christmas NiGHTS, Snow Bros., Ice Climber, 1080 Snowboarding...). They play as
+[Best of](bestof.md) plays its lists: from the systems in your core list that have a list,
+the systems with more of the season's games coming up more often; your rating and exclusion
+settings still apply. The lists are `.MiSTer_SAM/SAM_Seasonal/<core>_halloween.txt` and
+`<core>_christmas.txt`; for your own, write `<core>_halloween_custom.txt` (or
+`_christmas_custom.txt`) beside them, one exact title a line, and it wins over SAM's.
+
 ## 80s
 
 The 1980s look and sound: systems of the era, horizontal arcade games only, and

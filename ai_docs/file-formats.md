@@ -81,6 +81,15 @@ kof98
 Legend of Zelda
 ```
 
+### `SAM_Seasonal/<core>_<season>.txt`
+
+The seasonal modes' lists (`mode=halloween`, `mode=christmas`), in the best-of lists'
+format below and played the same way (samd's `bestofLists`, kind = the season; the ini's
+`sam_season` underneath `mode=`). Hand-picked in `tools/seasonal_lists/<season>/<core>.txt`
+and written here, with `index.txt`, by `tools/seasonal_lists/build_seasonal_lists.py`
+(`--dats` checks the titles against No-Intro / Redump). `<core>_<season>_custom.txt`
+beside it, the user's own, wins.
+
 ### `SAM_Bestof/<core>_bestof.txt`
 
 Best of mode's lists, one per core, best first; `index.txt` names them for Update SAM.
@@ -176,7 +185,7 @@ Replaced atomically. While playing:
 
 ```
 active=yes
-mode=normal            normal, roulette, goat, bestof, m82
+mode=normal            normal, roulette, goat, bestof, favorites, halloween, christmas, m82
 timer=180
 start_time=1733650000
 owner_pid=1234         samd's pid; with owner_start, tells a live samd from a stale file

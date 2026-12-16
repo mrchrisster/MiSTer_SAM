@@ -85,3 +85,32 @@ func TestShippedBestOfLists(t *testing.T) {
 		t.Fatalf("only %d lists", n)
 	}
 }
+
+// The shipped seasonal lists: index.txt names every one, each has titles,
+// is named <core>_<season>.txt (the pattern Update SAM fetches) and both
+// seasons are there.
+func TestShippedSeasonalLists(t *testing.T) {
+	dir := "../../../.MiSTer_SAM/SAM_Seasonal/"
+	idx, err := os.ReadFile(dir + "index.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	seasons := map[string]int{}
+	for _, f := range strings.Fields(string(idx)) {
+		b, err := os.ReadFile(dir + f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if BestOfCount(string(b)) == 0 {
+			t.Errorf("%s: no titles", f)
+		}
+		core, season, ok := strings.Cut(strings.TrimSuffix(f, ".txt"), "_")
+		if !ok || core == "" || (season != "halloween" && season != "christmas") {
+			t.Errorf("%s: not <core>_<season>.txt", f)
+		}
+		seasons[season]++
+	}
+	if seasons["halloween"] < 10 || seasons["christmas"] < 10 {
+		t.Fatalf("lists: %v", seasons)
+	}
+}

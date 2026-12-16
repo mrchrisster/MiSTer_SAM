@@ -27,6 +27,8 @@ function menu_presets() {
              menu_preset_goat_mode     "Play the Greatest of All Time Attract modes." \
              menu_preset_bestof_mode   "Play the best games of each system." \
              menu_preset_favorites_mode "Play only your Favorites (the Favorites script's list)." \
+             menu_preset_halloween_mode "Halloween: only spooky games (horror, monsters, ghosts)." \
+             menu_preset_christmas_mode "Christmas: only wintry games (snow, ice, Santa)." \
              menu_preset_80s           "Play 80s Music, no Handhelds and only Horiz. games." \
              menu_preset_maturetgfx    "Play Games rated mature for TurboGrafx-CD." \
              menu_preset_kids          "All-Ages ESRB games only (Kids Safe)" \
@@ -176,6 +178,32 @@ function menu_preset_favorites_mode() {
          --msgbox "Favorites mode plays only the games you saved with the Favorites script: ${FAV_COUNT} found in ${FAV_DIRS}, console and arcade.\n\nIt only works while you have saved favorites. Your rating and exclusion settings still apply." \
          0 0
   samini_mod mode favorites
+  tmp_reset
+  sam_menu_start; return
+}
+
+# Halloween and Christmas: the hand-picked games of each system that fit
+# the season (SAM_Seasonal/<core>_halloween.txt / _christmas.txt), played as
+# Best of plays its lists (Christoph, 2026-12-16).
+function menu_preset_halloween_mode() {
+  menu_preset_season halloween "HALLOWEEN MODE" \
+    "Halloween mode plays only spooky games: horror, monsters, ghosts, vampires and zombies (Castlevania, Ghouls'n Ghosts, Splatterhouse, Resident Evil...), hand-picked for each system."
+}
+
+function menu_preset_christmas_mode() {
+  menu_preset_season christmas "CHRISTMAS MODE" \
+    "Christmas mode plays only wintry games: Christmas, Santa, snow and ice (Snow Bros., Ice Climber, Daze Before Christmas, winter sports...), hand-picked for each system."
+}
+
+function menu_preset_season() {
+  local season="$1" title="$2" text="$3"
+  reset_ini
+  dialog --clear --ascii-lines --no-cancel \
+         --backtitle "Super Attract Mode" --title "[ ${title} ]" \
+         --msgbox "${text}\n\nSystems with more of them come up more often. Your corelist, rating and exclusion settings still apply. Your own list: SAM_Seasonal/<core>_${season}_custom.txt." \
+         0 0
+  samini_mod mode "${season}"
+  get_seasonal_lists
   tmp_reset
   sam_menu_start; return
 }
@@ -1174,7 +1202,7 @@ function menu_rating() {
 #-------------------------------------------------------------------------------
 # key|kind|choices|label   kind: bool, num, choice (choices space separated)
 SAM_SETTINGS=(
-  "mode|choice|normal goat bestof favorites m82 video commercials|Game mode (video: SAM video; commercials: then their game)"
+  "mode|choice|normal goat bestof favorites halloween christmas m82 video commercials|Game mode (video: SAM video; commercials: then their game)"
   "samtimeout|num||Idle seconds before SAM starts"
   "gametimer|num||Seconds per game"
   "menuonly|bool||Start SAM only from the menu"
