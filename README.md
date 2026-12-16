@@ -76,8 +76,12 @@ Only the best games of each system: the top 100 for the big libraries, the top 1
 
 ### ⭐ Favorites mode
 
-Only the games you added with the Favorites script, console and arcade.
-**[Read more](docs/manual/games-and-filters.md#neo-geo-romsets-and-your-own-mgl-files)**
+Only the games you picked. Add games with the
+[Favorites script](https://github.com/wizzomafizzo/mrext) (Scripts > favorites; console
+and arcade games, kept in `/media/fat/_@Favorites`), then choose **Play only your
+Favorites** in the SAM menu's game modes, or set `mode="favorites"` in `MiSTer_SAM.ini`.
+Keep your Favorites somewhere else? List the folders in `favorites_dir`.
+**[Read more](docs/manual/game-modes.md#favorites)**
 
 ![The SAM main menu](docs/images/menu_main.png)
 
@@ -166,7 +170,7 @@ whose name contains "M82 Game". **[Read more](docs/manual/m82.md)**
 - **Autoplay**: SAM starts by itself when the MiSTer is idle on the menu, or also
   inside a core you left alone, if you like.
 - **Game modes**: Normal, [TV Commercials](docs/manual/commercials.md),
-  [GOAT](docs/manual/goat.md), [Best of](docs/manual/bestof.md), Favorites, 80s, [Kids Safe](docs/manual/kids-safe.md), Mature
+  [GOAT](docs/manual/goat.md), [Best of](docs/manual/bestof.md), [Favorites](docs/manual/game-modes.md#favorites), 80s, [Kids Safe](docs/manual/kids-safe.md), Mature
   TurboGrafx-CD, the NES **M82** store kiosk and **Game Roulette**
   ([all modes](docs/manual/game-modes.md)).
 - **Every core plays in turn**: each system gets a turn before any repeats, and no
@@ -183,6 +187,9 @@ whose name contains "M82 Game". **[Read more](docs/manual/m82.md)**
   [music](docs/manual/music.md) from `/media/fat/music` or an internet radio station
   (an 80s station built in), with the games silenced underneath.
 - **tty2oled**: the core and game name on a small OLED display ([more](docs/manual/tty2oled.md)).
+- **DOS games past their setup screens**: for ao486 (0MHz) games SAM presses the keys
+  that get through the usual setup and selection prompts. Custom per-game skips, for
+  games whose menus need other keys, are in the works.
 - **Game search**: find any game in your library from the SAM controller and play it next.
 
 ## Supported systems
