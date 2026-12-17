@@ -86,7 +86,7 @@ Keep your Favorites somewhere else? List the folders in `favorites_dir`.
 ### 🎃 Halloween and 🎄 Christmas modes
 
 Only the games that fit the season, hand-picked for each system: spooky games for
-Halloween, Christmas and wintry games for Christmas.
+Christmas games for Christmas.
 **[Read more](docs/manual/game-modes.md#halloween-and-christmas)**
 
 ![The SAM main menu](docs/images/menu_main.png)

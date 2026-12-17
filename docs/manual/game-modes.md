@@ -42,8 +42,8 @@ matter in this mode. **[More](games-and-filters.md#neo-geo-romsets-and-your-own-
 `mode="halloween"` or `mode="christmas"`. Only the games that fit the season, hand-picked for
 each system: for Halloween horror, monsters, ghosts, vampires and zombies (Castlevania,
 Ghouls'n Ghosts, Splatterhouse, Resident Evil, Zombies Ate My Neighbors...); for Christmas
-Christmas and Santa first, then snow, ice and winter sports (Daze Before Christmas, Home
-Alone, Christmas NiGHTS, Snow Bros., Ice Climber, 1080 Snowboarding...). They play as
+Christmas, Santa, toys and snowmen (Daze Before Christmas, Home Alone, Christmas NiGHTS,
+The Grinch, Christmas Lemmings, Snow Bros....). They play as
 [Best of](bestof.md) plays its lists: from the systems in your core list that have a list,
 the systems with more of the season's games coming up more often; your rating and exclusion
 settings still apply. The lists are `.MiSTer_SAM/SAM_Seasonal/<core>_halloween.txt` and

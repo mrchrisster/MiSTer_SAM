@@ -7,7 +7,8 @@ christmas/<core>.txt here. One exact title a line (the file name before " ("
 or " ["), " | " before other names of the same game, as the best-of lists.
 
     Halloween: horror, monsters, ghosts, vampires, zombies, witches.
-    Christmas: Christmas and Santa first, then snow, ice and winter sports.
+    Christmas: Christmas, Santa and toys, and a few snowmen (Snow Bros.); no
+    winter sports (too many snowboard games, Christoph, 2026-12-17).
 
 This writes each list with a header, sgb sharing gb's, and index.txt (the
 files Update SAM fetches). --dats DIR (libretro-database's metadat) reports
@@ -30,7 +31,7 @@ import build_bestof_lists as bestof  # noqa: E402  (DATS, dat_keys, entry_keys)
 OUT = os.path.join(REPO, ".MiSTer_SAM", "SAM_Seasonal")
 SEASONS = {
     "halloween": "spooky games: horror, monsters, ghosts, vampires, zombies",
-    "christmas": "wintry games: Christmas and Santa, snow, ice and winter sports",
+    "christmas": "Christmas games: Christmas, Santa, toys and snowmen",
 }
 SHARE = {"sgb": "gb"}
 

@@ -28,7 +28,7 @@ function menu_presets() {
              menu_preset_bestof_mode   "Play the best games of each system." \
              menu_preset_favorites_mode "Play only your Favorites (the Favorites script's list)." \
              menu_preset_halloween_mode "Halloween: only spooky games (horror, monsters, ghosts)." \
-             menu_preset_christmas_mode "Christmas: only wintry games (snow, ice, Santa)." \
+             menu_preset_christmas_mode "Christmas: only Christmas games (Santa, toys, snowmen)." \
              menu_preset_80s           "Play 80s Music, no Handhelds and only Horiz. games." \
              menu_preset_maturetgfx    "Play Games rated mature for TurboGrafx-CD." \
              menu_preset_kids          "All-Ages ESRB games only (Kids Safe)" \
@@ -192,7 +192,7 @@ function menu_preset_halloween_mode() {
 
 function menu_preset_christmas_mode() {
   menu_preset_season christmas "CHRISTMAS MODE" \
-    "Christmas mode plays only wintry games: Christmas, Santa, snow and ice (Snow Bros., Ice Climber, Daze Before Christmas, winter sports...), hand-picked for each system."
+    "Christmas mode plays only Christmas games: Santa, toys and snowmen (Daze Before Christmas, Home Alone, Christmas NiGHTS, The Grinch, Snow Bros....), hand-picked for each system."
 }
 
 function menu_preset_season() {
