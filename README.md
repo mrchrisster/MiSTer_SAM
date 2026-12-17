@@ -166,8 +166,9 @@ and SAM starts. Want it now? Run `Super_Attract_Mode_Start.sh` from the Scripts 
 | Anything else | SAM stops and the MiSTer menu comes back |
 
 To change settings, run `MiSTer_SAM_on.sh` from the Scripts menu: it opens the
-[SAM menu](docs/manual/menu.md). On a CRT the menu needs a small
-[MiSTer.ini change](docs/manual/menu.md#the-menu-on-a-crt).
+[SAM menu](docs/manual/menu.md). On a CRT, the best way to see the menu is
+`fb_terminal=2` in `MiSTer.ini`, which sizes MiSTer's Linux console for a 15/31 kHz
+analog screen ([details](docs/manual/menu.md#the-menu-on-a-crt)).
 
 ## M82 mode
 

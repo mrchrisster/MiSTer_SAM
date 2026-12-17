@@ -151,7 +151,23 @@ the music entries on the [Music](music.md) page: **Music on**, **Music off**, an
 ## The menu on a CRT
 
 The menu runs on the MiSTer's Linux console, which needs a video mode your CRT can
-show. Add this to `/media/fat/MiSTer.ini`:
+show.
+
+**Best: `fb_terminal=2`.** In the `[MiSTer]` section of `/media/fat/MiSTer.ini`, set:
+
+```
+fb_terminal=2
+```
+
+This sizes the Linux console for a VGA / analog output without the scaler, at 15 or
+31 kHz (MiSTer.ini's own note: "enabled, sized for VGA without scaler"), so the SAM menu
+fits on a CRT without setting up a separate video mode.
+SAM keeps its commercials working with it: it adds an `[H264]` section with
+`fb_terminal=1` to `MiSTer.ini` for the video player only
+([more](commercials.md#good-to-know)).
+
+**Alternative:** if you'd rather leave `fb_terminal` alone, give the menu core a
+CRT-friendly mode instead:
 
 ```
 [Menu]
