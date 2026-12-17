@@ -42,19 +42,18 @@ the defaults for that mode, then starts SAM.
 
 ![Game Modes, with TV commercials selected](../images/menu_modes.png)
 
-| Entry | Mode |
+The modes come in groups: an entry ending in `>` opens a submenu of its modes, and Back
+there returns to Game Modes.
+
+| Entry | Modes |
 |---|---|
-| Play TV commercials... | [TV Commercials](commercials.md): a commercial, then its game |
-| Play the Greatest of All Time... | [GOAT](goat.md): only the best attract modes |
-| Play the best games of each system | [Best of](bestof.md): each system's top games |
-| Play only your Favorites | [Favorites](games-and-filters.md#neo-geo-romsets-and-your-own-mgl-files): the Favorites script's list (needs saved favorites) |
-| Themed modes... | [Time Machine, Console Wars, Same Game, Saturday Morning, Arcade Night, Sports Bar, Hidden Gems](game-modes.md#themed-modes) |
-| Holidays and seasons... | [Holidays, Christmas, Halloween, Valentine's, Lunar New Year, Summer](game-modes.md#holidays-and-seasons): only the games that fit the season |
-| Play 80s Music... | 80s systems, horizontal arcade, music |
-| Play Games rated mature for TurboGrafx-CD | Mature-rated TurboGrafx-16 CD games |
-| All-Ages ESRB games only | [Kids Safe](kids-safe.md) |
-| Turn your MiSTer into a NES M82 unit | The [M82 store kiosk](m82.md) |
-| Game Roulette | [Timed random games](game-modes.md#game-roulette) to actually play |
+| Commercials > | [All commercials](commercials.md) (a commercial, then its game), or [Saturday Morning](game-modes.md#themed-modes) (cartoon games with commercials between them) |
+| Best of > | [Top 100](bestof.md) (each system's top games), [GOAT](goat.md) (only the best attract modes), [Hidden Gems](game-modes.md#themed-modes) |
+| Favorites | [Favorites](games-and-filters.md#neo-geo-romsets-and-your-own-mgl-files): the Favorites script's list (needs saved favorites) |
+| Holidays and seasons > | [Holidays, Christmas, Halloween, Valentine's, Lunar New Year, Summer](game-modes.md#holidays-and-seasons): only the games that fit the season |
+| Themed > | [Time Machine, Console Wars, Same Game, Arcade Night, Sports Bar](game-modes.md#themed-modes) |
+| Kids Safe | [All-Ages ESRB games only](kids-safe.md) |
+| More > | [80s](game-modes.md#80s), [Mature TurboGrafx-CD](game-modes.md#mature-turbografx-cd), the [M82 store kiosk](m82.md), [Game Roulette](game-modes.md#game-roulette) |
 | Default Setting | Every core, muted |
 
 ## Cores

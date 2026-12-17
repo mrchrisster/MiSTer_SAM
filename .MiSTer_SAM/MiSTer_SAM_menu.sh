@@ -17,23 +17,21 @@ sam_menu_file="/tmp/.sam_menu_choice"
 #-------------------------------------------------------------------------------
 function menu_presets() {
   inmenu=1
-  # The reset (Default Setting) stays last, under a divider: add new modes
-  # above the divider (Christoph, 2026-12-12).
+  # Grouped (Christoph, 2026-12-17): Commercials, Best of, then the
+  # seasons and themes, each a submenu; Favorites and Kids Safe one step
+  # away. The reset (Default Setting) stays last, under a divider: add new
+  # modes to a group, or above the divider (Christoph, 2026-12-12).
   while true; do
     dialog --clear --ascii-lines --no-tags --ok-label "Select" --cancel-label "Exit" \
            --backtitle "Super Attract Mode" --title "[ Game Modes ]" \
            --menu "Use the arrow keys or d-pad+A to navigate" 0 0 0 \
-             menu_preset_svc           "Play TV commercials and then show the advertised game." \
-             menu_preset_goat_mode     "Play the Greatest of All Time Attract modes." \
-             menu_preset_bestof_mode   "Play the best games of each system." \
-             menu_preset_favorites_mode "Play only your Favorites (the Favorites script's list)." \
-             menu_preset_themes        "Themed modes: Time Machine, Console Wars, Sports Bar..." \
-             menu_preset_seasons       "Holidays and seasons: Christmas, Halloween, Summer..." \
-             menu_preset_80s           "Play 80s Music, no Handhelds and only Horiz. games." \
-             menu_preset_maturetgfx    "Play Games rated mature for TurboGrafx-CD." \
-             menu_preset_kids          "All-Ages ESRB games only (Kids Safe)" \
-             menu_preset_m82_mode      "Turn your MiSTer into a NES M82 unit." \
-             menu_preset_roulette_mode "Game Roulette (timed random games)" \
+             menu_group_commercials    "Commercials >  all of them, or Saturday Morning" \
+             menu_group_bestof         "Best of >  Top 100, GOAT attract modes, Hidden Gems" \
+             menu_preset_favorites_mode "Favorites: only your Favorites (the Favorites script's list)" \
+             menu_preset_seasons       "Holidays and seasons >  Christmas, Halloween, Summer..." \
+             menu_preset_themes        "Themed >  Time Machine, Console Wars, Sports Bar..." \
+             menu_preset_kids          "Kids Safe: All-Ages ESRB games only" \
+             menu_group_more           "More >  80s, Mature TurboGrafx-CD, M82, Roulette" \
              -----                     "-----------------------------" \
              menu_preset_standard      "Default Setting - Play all cores muted" \
       2> "${sam_menu_file}"
@@ -51,6 +49,43 @@ function menu_presets() {
       dialog --msgbox "Unknown selection: $choice" 0 0
     fi
   done
+}
+
+# menu_group title tag text tag text...: a Game Modes submenu. Back returns
+# to Game Modes; a choice runs its function.
+function menu_group() {
+  local title="$1"; shift
+  while true; do
+    dialog --clear --ascii-lines --no-tags --ok-label "Select" --cancel-label "Back" \
+           --backtitle "Super Attract Mode" --title "[ ${title} ]" \
+           --menu "Use the arrow keys or d-pad+A to navigate" 0 0 0 "$@" \
+      2> "${sam_menu_file}"
+    local rc=$? choice=$(<"${sam_menu_file}")
+    clear
+    (( rc != 0 )) && { menu_presets; return; }
+    declare -F "$choice" >/dev/null && { "$choice"; return; }
+  done
+}
+
+function menu_group_commercials() {
+  menu_group "Commercials" \
+    menu_preset_svc     "All commercials: a TV commercial, then the game it advertises" \
+    menu_theme_saturday "Saturday Morning: cartoon games, commercials between them"
+}
+
+function menu_group_bestof() {
+  menu_group "Best of" \
+    menu_preset_bestof_mode "Top 100: the best games of each system" \
+    menu_preset_goat_mode   "GOAT: the Greatest of All Time attract modes" \
+    menu_theme_hiddengems   "Hidden Gems: great games few people played"
+}
+
+function menu_group_more() {
+  menu_group "More modes" \
+    menu_preset_80s           "80s: 80s music, no handhelds, only horizontal games" \
+    menu_preset_maturetgfx    "Mature TurboGrafx-CD: the games rated mature" \
+    menu_preset_m82_mode      "M82: turn your MiSTer into a NES M82 store kiosk" \
+    menu_preset_roulette_mode "Game Roulette: timed random games to play"
 }
 
 
@@ -209,14 +244,12 @@ function menu_preset_themes() {
              menu_theme_timemachine "Time Machine: the games of one year, then the next" \
              menu_theme_consolewars "Console Wars: Genesis vs SNES, NES vs Master System..." \
              menu_theme_samegame    "Same Game, Every System: one game on each system" \
-             menu_theme_saturday    "Saturday Morning: cartoon games and commercials" \
              menu_theme_arcadenight "Arcade Night: fighters, beat'em ups and shooters" \
              menu_theme_sportsbar   "Sports Bar: sports games on every system" \
-             menu_theme_hiddengems  "Hidden Gems: great games few people played" \
       2> "${sam_menu_file}"
     local rc=$? choice=$(<"${sam_menu_file}")
     clear
-    (( rc != 0 )) && return
+    (( rc != 0 )) && { menu_presets; return; }
     declare -F "$choice" >/dev/null && { "$choice"; return; }
   done
 }
@@ -343,7 +376,7 @@ function menu_preset_seasons() {
       2> "${sam_menu_file}"
     local rc=$? choice=$(<"${sam_menu_file}")
     clear
-    (( rc != 0 )) && return
+    (( rc != 0 )) && { menu_presets; return; }
     declare -F "$choice" >/dev/null && { "$choice"; return; }
   done
 }

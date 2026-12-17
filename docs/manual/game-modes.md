@@ -39,7 +39,8 @@ matter in this mode. **[More](games-and-filters.md#neo-geo-romsets-and-your-own-
 
 ## Themed modes
 
-Under **Game Modes > Themed modes**. Each plays its own list of each system's games, from the
+Under **Game Modes > Themed** (Saturday Morning is under **Commercials**, Hidden Gems under
+**Best of**). Each plays its own list of each system's games, from the
 systems in your core list that have one; your rating and exclusion settings still apply. The
 lists are `.MiSTer_SAM/SAM_Themes/<core>_<mode>.txt`; for your own, write
 `<core>_<mode>_custom.txt` beside them and it wins over SAM's.
