@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// SetCustom puts one pad's buttons (start, next, prev, ignore) into
+// SetCustom puts one pad's buttons (start, next, prev, ignore, mute) into
 // dir/sam_controllers.custom.json, keeping every other entry as it is.
 // An entry there wins over MiSTer's definition for that pad, so the menu
 // always writes Start and Next with it.
@@ -74,13 +74,13 @@ func editCustom(dir string, edit func(map[string]json.RawMessage) error) error {
 const KeyboardID = "keyboard"
 
 // DefaultKeys are the keyboard's SAM keys when the user set none: the SAM
-// controller's (Enter or P plays, N skips, B goes back, I ignores).
+// controller's (Enter or P plays, N skips, B goes back, I ignores, M mutes).
 func DefaultKeys() map[string]string {
-	return map[string]string{"start": "Enter,P", "next": "N", "prev": "B", "ignore": "I"}
+	return map[string]string{"start": "Enter,P", "next": "N", "prev": "B", "ignore": "I", "mute": "M"}
 }
 
 // keyActions turns an action name into the keyboard activity text.
-var keyActions = map[string]string{"start": "Start", "next": "Next", "prev": "Prev", "ignore": "Ignore"}
+var keyActions = map[string]string{"start": "Start", "next": "Next", "prev": "Prev", "ignore": "Ignore", "mute": "Mute"}
 
 // LoadKeys returns the keyboard's SAM keys, key name (as NewKey names
 // keys: "Enter", "P", "F1", "Up") -> activity text, from the custom file's
@@ -94,6 +94,19 @@ func LoadKeys(dir string) map[string]string {
 		if json.Unmarshal(b, &m) == nil {
 			if e, ok := m[KeyboardID]; ok && e.Keys != nil {
 				set = e.Keys
+				// Keys saved before Mute existed: M mutes, unless it
+				// already does something else.
+				if _, has := set["mute"]; !has {
+					free := true
+					for _, list := range set {
+						for _, k := range strings.Split(list, ",") {
+							free = free && strings.TrimSpace(k) != "M"
+						}
+					}
+					if free {
+						set["mute"] = "M"
+					}
+				}
 			}
 		}
 	}
@@ -177,4 +190,86 @@ func KnownKey(k string) bool {
 		}
 	}
 	return false
+}
+
+// AllPadsID is the custom file's entry for the buttons every pad uses
+// unless it has its own entry ({"all": {"name": "All gamepads", "label":
+// {"start": "Start", "next": "Select", "prev": "L", "ignore": "R"}}}),
+// asked 2026-12-17 so a tester need not set up each pad on its own. The
+// buttons are kept by their names in MiSTer's definition (A, B, X, Y, L,
+// R, Select, Start), as a number means another button on another pad. No
+// pad has this id, so the pad maps never use it directly.
+const AllPadsID = "all"
+
+// PadLabels are the names the all-pads setup picks from, in MiSTer's order.
+func PadLabels() []string { return MisterButtonLabels() }
+
+// LoadAllPads returns the all-pads setup, action -> button name, or nil
+// when the user set none.
+func LoadAllPads(dir string) map[Action]string {
+	b, err := os.ReadFile(dir + "/sam_controllers.custom.json")
+	if err != nil {
+		return nil
+	}
+	var m map[string]struct {
+		Label map[string]string `json:"label"`
+	}
+	if json.Unmarshal(b, &m) != nil {
+		return nil
+	}
+	e, ok := m[AllPadsID]
+	if !ok || len(e.Label) == 0 {
+		return nil
+	}
+	out := map[Action]string{}
+	for a, l := range e.Label {
+		if keyActions[a] != "" && l != "" {
+			out[Action(a)] = l
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+// SetAllPads writes the all-pads setup (action -> button name). Start and
+// Next are needed; a name must be one of PadLabels and serve one action.
+func SetAllPads(dir string, labels map[string]string) error {
+	known := map[string]bool{}
+	for _, l := range PadLabels() {
+		known[l] = true
+	}
+	seen := map[string]string{}
+	clean := map[string]string{}
+	for act, l := range labels {
+		if keyActions[act] == "" {
+			return errors.New("unknown action " + act)
+		}
+		if l == "" {
+			continue
+		}
+		if !known[l] {
+			return errors.New("unknown button " + l)
+		}
+		if o, dup := seen[l]; dup && o != act {
+			return errors.New(l + " is used twice")
+		}
+		seen[l] = act
+		clean[act] = l
+	}
+	if clean["start"] == "" || clean["next"] == "" {
+		return errors.New("start and next need a button")
+	}
+	return editCustom(dir, func(m map[string]json.RawMessage) error {
+		b, err := json.Marshal(struct {
+			Name  string            `json:"name"`
+			Label map[string]string `json:"label"`
+		}{"All gamepads", clean})
+		if err != nil {
+			return err
+		}
+		m[AllPadsID] = b
+		return nil
+	})
 }

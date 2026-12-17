@@ -50,8 +50,9 @@ type Watcher struct {
 	cfg      Config
 	p        input.Paths
 	mappings input.Mappings
-	custom   bool              // sam_controllers.custom.json exists
-	keys     map[string]string // keyboard key name -> activity text
+	custom   bool                    // sam_controllers.custom.json exists
+	allPads  map[input.Action]string // the menu's setup for every gamepad (custom "all")
+	keys     map[string]string       // keyboard key name -> activity text
 
 	mu       sync.Mutex
 	lastSent map[Kind]time.Time
@@ -147,6 +148,7 @@ func (w *Watcher) loadMappings() {
 	w.mappings, err = input.LoadMappings(w.p.J(w.cfg.SamDir))
 	w.custom = input.HasCustom(w.p.J(w.cfg.SamDir))
 	w.keys = input.LoadKeys(w.p.J(w.cfg.SamDir))
+	w.allPads = input.LoadAllPads(w.p.J(w.cfg.SamDir))
 	if err != nil {
 		w.cfg.Log("controller maps: %v (using defaults)", err)
 	}
@@ -271,6 +273,11 @@ func (w *Watcher) pad(ctx context.Context, pad input.Pad, m input.Mapping, own b
 		if mm, ok := input.WithMiSTer(m, names); ok {
 			m = mm
 		}
+		// The menu's setup for all gamepads wins over MiSTer's Start and
+		// Select; a pad's own entry wins over both.
+		if mm, ok := input.WithLabels(m, names, w.allPads); ok {
+			m = mm
+		}
 	}
 	w.cfg.Log("watching controller %s %q (%s, map %q)", pad.Node, pad.Device.Name, pad.Device.ID(), m.Name)
 	det := &input.Detector{Mapping: m, Names: names}
@@ -299,7 +306,7 @@ func (w *Watcher) pad(ctx context.Context, pad input.Pad, m input.Mapping, own b
 // The keyboard's SAM keys (w.keys, from input.LoadKeys): by default the
 // SAM controller's, on the MiSTer's own keyboard while SAM shows a game
 // (2026-12, asked by users): Enter or P plays the game, N skips, B goes
-// back, I ignores the game for good and skips; the menu's Controls can
+// back, I ignores the game for good and skips, M mutes or unmutes; the menu's Controls can
 // change them (the custom file's "keyboard" entry). Any other key is "any
 // other button" (Space does not pause: asked 2026-12-17).
 

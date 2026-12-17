@@ -106,7 +106,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: samd daemon [-v] | start|stop|next|prev|play|ignore|pause|reload|status [core] | find WORDS | launch CORE PATH | controller | watch [-dry-run] [-v] | index [samindex flags] | devices | joy id|button /dev/input/jsN [seconds] | joy keys [set start=Enter,P next=N prev=B ignore=I | reset] | joy pads | joy labels /dev/input/jsN | joy set ID NAME start=N next=N [prev=N] [ignore=N] | joy unset ID | version")
+	fmt.Fprintln(os.Stderr, "usage: samd daemon [-v] | start|stop|next|prev|play|ignore|pause|reload|status [core] | find WORDS | launch CORE PATH | controller | watch [-dry-run] [-v] | index [samindex flags] | devices | joy id|button /dev/input/jsN [seconds] | joy keys [set start=Enter,P next=N prev=B ignore=I mute=M | reset] | joy all [labels | set start=Start next=Select [prev=L] [ignore=R] [mute=Y] | reset] | joy pads | joy labels /dev/input/jsN | joy get ID | joy set ID NAME start=N next=N [prev=N] [ignore=N] [mute=N] | joy unset ID | version")
 	os.Exit(2)
 }
 
@@ -218,6 +218,12 @@ func cmdJoy(args []string) error {
 	}
 	if len(args) >= 1 && args[0] == "keys" {
 		return cmdJoyKeys(args[1:])
+	}
+	if len(args) == 2 && args[0] == "get" {
+		return cmdJoyGet(args[1])
+	}
+	if len(args) >= 1 && args[0] == "all" {
+		return cmdJoyAll(args[1:])
 	}
 	if len(args) == 1 && args[0] == "pads" {
 		return cmdJoyPads()
@@ -392,7 +398,7 @@ func cmdJoySet(args []string) error {
 			return fmt.Errorf("bad button %q", kv)
 		}
 		switch k {
-		case "start", "next", "prev", "ignore":
+		case "start", "next", "prev", "ignore", "mute":
 			buttons[k] = n
 		default:
 			return fmt.Errorf("unknown action %q", k)
@@ -477,6 +483,64 @@ func printKernelLabels(d input.Device, names *input.Names) error {
 	return nil
 }
 
+// cmdJoyGet prints a pad's own buttons from the custom file (action and
+// button number, tab separated). Exit status 3: the pad has no own setup.
+func cmdJoyGet(id string) error {
+	dir := "/media/fat/Scripts/.MiSTer_SAM"
+	if !input.HasCustom(dir) {
+		os.Exit(3)
+	}
+	m, err := input.LoadMappings(dir)
+	if err != nil || !m.Has(id) || id == input.AllPadsID || id == input.KeyboardID {
+		os.Exit(3)
+	}
+	p := m.For(id)
+	for _, a := range input.Actions {
+		if n, ok := p.Button[a]; ok {
+			fmt.Printf("%s\t%d\n", a, n)
+		}
+	}
+	return nil
+}
+
+// cmdJoyAll prints the setup every gamepad uses unless it has its own
+// (action, button name, tab separated; empty when none is set), sets it
+// (set start=Start next=Select [prev=L] [ignore=R]), or takes it out
+// (reset: MiSTer's Start and Select again). The menu's gamepad setup uses it.
+func cmdJoyAll(args []string) error {
+	dir := "/media/fat/Scripts/.MiSTer_SAM"
+	switch {
+	case len(args) == 0:
+		cur := input.LoadAllPads(dir)
+		if cur == nil {
+			return nil
+		}
+		for _, a := range input.Actions {
+			fmt.Printf("%s\t%s\n", a, cur[a])
+		}
+		return nil
+	case len(args) == 1 && args[0] == "labels":
+		for _, l := range input.PadLabels() {
+			fmt.Println(l)
+		}
+		return nil
+	case len(args) == 1 && args[0] == "reset":
+		return input.UnsetCustom(dir, input.AllPadsID)
+	case args[0] == "set":
+		labels := map[string]string{}
+		for _, kv := range args[1:] {
+			k, v, ok := strings.Cut(kv, "=")
+			if !ok {
+				return fmt.Errorf("bad button %q", kv)
+			}
+			labels[k] = v
+		}
+		return input.SetAllPads(dir, labels)
+	}
+	usage()
+	return nil
+}
+
 // cmdJoyKeys prints the keyboard's SAM keys (action, keys, tab separated),
 // sets them, or puts the defaults back (reset). The menu's Controls uses it.
 func cmdJoyKeys(args []string) error {
@@ -487,7 +551,7 @@ func cmdJoyKeys(args []string) error {
 		for k, t := range input.LoadKeys(dir) {
 			byAct[t] = append(byAct[t], k)
 		}
-		for _, a := range [][2]string{{"start", "Start"}, {"next", "Next"}, {"prev", "Prev"}, {"ignore", "Ignore"}} {
+		for _, a := range [][2]string{{"start", "Start"}, {"next", "Next"}, {"prev", "Prev"}, {"ignore", "Ignore"}, {"mute", "Mute"}} {
 			ks := byAct[a[1]]
 			sort.Strings(ks)
 			fmt.Printf("%s\t%s\n", a[0], strings.Join(ks, ","))

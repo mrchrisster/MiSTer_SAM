@@ -38,6 +38,9 @@ func ParseActivity(file, text string) (Event, bool) {
 		case "Ignore":
 			// A pad's own ignore button (sam_controllers.custom.json).
 			return Event{Kind: CmdIgnore, Pad: true}, true
+		case "Mute":
+			// A pad's mute button: sound on or off.
+			return Event{Kind: CmdSound, Pad: true, Toggle: true}, true
 		}
 		return Event{Kind: InputOther}, true
 	case keyboardFile:
@@ -52,6 +55,8 @@ func ParseActivity(file, text string) (Event, bool) {
 			return Event{Kind: InputPrev, Key: true}, true
 		case "Ignore":
 			return Event{Kind: CmdIgnore, Key: true}, true
+		case "Mute":
+			return Event{Kind: CmdSound, Key: true, Toggle: true}, true
 		}
 		return Event{Kind: InputKeyboard}, true
 	case mouseFile:

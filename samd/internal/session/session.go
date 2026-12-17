@@ -30,6 +30,10 @@ type Event struct {
 	Key bool
 	// Pad: a pad's ignore button sent it: it counts only with listenjoy on.
 	Pad bool
+	// Toggle: CmdSound from a pad's or the keyboard's mute button: the
+	// session turns the sound on or off itself (the socket's mute changed
+	// the setting before it sent CmdSound).
+	Toggle bool
 }
 
 type EventKind int
@@ -662,6 +666,10 @@ wait:
 		case <-ctx.Done():
 			break wait
 		case e := <-events:
+			// The mute button changes the setting: the next game follows it.
+			if e.Kind == CmdSound && s.listening(e) {
+				s.toggleSound(e)
+			}
 			// Pause and "previous game" mean nothing to a video.
 			if s.listening(e) && !e.Kind.local() && !e.Kind.prev() {
 				ev, ok = e, true
@@ -784,6 +792,7 @@ func (s *Session) countdown(ctx context.Context, events <-chan Event, g launch.G
 				continue
 			}
 			if ev.Kind == CmdSound {
+				s.toggleSound(ev)
 				if s.cfg.Sound != nil {
 					s.cfg.Sound(g)
 				}
@@ -955,6 +964,18 @@ func (s *Session) react(ev Event, g launch.Game) (Ending, string, string) {
 		return EndPlay, "", ""
 	}
 	return EndMenu, "", ""
+}
+
+// toggleSound turns the sound on or off for a pad's or the keyboard's mute
+// button; a socket's mute already did.
+func (s *Session) toggleSound(ev Event) {
+	if !ev.Toggle {
+		return
+	}
+	on := !s.SoundOn()
+	if s.SetSound(on) {
+		s.cfg.Log("sound %s (mute button)", map[bool]string{true: "on", false: "muted"}[on])
+	}
 }
 
 func (k EventKind) prev() bool { return k == InputPrev || k == CmdPrev }
