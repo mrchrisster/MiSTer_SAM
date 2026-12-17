@@ -3603,14 +3603,24 @@ function get_bestof_lists() {
 function get_seasonal_lists() {
 	local dir="${mrsampath}/SAM_Seasonal" f
 	echo "Checking the seasonal lists..."
+	# Santa checks his twice (Christoph, 2026-12-17): said when the check
+	# takes a while, never on a quick one.
+	( sleep 3; echo "Checking them twice..." ) &
+	local twice=$!
 	mkdir -p "${dir}"
 	check_and_update "${raw_base}/.MiSTer_SAM/SAM_Seasonal/index.txt" /tmp/seasonal_index.txt "${dir}/index.txt" "seasonal index" >/dev/null
-	[ -s "${dir}/index.txt" ] || { echo "Error: could not fetch the seasonal lists." >&2; return 1; }
+	if [ ! -s "${dir}/index.txt" ]; then
+		kill "${twice}" 2>/dev/null; wait "${twice}" 2>/dev/null
+		echo "Error: could not fetch the seasonal lists." >&2
+		return 1
+	fi
 	while IFS= read -r f; do
 		f=${f%$'\r'}
 		[[ "${f}" =~ ^[a-z0-9]+_(halloween|christmas)\.txt$ ]] || continue
 		check_and_update "${raw_base}/.MiSTer_SAM/SAM_Seasonal/${f}" "/tmp/${f}" "${dir}/${f}" "${f}" >/dev/null
 	done < "${dir}/index.txt"
+	kill "${twice}" 2>/dev/null; wait "${twice}" 2>/dev/null
+	return 0
 }
 
 function get_ratedlist() {
