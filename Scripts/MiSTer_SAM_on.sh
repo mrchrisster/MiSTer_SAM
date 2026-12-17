@@ -85,7 +85,7 @@ function init_vars() {
 	declare -g core_count_file="/tmp/.SAM_tmp/sv_corecount"	
 	declare -gi disablecoredel="0"	
 	declare -gi gametimer=120
-	declare -gl corelist="amiga,3do,amigacd32,ao486,arcade,atari2600,atari5200,atari7800,atarilynx,c64,cdi,coco2,colecovision,intellivision,fds,gb,gbc,gba,genesis,gg,jaguar,megacd,n64,neogeo,neogeocd,nes,s32x,saturn,sgb,sms,snes,stv,tgfx16,tgfx16cd,vectrex,wonderswan,wonderswancolor,psx,x68k,mgls"
+	declare -gl corelist="amiga,3do,amigacd32,ao486,arcade,atari2600,atari5200,atari7800,atarilynx,c64,cdi,coco2,colecovision,intellivision,fds,gb,gbc,gba,genesis,gg,jaguar,laserdisc,megacd,n64,neogeo,neogeocd,nes,s32x,saturn,sgb,sms,snes,stv,tgfx16,tgfx16cd,vectrex,wonderswan,wonderswancolor,psx,x68k,mgls"
 	declare -gl corelistall="${corelist}"
 	declare -gl skipmessage="Yes"
 	declare -gl disablebootrom="no"
@@ -211,6 +211,7 @@ function init_vars() {
 	declare -g smspathrbf="_Console"
 	declare -g snespathrbf="_Console"
 	declare -g stvpathrbf="_Arcade"
+	declare -g laserdiscpathrbf="_Arcade"
 	declare -g tgfx16pathrbf="_Console"
 	declare -g tgfx16cdpathrbf="_Console"
     declare -g psxpathrbf="_Console"
@@ -274,6 +275,7 @@ function init_data() {
 		["sms"]="Sega Master System"
 		["snes"]="Super Nintendo"
 		["stv"]="Sega Titan Video"
+		["laserdisc"]="Laserdisc Arcade"
 		["tgfx16"]="NEC TurboGrafx-16 "
         ["tgfx16cd"]="NEC TurboGrafx-16 CD"
         ["psx"]="Sony Playstation"
@@ -366,6 +368,7 @@ function init_data_cores() {
 		["amigacd32"]="chd,cue" 
 		["ao486"]="mgl"	
 		["arcade"]="mra"
+		["laserdisc"]="mra"
 		["atari2600"]="a26"     
 		["atari5200"]="a52,car" 
 		["atari7800"]="a78"     
@@ -435,6 +438,7 @@ function init_data_cores() {
 		["sms"]="${smspathfilter}"
 		["snes"]="${snespathfilter}"
 		["stv"]="${stvpathfilter}"
+		["laserdisc"]="${laserdiscpathfilter}"
 		["tgfx16"]="${tgfx16pathfilter}"
         ["tgfx16"]="${tgfx16pathfilter}"
         ["tgfx16cd"]="${tgfx16cdpathfilter}"
@@ -480,6 +484,7 @@ function init_data_cores() {
 		["sms"]="${smspathrbf}"
 		["snes"]="${snespathrbf}"
         ["stv"]="${stvpathrbf}"
+        ["laserdisc"]="${laserdiscpathrbf}"
         ["tgfx16"]="${tgfx16pathrbf}"
         ["tgfx16cd"]="${tgfx16cdpathrbf}"
         ["psx"]="${psxpathrbf}"
@@ -522,6 +527,7 @@ function init_data_cores() {
 		["sms"]="No"
         ["snes"]="No"
         ["stv"]="No"
+        ["laserdisc"]="No"
         ["tgfx16"]="No"
         ["tgfx16cd"]="Yes"
         ["psx"]="No"
@@ -566,6 +572,7 @@ function init_data_cores() {
 		["sms"]="SMS"
 		["snes"]="SNES"
 		["stv"]="S-TV"
+		["laserdisc"]="LaserdiscGames"
 		["tgfx16"]="TGFX16"
         ["tgfx16cd"]="TGFX16"
         ["psx"]="PSX"
@@ -609,6 +616,7 @@ function init_data_cores() {
 		["sms"]="SMS"
 		["snes"]="SNES"
 		["stv"]="S-TV"
+		["laserdisc"]="Arcade"
         ["tgfx16"]="TGFX16"
         ["tgfx16cd"]="TGFX16"
         ["psx"]="PSX"
@@ -652,6 +660,7 @@ function init_data_cores() {
 		["sms"]="SMS"
 		["snes"]="SNES"
 		["stv"]="S-TV"
+		["laserdisc"]="LaserdiscGames"
 		["tgfx16"]="TurboGrafx16"
         ["tgfx16cd"]="TurboGrafx16"
         ["psx"]="PSX"
@@ -702,6 +711,7 @@ function init_data_cores() {
 		["sms"]="1"
 		["snes"]="2"
 		["stv"]="2"
+		["laserdisc"]="2"
         ["tgfx16"]="1"
         ["tgfx16cd"]="1"
         ["psx"]="1"
@@ -745,6 +755,7 @@ function init_data_cores() {
 		["sms"]="1"
 		["snes"]="1"
 		["stv"]="0"
+		["laserdisc"]="0"
         ["tgfx16"]="0"
         ["tgfx16cd"]="0"
         ["psx"]="1"
@@ -787,6 +798,7 @@ function init_data_cores() {
 		["sms"]="f"
 		["snes"]="f"
 		["stv"]="f"
+		["laserdisc"]="f"
 		["tgfx16"]="f"
         ["tgfx16cd"]="s"
         ["psx"]="s"
@@ -1204,7 +1216,7 @@ function samd_migrate_mode() {
 	if grep -q '^mode=' "${ini}"; then
 		samini_mod mode "${m}" "${ini}"
 	else
-		printf '\n# Game mode: normal, goat, bestof, m82, video or commercials (set by the Game Modes menu)\nmode="%s"\n' "${m}" >> "${ini}"
+		printf '\n# Game mode: normal, goat, bestof, favorites, a themed mode, a season, m82, video, commercials or commercialsonly (set by the Game Modes menu)\nmode="%s"\n' "${m}" >> "${ini}"
 	fi
 	sync
 }
@@ -1305,7 +1317,8 @@ function samd_h264_player() {
 	sync
 }
 
-# samd_mode_lists fetches the lists a game mode needs (GOAT, M82) if a
+# samd_mode_lists fetches the lists a game mode needs (GOAT, M82, Best of,
+# the seasons) if a
 # fresh install or a reset left them out.
 function samd_mode_lists() {
 	local ini="/media/fat/Scripts/MiSTer_SAM.ini" mode f
@@ -1314,6 +1327,15 @@ function samd_mode_lists() {
 		goat) f=sam_goat_list.txt ;;
 		m82)  f=m82_list.txt ;;
 		bestof) [ -s "${mrsampath}/SAM_Bestof/index.txt" ] || get_bestof_lists; return 0 ;;
+		halloween|christmas|valentine|lunarnewyear|summer)
+			ls "${mrsampath}/SAM_Seasonal/"*"_${mode,,}.txt" &>/dev/null || get_seasonal_lists; return 0 ;;
+		holidays)
+			ls "${mrsampath}/SAM_Seasonal/"*_summer.txt &>/dev/null || get_seasonal_lists
+			[ -s "${mrsampath}/SAM_Bestof/index.txt" ] || get_bestof_lists; return 0 ;;
+		timemachine|consolewars|samegame|saturday|arcadenight|sportsbar|hiddengems)
+			[ -s "${mrsampath}/SAM_Themes/index.txt" ] || get_theme_lists
+			[ "${mode,,}" == consolewars ] && { [ -s "${mrsampath}/SAM_Bestof/index.txt" ] || get_bestof_lists; }
+			return 0 ;;
 		*) return 0 ;;
 	esac
 	[ -s "${gamelistpath}/${f}" ] && return 0
@@ -1331,7 +1353,7 @@ function samd_video_setup() {
 	mode=$(sed -n 's/^mode="\{0,1\}\([^"]*\).*/\1/p' "${ini}" 2>/dev/null | head -1)
 	sv=$(sed -n 's/^samvideo="\{0,1\}\([^"]*\).*/\1/p' "${ini}" 2>/dev/null | head -1)
 	case "${mode,,}" in
-		video|commercials) ;;
+		video|commercials|commercialsonly|saturday) ;;
 		"") [[ "${sv,,}" == yes ]] || return 0 ;;
 		*) return 0 ;;
 	esac
@@ -1401,6 +1423,7 @@ function parse_cmd() {
     status)             samd_cmd status ;;
     
     enable)             env_check enable; sam_enable ;;
+    setup)              env_check; sam_menu ;;
     disable)            sam_cleanup; sam_disable ;;
     ignore)             samd_cmd ignore ;;
     pause)              samd_cmd pause ;;
@@ -1879,6 +1902,11 @@ function build_mra_list() {
         "arcade")
             mra_path="/media/fat/_Arcade"
             ;;
+        "laserdisc")
+            # laserdisc_setup.sh's launchers (the LaserdiscGames core's MRAs
+            # that load a disc); samd also drops those whose disc is gone
+            mra_path="/media/fat/_Arcade/_Laserdisc Games"
+            ;;
         *)
             samdebug "ERROR: build_mra_list called with unsupported core '${core_type}'"
             return 1
@@ -1900,7 +1928,13 @@ function build_mra_list() {
     fi
 
     # 3. Build the list directly into the destination file using find.
-    find "${mra_path}" -not -path '*/.*' -type f -iname "*.mra" > "${output_file}"
+    if [[ "${core_type}" == "arcade" ]]; then
+        # laserdisc games are their own core; the LaserdiscGames core's own
+        # MRAs in _Arcade load no disc (samd checks the core, bash the folder)
+        find "${mra_path}" -not -path '*/.*' -not -path '*/_Laserdisc Games/*' -type f -iname "*.mra" > "${output_file}"
+    else
+        find "${mra_path}" -not -path '*/.*' -type f -iname "*.mra" > "${output_file}"
+    fi
     
     samdebug "Created ${core_type} MRA gamelist in '${dest_dir}'."
     sync "${output_file}"
@@ -2093,7 +2127,7 @@ function ensure_list() {
 
     # Determine which builder to use
     case "${core_type}" in
-        "arcade"|"stv") build_func="build_mra_list" ;;
+        "arcade"|"stv"|"laserdisc") build_func="build_mra_list" ;;
         "ao486"|"x68k"|"mgls") build_func="build_mgl_list" ;;
         "amiga")        build_func="build_amiga_list" ;;
         *)              build_func="build_gamelist" ;;
@@ -2598,7 +2632,7 @@ function autoplay_log() {
 }
 
 # autoplay_check makes Autoplay what the user chose. Line there: on, and
-# recorded so. Missing: put back when the ini says Yes (another program
+# recorded so, unless the ini says No (then the line goes). Missing: put back when the ini says Yes (another program
 # took it out), left off for No; with nothing recorded (an install from
 # before the ini had autoplay=), the menu (autoplay_check ask) asks once.
 # A line the boot cannot run (Windows line endings) is repaired unless the
@@ -2611,7 +2645,14 @@ function autoplay_check() {
 	st=$(autoplay_state)
 	case "${st}" in
 		on)
-			[ "${want}" = yes ] || autoplay_record Yes
+			# The ini says No (the menu's Disable, or edited by hand): the
+			# user's choice wins and the line goes. It used to be recorded
+			# Yes here instead, which turned Autoplay back on (2026-12-17).
+			if [ "${want}" = no ]; then
+				autoplay_rewrite remove && autoplay_log "autoplay=\"No\" in the ini: SAM's line taken out of ${userstartup}"
+			else
+				[ "${want}" = yes ] || autoplay_record Yes
+			fi
 			;;
 		broken)
 			[ "${want}" = no ] && return 0
@@ -3572,6 +3613,48 @@ function get_bestof_lists() {
 	done < "${dir}/index.txt"
 }
 
+# get_seasonal_lists fetches the seasonal modes' lists (Halloween,
+# Christmas): SAM_Seasonal/index.txt names them, <core>_<season>.txt. The
+# user's own <core>_<season>_custom.txt files are never touched.
+function get_seasonal_lists() {
+	local dir="${mrsampath}/SAM_Seasonal" f
+	echo "Checking the seasonal lists..."
+	# Santa checks his twice (Christoph, 2026-12-17): said when the check
+	# takes a while, never on a quick one.
+	( sleep 3; echo "Checking them twice..." ) &
+	local twice=$!
+	mkdir -p "${dir}"
+	check_and_update "${raw_base}/.MiSTer_SAM/SAM_Seasonal/index.txt" /tmp/seasonal_index.txt "${dir}/index.txt" "seasonal index" >/dev/null
+	if [ ! -s "${dir}/index.txt" ]; then
+		kill "${twice}" 2>/dev/null; wait "${twice}" 2>/dev/null
+		echo "Error: could not fetch the seasonal lists." >&2
+		return 1
+	fi
+	while IFS= read -r f; do
+		f=${f%$'\r'}
+		[[ "${f}" =~ ^[a-z0-9]+_(halloween|christmas|valentine|lunarnewyear|summer)\.txt$ ]] || continue
+		check_and_update "${raw_base}/.MiSTer_SAM/SAM_Seasonal/${f}" "/tmp/${f}" "${dir}/${f}" "${f}" >/dev/null
+	done < "${dir}/index.txt"
+	kill "${twice}" 2>/dev/null; wait "${twice}" 2>/dev/null
+	return 0
+}
+
+# get_theme_lists fetches the themed modes' lists (Time Machine, Sports
+# Bar...): SAM_Themes/index.txt names them, <core>_<theme>.txt. The user's
+# own <core>_<theme>_custom.txt files are never touched.
+function get_theme_lists() {
+	local dir="${mrsampath}/SAM_Themes" f
+	echo "Checking the themed mode lists..."
+	mkdir -p "${dir}"
+	check_and_update "${raw_base}/.MiSTer_SAM/SAM_Themes/index.txt" /tmp/themes_index.txt "${dir}/index.txt" "themes index" >/dev/null
+	[ -s "${dir}/index.txt" ] || { echo "Error: could not fetch the themed mode lists." >&2; return 1; }
+	while IFS= read -r f; do
+		f=${f%$'\r'}
+		[[ "${f}" =~ ^[a-z0-9]+_(timemachine|samegame|saturday|arcadenight|sportsbar|hiddengems)\.txt$ ]] || continue
+		check_and_update "${raw_base}/.MiSTer_SAM/SAM_Themes/${f}" "/tmp/${f}" "${dir}/${f}" "${f}" >/dev/null
+	done < "${dir}/index.txt"
+}
+
 function get_ratedlist() {
 	echo "Checking the kids and mature rating lists..."
 
@@ -3720,7 +3803,7 @@ function sam_update() { # sam_update (next command)
 		# by every update, whatever the mode: SAM's player build when it
 		# changed, the commercial lists (small) always.
 		case "${mode,,}" in
-			video|commercials) get_samvideo ;;
+			video|commercials|commercialsonly) get_samvideo ;;
 			*)
 				[ -x "${h264_player}" ] && samd_h264_player
 				[ -f "${mrsampath}/SAM_Gamelists/nes_tvc.txt" ] && get_tvc_lists
@@ -3741,6 +3824,8 @@ function sam_update() { # sam_update (next command)
 		# The best-of lists: kept current once installed (Best of mode
 		# fetches them the first time).
 		[ -f "${mrsampath}/SAM_Bestof/index.txt" ] && get_bestof_lists
+		[ -f "${mrsampath}/SAM_Seasonal/index.txt" ] && get_seasonal_lists
+		[ -f "${mrsampath}/SAM_Themes/index.txt" ] && get_theme_lists
 		get_samstuff MiSTer_SAM_off.sh /media/fat/Scripts
 		# Super_Attract_Mode_Setup.sh and _Start.sh replaced MiSTer_SAM_start.sh
 		# (2026-12): names new users find in Scripts. update_all drops the

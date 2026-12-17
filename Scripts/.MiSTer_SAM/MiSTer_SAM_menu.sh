@@ -17,20 +17,21 @@ sam_menu_file="/tmp/.sam_menu_choice"
 #-------------------------------------------------------------------------------
 function menu_presets() {
   inmenu=1
-  # The reset (Default Setting) stays last, under a divider: add new modes
-  # above the divider (Christoph, 2026-12-12).
+  # Grouped (Christoph, 2026-12-17): Commercials, Best of, then the
+  # seasons and themes, each a submenu; Favorites and Kids Safe one step
+  # away. The reset (Default Setting) stays last, under a divider: add new
+  # modes to a group, or above the divider (Christoph, 2026-12-12).
   while true; do
     dialog --clear --ascii-lines --no-tags --ok-label "Select" --cancel-label "Exit" \
            --backtitle "Super Attract Mode" --title "[ Game Modes ]" \
            --menu "Use the arrow keys or d-pad+A to navigate" 0 0 0 \
-             menu_preset_svc           "Play TV commercials and then show the advertised game." \
-             menu_preset_goat_mode     "Play the Greatest of All Time Attract modes." \
-             menu_preset_bestof_mode   "Play the best games of each system." \
-             menu_preset_80s           "Play 80s Music, no Handhelds and only Horiz. games." \
-             menu_preset_maturetgfx    "Play Games rated mature for TurboGrafx-CD." \
-             menu_preset_kids          "All-Ages ESRB games only (Kids Safe)" \
-             menu_preset_m82_mode      "Turn your MiSTer into a NES M82 unit." \
-             menu_preset_roulette_mode "Game Roulette (timed random games)" \
+             menu_group_commercials    "Commercials >  with their games, commercials only, Saturday Morning" \
+             menu_group_bestof         "Best of >  Top 100, GOAT attract modes, Hidden Gems" \
+             menu_preset_favorites_mode "Favorites: only your Favorites (the Favorites script's list)" \
+             menu_preset_seasons       "Holidays and seasons >  Christmas, Halloween, Summer..." \
+             menu_preset_themes        "Themed >  Time Machine, Console Wars, Sports Bar..." \
+             menu_preset_kids          "Kids Safe: All-Ages ESRB games only" \
+             menu_group_more           "More >  80s, Mature TurboGrafx-CD, M82, Roulette" \
              -----                     "-----------------------------" \
              menu_preset_standard      "Default Setting - Play all cores muted" \
       2> "${sam_menu_file}"
@@ -48,6 +49,44 @@ function menu_presets() {
       dialog --msgbox "Unknown selection: $choice" 0 0
     fi
   done
+}
+
+# menu_group title tag text tag text...: a Game Modes submenu. Back returns
+# to Game Modes; a choice runs its function.
+function menu_group() {
+  local title="$1"; shift
+  while true; do
+    dialog --clear --ascii-lines --no-tags --ok-label "Select" --cancel-label "Back" \
+           --backtitle "Super Attract Mode" --title "[ ${title} ]" \
+           --menu "Use the arrow keys or d-pad+A to navigate" 0 0 0 "$@" \
+      2> "${sam_menu_file}"
+    local rc=$? choice=$(<"${sam_menu_file}")
+    clear
+    (( rc != 0 )) && { menu_presets; return; }
+    declare -F "$choice" >/dev/null && { "$choice"; return; }
+  done
+}
+
+function menu_group_commercials() {
+  menu_group "Commercials" \
+    menu_preset_svc     "All commercials: a TV commercial, then the game it advertises" \
+    menu_preset_tvconly "Commercials only: TV commercials back to back, no games" \
+    menu_theme_saturday "Saturday Morning: cartoon games, commercials between them"
+}
+
+function menu_group_bestof() {
+  menu_group "Best of" \
+    menu_preset_bestof_mode "Top 100: the best games of each system" \
+    menu_preset_goat_mode   "GOAT: the Greatest of All Time attract modes" \
+    menu_theme_hiddengems   "Hidden Gems: great games few people played"
+}
+
+function menu_group_more() {
+  menu_group "More modes" \
+    menu_preset_80s           "80s: 80s music, no handhelds, only horizontal games" \
+    menu_preset_maturetgfx    "Mature TurboGrafx-CD: the games rated mature" \
+    menu_preset_m82_mode      "M82: turn your MiSTer into a NES M82 store kiosk" \
+    menu_preset_roulette_mode "Game Roulette: timed random games to play"
 }
 
 
@@ -91,6 +130,20 @@ function menu_preset_svc() {
   sam_menu_start
 }
 
+# Commercials only (Christoph, 2026-12-17): the commercials of SAM's MP4
+# collection on archive.org, one after another, no game after them.
+function menu_preset_tvconly() {
+  reset_ini
+  dialog --clear --ascii-lines --no-cancel \
+         --backtitle "Super Attract Mode" --title "[ COMMERCIALS ONLY ]" \
+         --msgbox "Commercials only plays old video game TV commercials back to back, no games in between.\n\nThey come from SAM's MP4 collection on archive.org and play on the H264 core, which SAM installs now if it is missing." \
+         0 0
+  samini_mod samvideo_source Archive
+  enable_samvideo || return
+  samini_mod mode commercialsonly
+  sam_menu_start
+}
+
 # Function to process the GOAT list and create game list files
 function menu_preset_goat_mode() {
   reset_ini
@@ -128,6 +181,263 @@ function menu_preset_bestof_mode() {
   fi
   samini_mod mode bestof
   get_bestof_lists
+  tmp_reset
+  sam_menu_start; return
+}
+
+# favorites_ready checks that there are saved favourites to play: the
+# Favorites script's folder (/media/fat/_@Favorites, or favorites_dir in
+# the ini) with at least one game in it (.mgl, or .mra for arcade). If not,
+# it tells the user to save some with the Favorites script first and
+# fails. FAV_DIRS and FAV_COUNT say what it found.
+function favorites_ready() { # favorites_ready title
+  local title="$1" d n=0 dirs
+  dirs="$(ini_get favorites_dir)"
+  [[ -n "${dirs// /}" ]] || dirs="/media/fat/_@Favorites"
+  FAV_DIRS=""
+  local -a list
+  IFS=, read -ra list <<< "${dirs}"
+  for d in "${list[@]}"; do
+    d="${d#"${d%%[![:space:]]*}"}"; d="${d%"${d##*[![:space:]]}"}"
+    [[ -n "${d}" ]] || continue
+    FAV_DIRS+="${FAV_DIRS:+, }${d}"
+    [[ -d "${d}" ]] || continue
+    # games are .mgl files and links to .mra files; the "cores" link and
+    # core shortcuts (.rbf) are not
+    n=$(( n + $(find "${d}" \( -iname '*.mgl' -o -iname '*.mra' \) 2>/dev/null | wc -l) ))
+  done
+  FAV_COUNT=${n}
+  if (( n == 0 )); then
+    dialog --clear --ascii-lines --no-cancel \
+           --backtitle "Super Attract Mode" --title "[ ${title} ]" \
+           --msgbox "Favorites mode only works once you have saved favorites.\n\nNo saved favorites were found in ${FAV_DIRS}.\n\nSave some games first with the Favorites script (Scripts > favorites, from mrext), then choose this again." \
+           0 0
+    return 1
+  fi
+  return 0
+}
+
+# Favorites: only the games in the Favorites script's folder (mrext
+# Favorites: /media/fat/_@Favorites, or favorites_dir in the ini), its
+# MGLs and arcade links, whatever the corelist says.
+function menu_preset_favorites_mode() {
+  favorites_ready "FAVORITES MODE" || return
+  reset_ini
+  dialog --clear --ascii-lines --no-cancel \
+         --backtitle "Super Attract Mode" --title "[ FAVORITES MODE ]" \
+         --msgbox "Favorites mode plays only the games you saved with the Favorites script: ${FAV_COUNT} found in ${FAV_DIRS}, console and arcade.\n\nIt only works while you have saved favorites. Your rating and exclusion settings still apply." \
+         0 0
+  samini_mod mode favorites
+  tmp_reset
+  sam_menu_start; return
+}
+
+# Halloween and Christmas: the hand-picked games of each system that fit
+# the season (SAM_Seasonal/<core>_halloween.txt / _christmas.txt), played as
+# Best of plays its lists (Christoph, 2026-12-16).
+function menu_preset_halloween_mode() {
+  menu_preset_season halloween "HALLOWEEN MODE" \
+    "Halloween mode plays only spooky games: horror, monsters, ghosts, vampires and zombies (Castlevania, Ghouls'n Ghosts, Splatterhouse, Resident Evil...), hand-picked for each system."
+}
+
+function menu_preset_christmas_mode() {
+  menu_preset_season christmas "CHRISTMAS MODE" \
+    "Christmas mode plays only Christmas games: Santa, toys and snowmen (Daze Before Christmas, Home Alone, Christmas NiGHTS, The Grinch, Snow Bros....), hand-picked for each system."
+}
+
+#-------------------------------------------------------------------------------
+# THEMED MODES (Christoph, 2026-12-17: "Let's build all of them")
+#-------------------------------------------------------------------------------
+# Each plays its own list of each system's games (SAM_Themes/<core>_<theme>.txt),
+# from the systems of the corelist that have one; Time Machine, Same Game and
+# Console Wars play them in their own order.
+function menu_preset_themes() {
+  while true; do
+    dialog --clear --ascii-lines --no-tags --ok-label "Select" --cancel-label "Back" \
+           --backtitle "Super Attract Mode" --title "[ Themed Modes ]" \
+           --menu "Use the arrow keys or d-pad+A to navigate" 0 0 0 \
+             menu_theme_timemachine "Time Machine: the games of one year, then the next" \
+             menu_theme_consolewars "Console Wars: Genesis vs SNES, NES vs Master System..." \
+             menu_theme_samegame    "Same Game, Every System: one game on each system" \
+             menu_theme_arcadenight "Arcade Night: fighters, beat'em ups and shooters" \
+             menu_theme_sportsbar   "Sports Bar: sports games on every system" \
+      2> "${sam_menu_file}"
+    local rc=$? choice=$(<"${sam_menu_file}")
+    clear
+    (( rc != 0 )) && { menu_presets; return; }
+    declare -F "$choice" >/dev/null && { "$choice"; return; }
+  done
+}
+
+# theme_start: the msgbox, the mode, its lists, and start. Callers set the
+# mode's own keys after reset_ini and before this.
+function theme_start() { # theme_start mode title text
+  local mode="$1" title="$2" text="$3"
+  dialog --clear --ascii-lines --no-cancel \
+         --backtitle "Super Attract Mode" --title "[ ${title} ]" \
+         --msgbox "${text}\n\nYour corelist, rating and exclusion settings still apply. Your own list: SAM_Themes/<core>_${mode}_custom.txt." \
+         0 0
+  samini_mod mode "${mode}"
+  # fetched once; Update SAM keeps them current (as the seasons' lists)
+  [[ -s "${mrsampath}/SAM_Themes/index.txt" ]] || get_theme_lists
+  [[ "${mode}" == consolewars && ! -s "${mrsampath}/SAM_Bestof/index.txt" ]] && get_bestof_lists
+  tmp_reset
+  sam_menu_start; return
+}
+
+function menu_theme_timemachine() {
+  local years
+  dialog --clear --ascii-lines --no-tags --ok-label "Select" --cancel-label "Back" \
+         --backtitle "Super Attract Mode" --title "[ TIME MACHINE ]" \
+         --menu "Which years?" 0 0 0 \
+           all   "Every year, from a random one on" \
+           1977-1984 "The golden age (1977-1984)" \
+           1980s "The 80s" \
+           1990s "The 90s" \
+           2000s "The 2000s" \
+           one   "One year only (a \"1991 Night\")" \
+    2> "${sam_menu_file}" || return
+  years=$(<"${sam_menu_file}")
+  clear
+  if [[ "${years}" == one ]]; then
+    dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ TIME MACHINE ]" \
+           --inputbox "Which year? (1972-2008)" 8 40 "1991" 2> "${sam_menu_file}" || return
+    years=$(tr -cd '0-9' < "${sam_menu_file}")
+    clear
+    [[ "${years}" =~ ^(19|20)[0-9][0-9]$ ]] || { dialog --msgbox "Not a year: ${years}" 0 0; return; }
+  fi
+  [[ "${years}" == all ]] && years=""
+  reset_ini
+  samini_mod timemachine_years "${years}"
+  theme_start timemachine "TIME MACHINE" \
+    "Time Machine plays the games of one year on every system, then travels on to the next year: $(v=$(ini_get timemachine_games); echo "${v:-5}") games a year (timemachine_games), around again after the last.${years:+\n\nYears: ${years}.}"
+}
+
+function menu_theme_consolewars() {
+  local match
+  dialog --clear --ascii-lines --no-tags --ok-label "Select" --cancel-label "Back" \
+         --backtitle "Super Attract Mode" --title "[ CONSOLE WARS ]" \
+         --menu "Which rivals?" 0 0 0 \
+           all               "Every rivalry in turn" \
+           genesis,snes      "Genesis vs Super Nintendo" \
+           nes,sms           "NES vs Master System" \
+           gb,gg             "Game Boy vs Game Gear" \
+           tgfx16,genesis    "TurboGrafx-16 vs Genesis" \
+           psx,saturn        "PlayStation vs Saturn" \
+           n64,psx           "Nintendo 64 vs PlayStation" \
+           atari2600,intellivision "Atari 2600 vs Intellivision" \
+           megacd,tgfx16cd   "Sega CD vs TurboGrafx-CD" \
+    2> "${sam_menu_file}" || return
+  match=$(<"${sam_menu_file}")
+  clear
+  [[ "${match}" == all ]] && match=""
+  reset_ini
+  samini_mod consolewars_match "${match}"
+  theme_start consolewars "CONSOLE WARS" \
+    "Console Wars plays two rival systems in turn, their best games where SAM has a Best of list for them: $(v=$(ini_get consolewars_games); echo "${v:-6}") games a match (consolewars_games), then the next rivalry.\n\nBoth systems need to be in your corelist."
+}
+
+function menu_theme_samegame() {
+  reset_ini
+  theme_start samegame "SAME GAME, EVERY SYSTEM" \
+    "Same Game, Every System plays one game on every system that had it, back to back (Pac-Man on the arcade, the NES, the Atari 2600...), then the next game.\n\nOnly the games you have on two systems or more come up."
+}
+
+function menu_theme_saturday() {
+  reset_ini
+  dialog --clear --ascii-lines --no-cancel \
+         --backtitle "Super Attract Mode" --title "[ SATURDAY MORNING ]" \
+         --msgbox "Saturday Morning plays cartoon and licensed kids' games (DuckTales, Turtles, Tiny Toons, Animaniacs, the Simpsons...), with an old TV commercial between them.\n\nThe commercials play on the H264 core, which SAM installs now if it is missing." \
+         0 0
+  enable_samvideo || return
+  samini_mod mode saturday
+  [[ -s "${mrsampath}/SAM_Themes/index.txt" ]] || get_theme_lists
+  tmp_reset
+  sam_menu_start; return
+}
+
+function menu_theme_arcadenight() {
+  reset_ini
+  theme_start arcadenight "ARCADE NIGHT" \
+    "Arcade Night plays the arcade's fighters, beat'em ups and shooters: Street Fighter, Final Fight, 1942, Metal Slug, King of Fighters... (the arcade and Neo Geo)."
+}
+
+function menu_theme_sportsbar() {
+  reset_ini
+  theme_start sportsbar "SPORTS BAR" \
+    "Sports Bar plays sports games on every system: football, basketball, baseball, hockey, soccer, golf, tennis, boxing and wrestling. Good for a TV in the background."
+}
+
+function menu_theme_hiddengems() {
+  reset_ini
+  theme_start hiddengems "HIDDEN GEMS" \
+    "Hidden Gems plays great games few people played, many of them Japan-only (Little Samson, Wild Guns, Alien Soldier, Mischief Makers, Radiant Silvergun...), hand-picked for each system."
+}
+
+#-------------------------------------------------------------------------------
+# HOLIDAYS AND SEASONS
+#-------------------------------------------------------------------------------
+function menu_preset_seasons() {
+  while true; do
+    dialog --clear --ascii-lines --no-tags --ok-label "Select" --cancel-label "Back" \
+           --backtitle "Super Attract Mode" --title "[ Holidays and Seasons ]" \
+           --menu "Use the arrow keys or d-pad+A to navigate" 0 0 0 \
+             menu_preset_holidays_mode    "Holidays: the season of today's date, all year round" \
+             menu_preset_christmas_mode   "Christmas: only Christmas games (Santa, toys, snowmen)." \
+             menu_preset_halloween_mode   "Halloween: only spooky games (horror, monsters, ghosts)." \
+             menu_preset_valentine_mode   "Valentine's: sweethearts, romance and all things pink" \
+             menu_preset_lunarnewyear_mode "Lunar New Year: dragons, kung fu and mahjong" \
+             menu_preset_summer_mode      "Summer: beaches, surfing and the Summer Games" \
+      2> "${sam_menu_file}"
+    local rc=$? choice=$(<"${sam_menu_file}")
+    clear
+    (( rc != 0 )) && { menu_presets; return; }
+    declare -F "$choice" >/dev/null && { "$choice"; return; }
+  done
+}
+
+function menu_preset_valentine_mode() {
+  menu_preset_season valentine "VALENTINE'S MODE" \
+    "Valentine's mode plays games with love in the air: sweethearts to rescue (Donkey Kong, Ms. Pac-Man, Popeye), romance (Tokimeki Memorial, Harvest Moon) and all things pink (Kirby), hand-picked for each system."
+}
+
+function menu_preset_lunarnewyear_mode() {
+  menu_preset_season lunarnewyear "LUNAR NEW YEAR MODE" \
+    "Lunar New Year mode plays dragons, kung fu, mahjong and the Three Kingdoms (Kung-Fu Master, Yie Ar Kung-Fu, Shanghai, Dragon Spirit, Dynasty Warriors...), hand-picked for each system."
+}
+
+function menu_preset_summer_mode() {
+  menu_preset_season summer "SUMMER MODE" \
+    "Summer mode plays sun, sea and summer sports: beaches and surfing (California Games, Wave Race), dolphins (Ecco) and the Summer Games (Track & Field), hand-picked for each system."
+}
+
+# Holidays: the season of today's date (Christmas Dec 1 - Jan 6, the Lunar
+# New Year's fortnight, Valentine's Feb 8-14, Summer Jun 21 - Aug 31,
+# Halloween in October), Best of between them. samd reads the date each
+# time SAM starts.
+function menu_preset_holidays_mode() {
+  reset_ini
+  dialog --clear --ascii-lines --no-cancel \
+         --backtitle "Super Attract Mode" --title "[ HOLIDAYS MODE ]" \
+         --msgbox "Holidays mode follows the calendar: Christmas games in December (to Jan 6), the Lunar New Year's around it, Valentine's in the week to Feb 14, Summer from Jun 21 to Aug 31 and Halloween in October. Between them it plays Best of.\n\nThe season is checked each time SAM starts." \
+         0 0
+  samini_mod mode holidays
+  ls "${mrsampath}/SAM_Seasonal/"*_summer.txt &>/dev/null || get_seasonal_lists
+  [[ -s "${mrsampath}/SAM_Bestof/index.txt" ]] || get_bestof_lists
+  tmp_reset
+  sam_menu_start; return
+}
+
+function menu_preset_season() {
+  local season="$1" title="$2" text="$3"
+  reset_ini
+  dialog --clear --ascii-lines --no-cancel \
+         --backtitle "Super Attract Mode" --title "[ ${title} ]" \
+         --msgbox "${text}\n\nSystems with more of them come up more often. Your corelist, rating and exclusion settings still apply. Your own list: SAM_Seasonal/<core>_${season}_custom.txt." \
+         0 0
+  samini_mod mode "${season}"
+  # Fetched once; Update SAM keeps them current.
+  ls "${mrsampath}/SAM_Seasonal/"*"_${season}.txt" &>/dev/null || get_seasonal_lists
   tmp_reset
   sam_menu_start; return
 }
@@ -317,6 +627,7 @@ function menu_corelist_preset() {
              4 "Only Computer Cores" \
              5 "Only Cores from the 1990s (no handheld)" \
              7 "mrchrisster's favorite cores" \
+             8 "Only my Favorites (needs favorites saved with the Favorites script)" \
       2> "${sam_menu_file}"
 
     local rc=$? choice=$(<"${sam_menu_file}")
@@ -347,6 +658,16 @@ function menu_corelist_preset() {
          fi
          ;;
       7) samini_mod corelist "amiga,amigacd32,ao486,arcade,fds,genesis,megacd,neogeo,neogeocd,n64,nes,saturn,s32x,sms,snes,tgfx16,tgfx16cd,psx" ;;
+      8)
+         # Favorites mode, not a corelist: SAM plays the Favorites folder
+         # whatever the corelist says, so it needs saved favorites.
+         favorites_ready "CORELIST PRESET" || continue
+         dialog --clear --ascii-lines \
+                --backtitle "Super Attract Mode" --title "[ CORELIST PRESET ]" \
+                --yesno "SAM will play only your saved favorites: ${FAV_COUNT} found in ${FAV_DIRS}.\n\nThis only works while you have favorites saved with the Favorites script. It switches SAM to Favorites mode, so your core list is not used until you pick another mode in Game Modes.\n\nSwitch to Favorites mode?" \
+                0 0 || continue
+         samini_mod mode favorites
+         ;;
       *)
         dialog --msgbox "Unknown selection: $choice" 0 0
         continue
@@ -732,8 +1053,8 @@ function enable_samvideo() {
     get_tvc_lists >/dev/null 2>&1
   fi
   samd_h264_player >/dev/null
-  # The mode decides: video, or commercials if already chosen.
-  if [[ "$(ini_get mode)" != commercials ]]; then
+  # The mode decides: video, or commercials (only) if already chosen.
+  if [[ "$(ini_get mode)" != commercials && "$(ini_get mode)" != commercialsonly ]]; then
     samini_mod mode video
   fi
 }
@@ -938,8 +1259,10 @@ function menu_controls() {
   while true; do
     dialog --clear --ascii-lines --no-tags --backtitle "Super Attract Mode" --title "[ Controls ]" \
            --ok-label "Select" --cancel-label "Back" --menu "How you control SAM" 0 0 0 \
+             menu_buttons      "Buttons and keys for SAM (play, next, back, ignore)" \
              menu_exitbehavior "Exit behavior (what a button press does)" \
              menu_listen       "Which devices stop SAM: pad, keyboard, mouse" \
+             menu_ignoredevices "Ignore input devices (light guns, ...)" \
       2> "${sam_menu_file}"
     rc=$? choice=$(<"${sam_menu_file}")
     clear
@@ -963,6 +1286,200 @@ function menu_listen() {
   done
 }
 
+# menu_buttons: the gamepad's and the keyboard's SAM buttons, side by side.
+function menu_buttons() {
+  local rc choice
+  while true; do
+    dialog --clear --ascii-lines --no-tags --backtitle "Super Attract Mode" --title "[ Buttons and keys ]" \
+           --ok-label "Select" --cancel-label "Back" --menu "What SAM's buttons do while it shows a game" 0 0 0 \
+             menu_padsetup "Gamepad buttons" \
+             menu_keysetup "Keyboard keys" \
+      2> "${sam_menu_file}"
+    rc=$? choice=$(<"${sam_menu_file}")
+    clear
+    (( rc != 0 )) && return
+    "$choice"
+  done
+}
+
+# menu_keysetup sets the keyboard's SAM keys ("samd joy keys"): by default
+# Enter or P plays the game, N skips, B goes back, I ignores and skips.
+# Several keys for one action are comma separated; empty leaves it unset.
+# They go into sam_controllers.custom.json, read again within seconds.
+function menu_keysetup() {
+  local -A cur=()
+  local act keys rc choice v err
+  local -A label=([start]="Play this game" [next]="Next game" [prev]="Back to the game before" [ignore]="Ignore this game and skip")
+  while true; do
+    cur=()
+    while IFS=$'\t' read -r act keys; do
+      [[ -n "$act" ]] && cur[$act]=$keys
+    done < <("${samd_bin}" joy keys 2>/dev/null)
+    dialog --clear --ascii-lines --no-tags --backtitle "Super Attract Mode" --title "[ Keyboard keys ]" \
+           --ok-label "Change" --cancel-label "Back" \
+           --menu "Keys on the MiSTer's keyboard while SAM shows a game. Any other key stops SAM." 0 0 0 \
+             start  "${label[start]}: ${cur[start]:-none}" \
+             next   "${label[next]}: ${cur[next]:-none}" \
+             prev   "${label[prev]}: ${cur[prev]:-none}" \
+             ignore "${label[ignore]}: ${cur[ignore]:-none}" \
+             reset  "Back to the defaults (Enter or P, N, B, I)" \
+      2> "${sam_menu_file}"
+    rc=$? choice=$(<"${sam_menu_file}")
+    clear
+    (( rc != 0 )) && return
+    if [[ "$choice" == reset ]]; then
+      "${samd_bin}" joy keys reset
+      continue
+    fi
+    dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ ${label[$choice]} ]" \
+           --inputbox "Key or keys, comma separated: a letter, a digit, F1-F12, Enter, Tab, Backspace, Insert, Delete, Home, End, Page Up, Page Down, Up, Down, Left, Right. Empty: no key." \
+           0 0 "${cur[$choice]}" 2> "${sam_menu_file}" || { clear; continue; }
+    v=$(<"${sam_menu_file}")
+    clear
+    cur[$choice]=$v
+    if ! err=$("${samd_bin}" joy keys set "start=${cur[start]}" "next=${cur[next]}" "prev=${cur[prev]}" "ignore=${cur[ignore]}" 2>&1); then
+      dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ Keyboard keys ]" \
+             --msgbox "Not saved: ${err#samd: }" 0 0
+      clear
+    fi
+  done
+}
+
+# menu_padsetup sets a pad's SAM buttons: Start (play the game) and Next
+# (skip) are needed, Back and Ignore are optional. A press cannot be read
+# here (Main holds every input device while its menu, this Scripts screen,
+# is open), so each is picked by its name in the pad's MiSTer definition
+# ("samd joy labels"), or the kernel's names (Cross, Circle... on a
+# PlayStation pad) for a pad never defined in MiSTer. They go into sam_controllers.custom.json through
+# samd, which reads the file again within seconds. Ignore has no button
+# unless set here, so nobody ignores games by accident. "Use MiSTer's
+# Start and Select" takes the pad out of the file again. Motion sensors
+# and touchpads are not listed ("samd joy pads" lists what SAM reads).
+function menu_padsetup() {
+  local -a items labels
+  local node id name l
+  while IFS=$'\t' read -r node id name; do
+    [[ -n "$node" ]] && items+=("$node" "${name:-Gamepad} (${id/_/:})")
+  done < <("${samd_bin}" joy pads 2>/dev/null)
+  if (( ${#items[@]} == 0 )); then
+    dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ Gamepad buttons ]" \
+           --msgbox "No gamepad found. Connect it and open this again." 0 0
+    clear; return
+  fi
+  if (( ${#items[@]} == 2 )); then
+    node=${items[0]}
+  else
+    dialog --clear --ascii-lines --no-tags --backtitle "Super Attract Mode" --title "[ Gamepad buttons ]" \
+           --ok-label "Select" --cancel-label "Back" --menu "Which gamepad?" 0 0 0 "${items[@]}" \
+      2> "${sam_menu_file}" || { clear; return; }
+    node=$(<"${sam_menu_file}")
+  fi
+  while IFS=$'\t' read -r l id name; do
+    [[ "$l" == "$node" ]] && break
+  done < <("${samd_bin}" joy pads 2>/dev/null)
+  name=${name:-Gamepad}; name=${name//\"/}
+
+  dialog --clear --ascii-lines --no-tags --backtitle "Super Attract Mode" --title "[ ${name} ]" \
+         --ok-label "Select" --cancel-label "Back" --menu "SAM's buttons on this pad:" 0 0 0 \
+           set    "Choose the buttons for Start, Next, Back and Ignore" \
+           mister "Use MiSTer's Start and Select again (no Back, no Ignore)" \
+    2> "${sam_menu_file}" || { clear; return; }
+  if [[ "$(<"${sam_menu_file}")" == mister ]]; then
+    "${samd_bin}" joy unset "$id"
+    dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ ${name} ]" \
+           --msgbox "Start and Select from MiSTer's controller setup." 0 0
+    clear; return
+  fi
+
+  # name<TAB>number per button of the pad's MiSTer definition.
+  local -A num=()
+  local n
+  while IFS=$'\t' read -r l n; do
+    [[ -n "$l" ]] && { labels+=("$l"); num[$l]=$n; }
+  done < <("${samd_bin}" joy labels "$node" 2>/dev/null)
+  if (( ${#labels[@]} == 0 )); then
+    dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ ${name} ]" \
+           --msgbox "SAM can't name this pad's buttons.\n\nDefine it in MiSTer first: MiSTer menu (F12) > Define joystick buttons. Then open this again." 0 0
+    clear; return
+  fi
+
+  local -a args=() opts
+  local act text def pick summary="" used=" "
+  for act in start next prev ignore; do
+    case $act in
+      start)  text="START: play the game on screen";            def=Start  ;;
+      next)   text="NEXT: skip to the next game";                def=Select ;;
+      prev)   text="BACK: the game before (optional)";           def=none   ;;
+      ignore) text="IGNORE: never show this game again, and skip (optional)"; def=none ;;
+    esac
+    opts=()
+    [[ $act == prev || $act == ignore ]] && opts+=(none "No button")
+    for l in "${labels[@]}"; do
+      [[ "$used" == *" $l "* ]] || opts+=("$l" "$l")
+    done
+    # Start / Select preselected (a PlayStation pad's "Start (Options)" too).
+    local want=$def; def=${opts[0]}
+    for l in "${opts[@]}"; do [[ "$l" == "$want" || "$l" == "$want ("* ]] && { def=$l; break; }; done
+    dialog --clear --ascii-lines --no-tags --backtitle "Super Attract Mode" --title "[ ${name} ]" \
+           --ok-label "Select" --cancel-label "Cancel" --default-item "$def" \
+           --menu "Which button is\n${text}?" 0 0 0 "${opts[@]}" \
+      2> "${sam_menu_file}" || { clear; return; }
+    pick=$(<"${sam_menu_file}")
+    [[ "$pick" == none ]] && continue
+    used+="${pick} "
+    args+=("${act}=${num[$pick]}")
+    summary+="${act^}: ${pick}\n"
+  done
+  if dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ ${name} ]" \
+            --yesno "${summary}\nSave these buttons?" 0 0; then
+    if "${samd_bin}" joy set "$id" "$name" "${args[@]}" 2> /tmp/.sam_padsetup.err; then
+      dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ ${name} ]" \
+             --msgbox "Saved. SAM uses them within a few seconds." 0 0
+    else
+      dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ ${name} ]" \
+             --msgbox "Could not save: $(cat /tmp/.sam_padsetup.err)" 0 0
+    fi
+    rm -f /tmp/.sam_padsetup.err
+  fi
+  clear
+}
+
+# menu_ignoredevices picks connected devices whose input SAM never reads
+# (ignore_input_devices, their USB vendor_product IDs): a device that sends
+# input all the time keeps SAM from starting on its own. samd lists the
+# devices; GUN4IR light guns are always ignored and only named here.
+function menu_ignoredevices() {
+  local -a lines items guns sel
+  local l id skip kinds name
+  mapfile -t lines < <("${samd_bin}" devices 2>/dev/null)
+  for l in "${lines[@]}"; do
+    IFS=$'\t' read -r id skip kinds name <<< "$l"
+    [[ -z "$id" ]] && continue
+    if [[ "$skip" == "light gun" ]]; then
+      guns+=("${name} (${id/_/:})")
+      continue
+    fi
+    [[ "$kinds" == - ]] && kinds=""
+    items+=("$id" "${name:0:40}  ${id/_/:}${kinds:+  [${kinds}]}" "$([[ "$skip" == listed ]] && echo on || echo off)")
+  done
+  local text="SAM never reads the devices you tick: they neither start nor stop SAM. Use it for a device that sends input all the time."
+  if (( ${#guns[@]} )); then
+    text+="\n\nLight guns, always ignored: ${guns[*]}"
+  fi
+  if (( ${#items[@]} == 0 )); then
+    dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ Ignore input devices ]" \
+           --msgbox "${text}\n\nNo other input devices found. Connect the device and open this again." 0 0
+    clear
+    return
+  fi
+  dialog --clear --ascii-lines --no-tags --separate-output --backtitle "Super Attract Mode" \
+         --title "[ Ignore input devices ]" --ok-label "Save" --cancel-label "Back" \
+         --checklist "${text}" 0 0 0 "${items[@]}" 2> "${sam_menu_file}" || { clear; return; }
+  mapfile -t sel < "${sam_menu_file}"
+  clear
+  samini_mod ignore_input_devices "$(IFS=,; echo "${sel[*]}")"
+}
+
 # Maintenance: updates, game lists, the ini file, reset and uninstall.
 function menu_maintenance() {
   local rc choice
@@ -970,7 +1487,7 @@ function menu_maintenance() {
     dialog --clear --ascii-lines --no-tags --backtitle "Super Attract Mode" --title "[ Maintenance ]" \
            --ok-label "Select" --cancel-label "Back" --menu "Keep SAM up to date and tidy" 0 0 0 \
              update           "Update SAM (branch: ${branch:-main})" \
-             update_beta      "Update to Beta (test branch)" \
+             menu_branch      "Choose the update branch (main, test, main-pre-samd)" \
              menu_reset       "Game lists, reset, reinstall, uninstall" \
              menu_inieditor   "Edit MiSTer_SAM.ini by hand" \
       2> "${sam_menu_file}"
@@ -979,14 +1496,46 @@ function menu_maintenance() {
     (( rc != 0 )) && return
     case "$choice" in
       update) export SAM_RETURN_MENU=1; parse_cmd update; return ;;
-      update_beta)
-        if [[ "${branch:-main}" != main && "${branch}" != test ]]; then
-          dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ Update to Beta ]" \
-                 --yesno "You are on the ${branch} branch. Switching to test replaces it with the current beta.\n\nSwitch to test?" 0 0 || continue
-        fi
-        samini_mod branch test; branch="test"; export SAM_RETURN_MENU=1; sam_update; return ;;
+      menu_branch) menu_branch && return ;;
       *) "$choice" ;;
     esac
+  done
+}
+
+# menu_branch picks the GitHub branch Update SAM installs from (the ini's
+# branch key): main, test or main-pre-samd (Christoph, 2026-12-17: only
+# these three). A branch is checked for MiSTer_SAM_on.sh before it is
+# saved, so a deleted branch never leaves SAM updating from nothing.
+# Returns 0 when it switched and updated, 1 when the user backed out.
+function menu_branch() {
+  local cur="${branch:-main}" choice rc b
+  local -a items=()
+  for b in "main:the release" "test:the beta, newest changes" "main-pre-samd:main before samd"; do
+    items+=("${b%%:*}" "${b%%:*}: ${b#*:}$([[ ${cur} == "${b%%:*}" ]] && echo '  <- now')")
+  done
+  while true; do
+    dialog --clear --ascii-lines --no-tags --backtitle "Super Attract Mode" --title "[ Update branch ]" \
+           --ok-label "Select" --cancel-label "Back" --default-item "${cur}" \
+           --menu "Update SAM installs from this branch. Now: ${cur}" 0 0 0 "${items[@]}" 2> "${sam_menu_file}"
+    rc=$? choice=$(<"${sam_menu_file}")
+    clear
+    (( rc != 0 )) && return 1
+    dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ Update branch ]" \
+           --infobox "Checking ${choice}..." 0 0
+    if ! curl --insecure --connect-timeout 10 --max-time 20 --silent --fail --location --head -o /dev/null \
+         "https://raw.githubusercontent.com/mrchrisster/MiSTer_SAM/${choice}/MiSTer_SAM_on.sh"; then
+      dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ Update branch ]" \
+             --msgbox "${choice} has no SAM to install (no MiSTer_SAM_on.sh there), or GitHub could not be reached.\n\nThe branch stays ${cur}." 0 0
+      continue
+    fi
+    dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ Update branch ]" \
+           --yesno "Switch SAM's update branch from ${cur} to ${choice} and update now?\n\nYour MiSTer_SAM.ini and game lists are kept." 0 0 || continue
+    clear
+    samini_mod branch "${choice}"
+    branch="${choice}"
+    export SAM_RETURN_MENU=1
+    sam_update
+    return 0
   done
 }
 
@@ -1012,11 +1561,6 @@ function menu_settings() {
     case "${choice,,}" in
       menu_rating)
         menu_rating
-        ;;
-      update_beta)
-        samini_mod branch test
-        branch="test"
-        sam_update
         ;;
       *)
         parse_cmd "${choice,,}"
@@ -1049,9 +1593,14 @@ function menu_rating() {
 #-------------------------------------------------------------------------------
 # ALL SETTINGS: one line per ini key, every menu feature as a switch or value
 #-------------------------------------------------------------------------------
-# key|kind|choices|label   kind: bool, num, choice (choices space separated)
+# key|kind|choices|label   kind: bool, num, choice (choices space separated),
+# text (choices: the input box's hint)
 SAM_SETTINGS=(
-  "mode|choice|normal goat bestof m82 video commercials|Game mode (video: SAM video; commercials: then their game)"
+  "mode|choice|normal goat bestof favorites timemachine consolewars samegame saturday arcadenight sportsbar hiddengems holidays christmas halloween valentine lunarnewyear summer m82 video commercials commercialsonly|Game mode (video: SAM video; commercials: then their game; commercialsonly: no games)"
+  "timemachine_years|text|Empty for every year, or 1991, 1985-1995, 1980s|Time Machine years"
+  "timemachine_games|num||Time Machine games a year"
+  "consolewars_match|text|Empty for every rivalry, or two systems: genesis,snes|Console Wars match"
+  "consolewars_games|num||Console Wars games a match"
   "samtimeout|num||Idle seconds before SAM starts"
   "gametimer|num||Seconds per game"
   "menuonly|bool||Start SAM only from the menu"
@@ -1170,14 +1719,22 @@ function edit_setting() { # edit_setting key
              --menu "Now: ${val:-default}" 0 0 0 "${opts[@]}" 2> "${sam_menu_file}" || return
       new=$(<"${sam_menu_file}")
       [[ "$k" == arcadeorient && "$new" == all ]] && new=""
-      if [[ "$k" == mode && ( "$new" == video || "$new" == commercials ) ]]; then
+      if [[ "$k" == mode && ( "$new" == video || "$new" == commercials || "$new" == commercialsonly || "$new" == saturday ) ]]; then
         enable_samvideo || return   # installs the H264 player if needed
       fi
       samini_mod "$k" "$new"
       [[ "$k" == rating ]] && samini_mod kids_safe No
       ;;
+    text)
+      dialog --clear --ascii-lines --title "[ $label ]" --inputbox "${ch}\n\nNow: ${val:-(empty)}" 0 50 "$val" \
+        2> "${sam_menu_file}" || return
+      new=$(tr -d '"' < "${sam_menu_file}")
+      samini_mod "$k" "$new"
+      ;;
     num)
-      dialog --clear --ascii-lines --title "[ $label ]" --inputbox "Seconds (now ${val:-default}):" 0 40 "$val" \
+      local unit="Seconds"
+      [[ "$k" == *_games ]] && unit="Games"
+      dialog --clear --ascii-lines --title "[ $label ]" --inputbox "${unit} (now ${val:-default}):" 0 40 "$val" \
         2> "${sam_menu_file}" || return
       new=$(<"${sam_menu_file}")
       if [[ ! "$new" =~ ^[0-9]+$ ]]; then
@@ -1347,6 +1904,7 @@ Please configure your controller in the main menu instead of using Play Current 
              disablelistenkey  "Disable Keyboard detection" \
              enablelistenmouse "Enable Mouse detection" \
              disablelistenmouse "Disable Mouse detection" \
+             ignoredevices     "Ignore input devices (light guns, ...)" \
              -----             "-----------------------------" \
              enabledebug       "Enable Debug" \
              disabledebug      "Disable Debug" \
@@ -1371,6 +1929,7 @@ Please configure your controller in the main menu instead of using Play Current 
       disablelistenkey)  samini_mod listenkeyboard No              ;;
       enablelistenmouse) samini_mod listenmouse Yes                ;;
       disablelistenmouse) samini_mod listenmouse No                ;;
+      ignoredevices)     menu_ignoredevices; continue              ;;
       enabledebug)       samini_mod samdebug Yes                   ;;
       disabledebug)      samini_mod samdebug No                    ;;
       enabledebuglog)    samini_mod samdebuglog Yes                ;;
@@ -1546,7 +2105,7 @@ function menu_resetini() {
         music_set No
         ;;
       samvideo)
-        [[ "$(ini_get mode)" == video || "$(ini_get mode)" == commercials ]] && samini_mod mode normal
+        [[ "$(ini_get mode)" == video || "$(ini_get mode)" == commercials || "$(ini_get mode)" == commercialsonly ]] && samini_mod mode normal
         ;;
       m82)
         [[ "$(ini_get mode)" == m82 ]] && samini_mod mode normal
