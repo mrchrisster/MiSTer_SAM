@@ -203,7 +203,8 @@ function menu_preset_season() {
          --msgbox "${text}\n\nSystems with more of them come up more often. Your corelist, rating and exclusion settings still apply. Your own list: SAM_Seasonal/<core>_${season}_custom.txt." \
          0 0
   samini_mod mode "${season}"
-  get_seasonal_lists
+  # Fetched once; Update SAM keeps them current.
+  [[ -s "${mrsampath}/SAM_Seasonal/index.txt" ]] || get_seasonal_lists
   tmp_reset
   sam_menu_start; return
 }
