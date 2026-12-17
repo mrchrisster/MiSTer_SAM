@@ -20,7 +20,25 @@ import (
 // Titles the user doesn't have are left out. The result keeps the list's
 // order.
 func BestOf(text string, games []string) []string {
-	byKey := map[string][]string{}
+	ix := NewIndex(games)
+	var out []string
+	seen := map[string]bool{}
+	for _, line := range strings.Split(text, "\n") {
+		if g := ix.match(line, seen); g != "" {
+			seen[g] = true
+			out = append(out, g)
+		}
+	}
+	return out
+}
+
+// Index finds a list line's game in a game list without walking the
+// list each time (Time Machine and Same Game match line by line).
+type Index map[string][]string
+
+// NewIndex indexes games by the keys a game answers to.
+func NewIndex(games []string) Index {
+	byKey := Index{}
 	for _, g := range games {
 		if g = strings.TrimSpace(g); g == "" {
 			continue
@@ -29,25 +47,39 @@ func BestOf(text string, games []string) []string {
 			byKey[k] = append(byKey[k], g)
 		}
 	}
-	var out []string
-	seen := map[string]bool{}
-	for _, line := range strings.Split(text, "\n") {
-		line = strings.TrimSpace(strings.TrimRight(line, "\r"))
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		var cands []string
-		for _, name := range strings.Split(line, "|") {
-			if k := TitleKey(name); k != "" {
-				cands = append(cands, byKey[k]...)
-			}
-		}
-		if g := bestCopy(cands, seen); g != "" {
-			seen[g] = true
-			out = append(out, g)
+	return byKey
+}
+
+// Match is a list line's game, the copy BestOf would choose, or "".
+func (ix Index) Match(line string) string { return ix.match(line, nil) }
+
+func (ix Index) match(line string, taken map[string]bool) string {
+	line = strings.TrimSpace(strings.TrimRight(line, "\r"))
+	if line == "" || strings.HasPrefix(line, "#") || GroupHeader(line) != "" {
+		return ""
+	}
+	var cands []string
+	for _, name := range strings.Split(line, "|") {
+		if k := TitleKey(name); k != "" {
+			cands = append(cands, ix[k]...)
 		}
 	}
-	return out
+	return bestCopy(cands, taken)
+}
+
+// SplitExtras splits a list into its own titles and its extras, the lines
+// starting with "~" (a seasonal list's wintry games: they play less often
+// than the season's own). The "~" is taken off.
+func SplitExtras(text string) (main, extras string) {
+	var m, e strings.Builder
+	for _, line := range strings.Split(text, "\n") {
+		if t := strings.TrimSpace(line); strings.HasPrefix(t, "~") {
+			e.WriteString(strings.TrimSpace(t[1:]) + "\n")
+		} else {
+			m.WriteString(line + "\n")
+		}
+	}
+	return m.String(), e.String()
 }
 
 // BestOfCount is the number of titles in a best-of list.
@@ -55,7 +87,7 @@ func BestOfCount(text string) int {
 	n := 0
 	for _, line := range strings.Split(text, "\n") {
 		line = strings.TrimSpace(line)
-		if line != "" && !strings.HasPrefix(line, "#") {
+		if line != "" && !strings.HasPrefix(line, "#") && GroupHeader(line) == "" {
 			n++
 		}
 	}

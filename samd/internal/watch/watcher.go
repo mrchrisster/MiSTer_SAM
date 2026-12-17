@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -49,7 +50,9 @@ type Watcher struct {
 	cfg      Config
 	p        input.Paths
 	mappings input.Mappings
-	custom   bool // sam_controllers.custom.json exists
+	custom   bool                    // sam_controllers.custom.json exists
+	allPads  map[input.Action]string // the menu's setup for every gamepad (custom "all")
+	keys     map[string]string       // keyboard key name -> activity text
 
 	mu       sync.Mutex
 	lastSent map[Kind]time.Time
@@ -86,12 +89,6 @@ func New(cfg Config) *Watcher {
 
 // Run watches until ctx is cancelled, then waits for every reader to stop.
 func (w *Watcher) Run(ctx context.Context) error {
-	var err error
-	w.mappings, err = input.LoadMappings(w.p.J(w.cfg.SamDir))
-	w.custom = input.HasCustom(w.p.J(w.cfg.SamDir))
-	if err != nil {
-		w.cfg.Log("controller maps: %v (using defaults)", err)
-	}
 	if !w.cfg.DryRun {
 		w.cfg.Activity.Clear()
 	}
@@ -103,6 +100,8 @@ func (w *Watcher) Run(ctx context.Context) error {
 	if err := w.watchHotplug(ctx, &wg, changes); err != nil {
 		w.cfg.Log("hotplug watch unavailable: %v", err)
 	}
+	wg.Add(1)
+	go func() { defer wg.Done(); w.customChanges(ctx, changes) }()
 	wg.Add(1)
 	go func() { defer wg.Done(); w.remoteLog(ctx) }()
 	wg.Add(1)
@@ -142,10 +141,56 @@ func (w *Watcher) Run(ctx context.Context) error {
 	}
 }
 
-// signature names the controllers and keyboards the watcher would read.
+// loadMappings reads the controller maps again: every scan, so buttons
+// set in the menu (sam_controllers.custom.json) count without a restart.
+func (w *Watcher) loadMappings() {
+	var err error
+	w.mappings, err = input.LoadMappings(w.p.J(w.cfg.SamDir))
+	w.custom = input.HasCustom(w.p.J(w.cfg.SamDir))
+	w.keys = input.LoadKeys(w.p.J(w.cfg.SamDir))
+	w.allPads = input.LoadAllPads(w.p.J(w.cfg.SamDir))
+	if err != nil {
+		w.cfg.Log("controller maps: %v (using defaults)", err)
+	}
+}
+
+// customStamp is the custom map file's size and time, "" when there is none.
+func (w *Watcher) customStamp() string {
+	st, err := os.Stat(w.p.J(w.cfg.SamDir + "/sam_controllers.custom.json"))
+	if err != nil {
+		return ""
+	}
+	return fmt.Sprintf("%d@%d", st.Size(), st.ModTime().UnixNano())
+}
+
+// customChanges asks for a rescan when the custom map file changes (the
+// menu's "Set up gamepad buttons" writes it). A look every 2 s costs nothing.
+func (w *Watcher) customChanges(ctx context.Context, changes chan<- struct{}) {
+	last := w.customStamp()
+	t := time.NewTicker(2 * time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		if now := w.customStamp(); now != last {
+			last = now
+			select {
+			case changes <- struct{}{}:
+			default:
+			}
+		}
+	}
+}
+
+// signature names the controllers and keyboards the watcher would read,
+// and the custom map file's stamp.
 func (w *Watcher) signature() string {
 	devs, _ := w.p.LoadDevices()
 	var b strings.Builder
+	b.WriteString(w.customStamp() + ";")
 	for _, pad := range input.Pads(devs, w.cfg.Ignore) {
 		fmt.Fprintf(&b, "%s=%s;", pad.Node, pad.Device.ID())
 	}
@@ -172,6 +217,7 @@ func drain(c chan struct{}) {
 
 func (w *Watcher) startDevices(ctx context.Context, wg *sync.WaitGroup) string {
 	w.gone.Store(0)
+	w.loadMappings()
 	sig := w.signature()
 	devs, err := w.p.LoadDevices()
 	if err != nil {
@@ -222,9 +268,14 @@ func (w *Watcher) pad(ctx context.Context, pad input.Pad, m input.Mapping, own b
 	if names == nil {
 		names = &input.Names{}
 	}
-	names.MiSTer = input.MisterLabels(w.p.Root, pad.Device.Vendor, pad.Device.Product)
+	names.MiSTer = input.MisterLabels(w.p.Root, pad.Device)
 	if !own {
 		if mm, ok := input.WithMiSTer(m, names); ok {
+			m = mm
+		}
+		// The menu's setup for all gamepads wins over MiSTer's Start and
+		// Select; a pad's own entry wins over both.
+		if mm, ok := input.WithLabels(m, names, w.allPads); ok {
 			m = mm
 		}
 	}
@@ -252,6 +303,13 @@ func (w *Watcher) pad(ctx context.Context, pad input.Pad, m input.Mapping, own b
 	}
 }
 
+// The keyboard's SAM keys (w.keys, from input.LoadKeys): by default the
+// SAM controller's, on the MiSTer's own keyboard while SAM shows a game
+// (2026-12, asked by users): Enter or P plays the game, N skips, B goes
+// back, I ignores the game for good and skips, M mutes or unmutes; the menu's Controls can
+// change them (the custom file's "keyboard" entry). Any other key is "any
+// other button" (Space does not pause: asked 2026-12-17).
+
 // rawReader treats any data from a hidraw node or the mouse as activity.
 // Closing the file on cancel unblocks the read.
 func (w *Watcher) rawReader(ctx context.Context, node string, k Kind, text string, every time.Duration) {
@@ -265,13 +323,23 @@ func (w *Watcher) rawReader(ctx context.Context, node string, k Kind, text strin
 	defer f.Close()
 	buf := make([]byte, 256)
 	var held []byte
+	var layout *input.KeyLayout
+	if k == Keyboard {
+		// Where this keyboard's reports carry its keys (report ids, n-key
+		// rollover); nil: the 8-byte boot report is assumed.
+		layout = input.ReadKeyLayout(w.p.J("/sys/class/hidraw/" + filepath.Base(node) + "/device/report_descriptor"))
+	}
 	for {
 		n, err := f.Read(buf)
 		if n > 0 {
 			what := node
 			if k == Keyboard {
 				var key string
-				key, held = input.NewKey(buf[:n], held)
+				if layout != nil {
+					key, held = layout.NewKey(buf[:n], held)
+				} else {
+					key, held = input.NewKey(buf[:n], held)
+				}
 				if key == "" {
 					// a release, or a report that is not a boot keyboard's
 					if held != nil {
@@ -279,6 +347,11 @@ func (w *Watcher) rawReader(ctx context.Context, node string, k Kind, text strin
 					}
 				} else {
 					what += " [" + key + "]"
+				}
+				if t := w.keys[key]; t != "" {
+					// A named key acts at once, whatever came just before.
+					w.report(k, t, what)
+					continue
 				}
 			}
 			w.reportEvery(k, text, what, every)

@@ -338,6 +338,7 @@ function init_data() {
 		amiga_blacklist.txt
 		arcade_blacklist.txt
 		fds_blacklist.txt
+		gb_blacklist.txt
 		gba_blacklist.txt
 		genesis_blacklist.txt
 		megacd_blacklist.txt
@@ -348,6 +349,7 @@ function init_data() {
 		s32x_blacklist.txt
 		sms_blacklist.txt
 		snes_blacklist.txt
+		stv_blacklist.txt
 		tgfx16_blacklist.txt
 		tgfx16cd_blacklist.txt
 	)
@@ -1216,13 +1218,34 @@ function samd_migrate_mode() {
 	if grep -q '^mode=' "${ini}"; then
 		samini_mod mode "${m}" "${ini}"
 	else
-		printf '\n# Game mode: normal, goat, bestof, favorites, m82, video or commercials (set by the Game Modes menu)\nmode="%s"\n' "${m}" >> "${ini}"
+		printf '\n# Game mode: normal, goat, bestof, favorites, a themed mode, a season, m82, video, commercials or commercialsonly (set by the Game Modes menu)\nmode="%s"\n' "${m}" >> "${ini}"
 	fi
 	sync
 }
 
+# samd_stale: the running engine is not the samd on the card. update_all
+# and Update SAM replace the file, but the engine started before keeps
+# running the old one until a reboot (2026-12-17: a user had the new keys
+# on the card and the old engine reading their keyboard).
+function samd_stale() {
+	local disk run
+	disk=$("${samd_bin}" version 2>/dev/null)
+	[[ "$("${samd_bin}" status 2>/dev/null)" =~ \"version\":\"([^\"]*)\" ]] && run=${BASH_REMATCH[1]}
+	[[ -n "${disk}" && -n "${run}" && "${disk}" != "${run}" ]]
+}
+
 function samd_daemon() {
-	samd_running && return 0
+	if samd_running; then
+		# An old engine: restart it, unless a session is playing (the next
+		# start or the menu does it then).
+		if samd_stale && ! samd_playing; then
+			echo "$(date +%T) samd: the running engine is not the one on the card: restarting" >> "${samd_log}" 2>/dev/null
+			killall -q samd 2>/dev/null
+			for _ in $(seq 1 30); do pidof samd >/dev/null || break; sleep 0.1; done
+		else
+			return 0
+		fi
+	fi
 	autoplay_check
 	samd_migrate_mode
 	music_upgrade
@@ -1317,7 +1340,8 @@ function samd_h264_player() {
 	sync
 }
 
-# samd_mode_lists fetches the lists a game mode needs (GOAT, M82) if a
+# samd_mode_lists fetches the lists a game mode needs (GOAT, M82, Best of,
+# the seasons) if a
 # fresh install or a reset left them out.
 function samd_mode_lists() {
 	local ini="/media/fat/Scripts/MiSTer_SAM.ini" mode f
@@ -1326,6 +1350,15 @@ function samd_mode_lists() {
 		goat) f=sam_goat_list.txt ;;
 		m82)  f=m82_list.txt ;;
 		bestof) [ -s "${mrsampath}/SAM_Bestof/index.txt" ] || get_bestof_lists; return 0 ;;
+		halloween|christmas|valentine|lunarnewyear|summer)
+			ls "${mrsampath}/SAM_Seasonal/"*"_${mode,,}.txt" &>/dev/null || get_seasonal_lists; return 0 ;;
+		holidays)
+			ls "${mrsampath}/SAM_Seasonal/"*_summer.txt &>/dev/null || get_seasonal_lists
+			[ -s "${mrsampath}/SAM_Bestof/index.txt" ] || get_bestof_lists; return 0 ;;
+		timemachine|consolewars|samegame|saturday|arcadenight|sportsbar|hiddengems)
+			[ -s "${mrsampath}/SAM_Themes/index.txt" ] || get_theme_lists
+			[ "${mode,,}" == consolewars ] && { [ -s "${mrsampath}/SAM_Bestof/index.txt" ] || get_bestof_lists; }
+			return 0 ;;
 		*) return 0 ;;
 	esac
 	[ -s "${gamelistpath}/${f}" ] && return 0
@@ -1343,7 +1376,7 @@ function samd_video_setup() {
 	mode=$(sed -n 's/^mode="\{0,1\}\([^"]*\).*/\1/p' "${ini}" 2>/dev/null | head -1)
 	sv=$(sed -n 's/^samvideo="\{0,1\}\([^"]*\).*/\1/p' "${ini}" 2>/dev/null | head -1)
 	case "${mode,,}" in
-		video|commercials) ;;
+		video|commercials|commercialsonly|saturday) ;;
 		"") [[ "${sv,,}" == yes ]] || return 0 ;;
 		*) return 0 ;;
 	esac
@@ -1413,6 +1446,7 @@ function parse_cmd() {
     status)             samd_cmd status ;;
     
     enable)             env_check enable; sam_enable ;;
+    setup)              env_check; sam_menu ;;
     disable)            sam_cleanup; sam_disable ;;
     ignore)             samd_cmd ignore ;;
     pause)              samd_cmd pause ;;
@@ -2419,7 +2453,18 @@ function sam_start() {
 	samd_cmd stop &>/dev/null
 	echo "Starting SAM."
 	local out
-	if ! out=$(samd_cmd start ${core} 2>&1); then
+	if (( MENU_LOADED == 1 )); then
+		# From the menu: say what SAM is doing until the first game takes
+		# the screen. With no game lists yet (a new install) the first game
+		# waits for its system's scan, which can take minutes with a mode
+		# whose first systems have none of its games (Christoph, 2026-12-17).
+		samd_start_from_menu ${core}
+		out="$(<"${sam_start_out}")"
+	else
+		out=$(samd_cmd start ${core} 2>&1)
+		(( $? == 0 )) && sam_start_rc=0 || sam_start_rc=1
+	fi
+	if (( sam_start_rc != 0 )); then
 		echo "${out}" >&2
 		# From the menu, say why instead of nothing happening.
 		if (( MENU_LOADED == 1 )); then
@@ -2435,6 +2480,58 @@ function sam_start() {
 	if (( MENU_LOADED == 1 )) && [[ "$(tty 2>/dev/null)" != /dev/pts/* ]]; then
 		exit 0
 	fi
+}
+
+
+declare -g sam_start_out="/tmp/.sam_start_out"
+declare -gi sam_start_rc=0
+
+# samd_status_has KEY: samd's status (JSON) shows the key's value set:
+# "game" (a game or video plays), "stopped_error".
+function samd_status_has() {
+	samd_cmd status 2>/dev/null | grep -q "\"$1\":\""
+}
+
+# samd_start_from_menu [core]: samd start, with "Starting SAM..." on the
+# screen, then "Building game lists..." until the first game shows (samd
+# start itself gives up waiting after 20 s; this waits on, up to 15
+# minutes). Sets sam_start_rc; samd start's output is in sam_start_out.
+function samd_start_from_menu() {
+	local t=0 shown="" since st at
+	since=$(date +%s)
+	dialog --ascii-lines --backtitle "Super Attract Mode" --title "[ Starting SAM ]" \
+	       --infobox "\n  Starting SAM...  \n" 5 30
+	samd_cmd start "$@" >"${sam_start_out}" 2>&1 &
+	local spid=$!
+	while kill -0 "${spid}" 2>/dev/null; do
+		sleep 0.5; t=$((t + 1))
+		if [[ -z "${shown}" ]] && (( t >= 4 )); then
+			samd_building_box; shown=1
+		fi
+	done
+	wait "${spid}" && sam_start_rc=0 || sam_start_rc=1
+	(( sam_start_rc == 0 )) || return
+	# Started; no game yet while the lists build: wait for it here.
+	while (( t < 1800 )) && ! samd_status_has game; do
+		if ! samd_cmd status 2>/dev/null | grep -q '"active":true'; then
+			# The session ended: an error ("no core has a playable game")
+			# or a stop from elsewhere.
+			st=$(samd_cmd status 2>/dev/null)
+			at=$(sed -n 's/.*"stopped_at":\([0-9]*\).*/\1/p' <<<"${st}")
+			if [[ "${st}" == *'"stopped_error":"'* ]] && (( ${at:-0} >= since )); then
+				sed -n 's/.*"stopped_error":"\([^"]*\)".*/SAM stopped: \1/p' <<<"${st}" >"${sam_start_out}"
+				sam_start_rc=1
+			fi
+			return
+		fi
+		[[ -n "${shown}" ]] || { samd_building_box; shown=1; }
+		sleep 0.5; t=$((t + 1))
+	done
+}
+
+function samd_building_box() {
+	dialog --ascii-lines --backtitle "Super Attract Mode" --title "[ Starting SAM ]" \
+	       --infobox "\nBuilding game lists...\n\nSAM is looking for the games on your storage. The first game starts as soon as one is found: on a first start this can take a few minutes.\n" 10 52
 }
 
 
@@ -2621,7 +2718,7 @@ function autoplay_log() {
 }
 
 # autoplay_check makes Autoplay what the user chose. Line there: on, and
-# recorded so. Missing: put back when the ini says Yes (another program
+# recorded so, unless the ini says No (then the line goes). Missing: put back when the ini says Yes (another program
 # took it out), left off for No; with nothing recorded (an install from
 # before the ini had autoplay=), the menu (autoplay_check ask) asks once.
 # A line the boot cannot run (Windows line endings) is repaired unless the
@@ -2634,7 +2731,14 @@ function autoplay_check() {
 	st=$(autoplay_state)
 	case "${st}" in
 		on)
-			[ "${want}" = yes ] || autoplay_record Yes
+			# The ini says No (the menu's Disable, or edited by hand): the
+			# user's choice wins and the line goes. It used to be recorded
+			# Yes here instead, which turned Autoplay back on (2026-12-17).
+			if [ "${want}" = no ]; then
+				autoplay_rewrite remove && autoplay_log "autoplay=\"No\" in the ini: SAM's line taken out of ${userstartup}"
+			else
+				[ "${want}" = yes ] || autoplay_record Yes
+			fi
 			;;
 		broken)
 			[ "${want}" = no ] && return 0
@@ -3595,6 +3699,48 @@ function get_bestof_lists() {
 	done < "${dir}/index.txt"
 }
 
+# get_seasonal_lists fetches the seasonal modes' lists (Halloween,
+# Christmas): SAM_Seasonal/index.txt names them, <core>_<season>.txt. The
+# user's own <core>_<season>_custom.txt files are never touched.
+function get_seasonal_lists() {
+	local dir="${mrsampath}/SAM_Seasonal" f
+	echo "Checking the seasonal lists..."
+	# Santa checks his twice (Christoph, 2026-12-17): said when the check
+	# takes a while, never on a quick one.
+	( sleep 3; echo "Checking them twice..." ) &
+	local twice=$!
+	mkdir -p "${dir}"
+	check_and_update "${raw_base}/.MiSTer_SAM/SAM_Seasonal/index.txt" /tmp/seasonal_index.txt "${dir}/index.txt" "seasonal index" >/dev/null
+	if [ ! -s "${dir}/index.txt" ]; then
+		kill "${twice}" 2>/dev/null; wait "${twice}" 2>/dev/null
+		echo "Error: could not fetch the seasonal lists." >&2
+		return 1
+	fi
+	while IFS= read -r f; do
+		f=${f%$'\r'}
+		[[ "${f}" =~ ^[a-z0-9]+_(halloween|christmas|valentine|lunarnewyear|summer)\.txt$ ]] || continue
+		check_and_update "${raw_base}/.MiSTer_SAM/SAM_Seasonal/${f}" "/tmp/${f}" "${dir}/${f}" "${f}" >/dev/null
+	done < "${dir}/index.txt"
+	kill "${twice}" 2>/dev/null; wait "${twice}" 2>/dev/null
+	return 0
+}
+
+# get_theme_lists fetches the themed modes' lists (Time Machine, Sports
+# Bar...): SAM_Themes/index.txt names them, <core>_<theme>.txt. The user's
+# own <core>_<theme>_custom.txt files are never touched.
+function get_theme_lists() {
+	local dir="${mrsampath}/SAM_Themes" f
+	echo "Checking the themed mode lists..."
+	mkdir -p "${dir}"
+	check_and_update "${raw_base}/.MiSTer_SAM/SAM_Themes/index.txt" /tmp/themes_index.txt "${dir}/index.txt" "themes index" >/dev/null
+	[ -s "${dir}/index.txt" ] || { echo "Error: could not fetch the themed mode lists." >&2; return 1; }
+	while IFS= read -r f; do
+		f=${f%$'\r'}
+		[[ "${f}" =~ ^[a-z0-9]+_(timemachine|samegame|saturday|arcadenight|sportsbar|hiddengems)\.txt$ ]] || continue
+		check_and_update "${raw_base}/.MiSTer_SAM/SAM_Themes/${f}" "/tmp/${f}" "${dir}/${f}" "${f}" >/dev/null
+	done < "${dir}/index.txt"
+}
+
 function get_ratedlist() {
 	echo "Checking the kids and mature rating lists..."
 
@@ -3743,7 +3889,7 @@ function sam_update() { # sam_update (next command)
 		# by every update, whatever the mode: SAM's player build when it
 		# changed, the commercial lists (small) always.
 		case "${mode,,}" in
-			video|commercials) get_samvideo ;;
+			video|commercials|commercialsonly) get_samvideo ;;
 			*)
 				[ -x "${h264_player}" ] && samd_h264_player
 				[ -f "${mrsampath}/SAM_Gamelists/nes_tvc.txt" ] && get_tvc_lists
@@ -3764,6 +3910,8 @@ function sam_update() { # sam_update (next command)
 		# The best-of lists: kept current once installed (Best of mode
 		# fetches them the first time).
 		[ -f "${mrsampath}/SAM_Bestof/index.txt" ] && get_bestof_lists
+		[ -f "${mrsampath}/SAM_Seasonal/index.txt" ] && get_seasonal_lists
+		[ -f "${mrsampath}/SAM_Themes/index.txt" ] && get_theme_lists
 		get_samstuff MiSTer_SAM_off.sh /media/fat/Scripts
 		# Super_Attract_Mode_Setup.sh and _Start.sh replaced MiSTer_SAM_start.sh
 		# (2026-12): names new users find in Scripts. update_all drops the

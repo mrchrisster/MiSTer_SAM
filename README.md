@@ -83,6 +83,19 @@ Favorites** in the SAM menu's game modes, or set `mode="favorites"` in `MiSTer_S
 Keep your Favorites somewhere else? List the folders in `favorites_dir`.
 **[Read more](docs/manual/game-modes.md#favorites)**
 
+### 🎃 Holidays and seasons
+
+Only the games that fit the season, hand-picked for each system: Christmas, Halloween,
+Valentine's, the Lunar New Year and Summer, or **Holidays**, which follows the calendar.
+**[Read more](docs/manual/game-modes.md#holidays-and-seasons)**
+
+### ⏳ Themed modes
+
+**Time Machine** (one year at a time, then the next), **Console Wars** (Genesis vs SNES,
+game for game), **Same Game, Every System**, **Saturday Morning** (cartoon games and
+commercials), **Arcade Night**, **Sports Bar** and **Hidden Gems**.
+**[Read more](docs/manual/game-modes.md#themed-modes)**
+
 ![The SAM main menu](docs/images/menu_main.png)
 
 </td>
@@ -124,8 +137,9 @@ bash, Python and tmux helpers. You get the same SAM, with a lot more polish:
 
 - The easiest way: run `update_all.sh`, open its menu, select **Tools & Scripts** and enable
   **MiSTer Super Attract Mode**. After update_all runs, run `Super_Attract_Mode_Setup.sh`
-  from the **Scripts** menu once: it finishes the install, turns on autoplay and starts
-  SAM. Once autoplay is on, it opens the SAM menu instead. (Rather start SAM only by hand? Skip it and use `Super_Attract_Mode_Start.sh`.)
+  from the **Scripts** menu once: it finishes the install and opens the SAM menu, which asks
+  once whether SAM should start by itself when the MiSTer is idle (autoplay). To start SAM
+  by hand, run `Super_Attract_Mode_Start.sh` whenever you want it.
 
 or
 
@@ -152,8 +166,9 @@ and SAM starts. Want it now? Run `Super_Attract_Mode_Start.sh` from the Scripts 
 | Anything else | SAM stops and the MiSTer menu comes back |
 
 To change settings, run `MiSTer_SAM_on.sh` from the Scripts menu: it opens the
-[SAM menu](docs/manual/menu.md). On a CRT the menu needs a small
-[MiSTer.ini change](docs/manual/menu.md#the-menu-on-a-crt).
+[SAM menu](docs/manual/menu.md). On a CRT, the best way to see the menu is
+`fb_terminal=2` in `MiSTer.ini`, which sizes MiSTer's Linux console for a 15/31 kHz
+analog screen ([details](docs/manual/menu.md#the-menu-on-a-crt)).
 
 ## M82 mode
 
@@ -170,7 +185,7 @@ whose name contains "M82 Game". **[Read more](docs/manual/m82.md)**
 - **Autoplay**: SAM starts by itself when the MiSTer is idle on the menu, or also
   inside a core you left alone, if you like.
 - **Game modes**: Normal, [TV Commercials](docs/manual/commercials.md),
-  [GOAT](docs/manual/goat.md), [Best of](docs/manual/bestof.md), [Favorites](docs/manual/game-modes.md#favorites), 80s, [Kids Safe](docs/manual/kids-safe.md), Mature
+  [GOAT](docs/manual/goat.md), [Best of](docs/manual/bestof.md), [Favorites](docs/manual/game-modes.md#favorites), [Time Machine, Console Wars and more themes](docs/manual/game-modes.md#themed-modes), [Holidays and seasons](docs/manual/game-modes.md#holidays-and-seasons), 80s, [Kids Safe](docs/manual/kids-safe.md), Mature
   TurboGrafx-CD, the NES **M82** store kiosk and **Game Roulette**
   ([all modes](docs/manual/game-modes.md)).
 - **Every core plays in turn**: each system gets a turn before any repeats, and no

@@ -14,7 +14,6 @@ import (
 
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/control"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/daemon"
-	"github.com/mrchrisster/MiSTer_SAM/samd/internal/ini"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/search"
 )
 
@@ -41,7 +40,7 @@ type ctrl struct {
 	searched  string // the query the results are for
 	findErr   string // why the last search failed
 	warm      func() // has samd load the game lists ahead of a search
-	debug     bool   // the full samd log (samdebug=yes, or the d key)
+	debug     bool   // the full samd log (the d key)
 	color     bool   // ANSI colours (a terminal, NO_COLOR unset)
 }
 
@@ -370,7 +369,11 @@ func cutButton(s string) (string, string) {
 // modeNames are how the controller names SAM's modes.
 var modeNames = map[string]string{
 	"normal": "Normal", "roulette": "Game Roulette", "goat": "GOAT", "bestof": "Best of", "favorites": "Favorites", "m82": "M82",
+	"halloween": "Halloween", "christmas": "Christmas", "valentine": "Valentine's", "lunarnewyear": "Lunar New Year", "summer": "Summer",
+	"holidays": "Holidays", "timemachine": "Time Machine", "consolewars": "Console Wars", "samegame": "Same Game",
+	"saturday": "Saturday Morning", "arcadenight": "Arcade Night", "sportsbar": "Sports Bar", "hiddengems": "Hidden Gems",
 	"video": "Video", "commercials": "Commercials",
+	"commercialsonly": "Commercials only",
 }
 
 // cornerItem is one line of the top right corner: a label, a value, and
@@ -950,10 +953,9 @@ func cmdController() error {
 	}}
 	c.warm = func() { go c.call(control.Request{Cmd: "find", Text: ""}) }
 	// A first search reads every game list from the card: give it time.
-	// samdebug=yes in MiSTer_SAM.ini opens the full log; d switches.
-	if v, err := ini.Load(iniPath); err == nil && v.Bool("samdebug", false) {
-		c.debug = true
-	}
+	// The controller always opens on its own view; d switches to the full
+	// log. (samdebug="Yes" opened the log, and a user who once turned Debug
+	// on in the menu got a scrolling wall of text every time: 2026-12-17.)
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
 	var logLines []string

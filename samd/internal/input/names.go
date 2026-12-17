@@ -4,8 +4,8 @@ import (
 	"encoding/binary"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 	"unsafe"
 )
@@ -125,44 +125,93 @@ func (n *Names) Of(c Control, v int16) string {
 // controller definition orders them.
 var misterSlots = []string{"Right", "Left", "Down", "Up", "A", "B", "X", "Y", "L", "R", "Select", "Start"}
 
-// MisterLabels reads the controller's saved MiSTer definition (the 128-byte
-// global v3 map Main writes when the controller is defined in its menu):
-// input_<vendor>_<product>_v3.map under config/inputs, then config. The
-// slots hold Linux codes; nil when there is no such map.
-//
-// As the MCP on test does, it does not guess when Main may be using another
-// definition: a pad with alternate maps (input_<vid>_<pid>*_v3.map: unique
-// or alternate modes), adapters with special identities (Arduino, Teensy
-// and a few others Main treats apart), or a map that is not 128 bytes.
-func MisterLabels(root, vendor, product string) map[uint32]string {
-	if specialIdentity(vendor, product) {
-		return nil
+// PadButtonName names a gamepad or joystick button (BTN_TRIGGER to
+// BTN_BASE6, BTN_A to BTN_THUMBR) for the menu's
+// gamepad setup: as on a PlayStation pad for Sony's (vendor 054c), else
+// the kernel's name. "" for anything else (the d-pad, joystick buttons).
+func PadButtonName(vendor string, code uint16) string {
+	if code >= 0x120 && code <= 0x12b { // a joystick's (many adapters): Trigger, Thumb...
+		return buttonNames[code]
 	}
+	if code < 0x130 || code > 0x13e {
+		return ""
+	}
+	if vendor == "054c" {
+		if s, ok := map[uint16]string{0x130: "Cross", 0x131: "Circle", 0x133: "Triangle", 0x134: "Square",
+			0x136: "L1", 0x137: "R1", 0x138: "L2", 0x139: "R2", 0x13a: "Select (Create/Share)",
+			0x13b: "Start (Options)", 0x13c: "PS", 0x13d: "L3", 0x13e: "R3"}[code]; ok {
+			return s
+		}
+	}
+	return buttonNames[code]
+}
+
+// MisterButtonLabels are the definition's button names (the d-pad left
+// out), in MiSTer's order.
+func MisterButtonLabels() []string { return misterSlots[4:] }
+
+// MisterLabels reads the controller's saved MiSTer definition, the global
+// map Main writes when the controller is defined in its menu: under
+// config/inputs, then config, input_<id>_v4.map (Main since 2026-12) or
+// input_<id>_v3.map, whose first 128 bytes are the button slots (Linux
+// codes). <id> is Main's id for the device (MisterID): vendor_product, or
+// with the device's unique id for adapters Main tells apart that way
+// (Arduino, Teensy...). nil when there is no such map.
+//
+// 2026-12-17: it read only _v3 maps by vendor_product and gave up on
+// Arduino-based adapters, so an 8BitDo pad on a low-latency USB adapter
+// (2341:8036) got SAM's guess for Start and Select, and its Select stopped
+// SAM.
+func MisterLabels(root string, d Device) map[uint32]string {
+	id := MisterID(d)
 	for _, dir := range []string{"/media/fat/config/inputs/", "/media/fat/config/"} {
-		base := root + dir + "input_" + vendor + "_" + product
-		if alt, _ := filepath.Glob(base + "*_v3.map"); len(alt) > 1 {
-			return nil
-		}
-		b, err := os.ReadFile(base + "_v3.map")
-		if err != nil {
-			continue
-		}
-		if len(b) != 128 {
-			return nil
-		}
-		m := map[uint32]string{}
-		for i, name := range misterSlots {
-			code := binary.LittleEndian.Uint32(b[4*i:])
-			if code == 0 {
-				continue // unassigned
+		for _, v := range []string{"_v4.map", "_v3.map"} {
+			b, err := os.ReadFile(root + dir + "input_" + id + v)
+			if err != nil {
+				continue
 			}
-			if _, dup := m[code]; !dup {
-				m[code] = name
+			if len(b) < 128 {
+				return nil
 			}
+			m := map[uint32]string{}
+			for i, name := range misterSlots {
+				code := binary.LittleEndian.Uint32(b[4*i:])
+				if code == 0 {
+					continue // unassigned
+				}
+				if _, dup := m[code]; !dup {
+					m[code] = name
+				}
+			}
+			return m
 		}
-		return m
 	}
 	return nil
+}
+
+// MisterID is Main's id for a device in its map file names (input.cpp):
+// vendor_product; for Arduino, Teensy and a few other adapters with a
+// unique id, vendor_product_uniq ('/', ' ', '*', ':' made '_'); for
+// 1209:face / 1209:faca, vendor_product_<sum of the name's bytes>.
+func MisterID(d Device) string {
+	id := d.Vendor + "_" + d.Product
+	v, err1 := strconv.ParseUint(d.Vendor, 16, 16)
+	p, err2 := strconv.ParseUint(d.Product, 16, 16)
+	if err1 != nil || err2 != nil {
+		return id
+	}
+	if specialIdentity(d.Vendor, d.Product) && !(v == 0x1209 && (p == 0xface || p == 0xfaca)) && d.Uniq != "" {
+		u := strings.NewReplacer("/", "_", " ", "_", "*", "_", ":", "_").Replace(d.Uniq)
+		return id + "_" + u
+	}
+	if v == 0x1209 && (p == 0xface || p == 0xfaca) {
+		sum := 0
+		for i := 0; i < len(d.Name); i++ {
+			sum += int(d.Name[i])
+		}
+		return fmt.Sprintf("%s_%d", id, sum)
+	}
+	return id
 }
 
 // NewKey reads a keyboard's hidraw report in the boot layout (modifiers,
@@ -180,6 +229,12 @@ func NewKey(r []byte, held []byte) (string, []byte) {
 	default:
 		return "", nil
 	}
+	return nameNew(keys, r[len(r)-8], held)
+}
+
+// nameNew names the first key in keys that is not in held (or, with none,
+// a modifier in mods) and returns the keys now held.
+func nameNew(keys []byte, mods byte, held []byte) (string, []byte) {
 	now := []byte{}
 	name := ""
 	for _, u := range keys {
@@ -195,8 +250,8 @@ func NewKey(r []byte, held []byte) (string, []byte) {
 			name = usageName(u)
 		}
 	}
-	if name == "" && r[len(r)-8] != 0 {
-		name = modName(r[len(r)-8])
+	if name == "" && mods != 0 {
+		name = modName(mods)
 	}
 	return name, now
 }
@@ -247,6 +302,8 @@ func specialIdentity(vendor, product string) bool {
 	case v == 0x16d0 && (p == 0x127e || p == 0x1460):
 		return true
 	case v == 0x1209 && (p == 0x595a || p == 0xface || p == 0xfaca):
+		return true
+	case v == 0x303a && p == 0x83f7:
 		return true
 	}
 	return false

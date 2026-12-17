@@ -9,8 +9,16 @@
 | **Start** | SAM ends and you keep playing the game on screen, with its sound |
 | **Select** (Next) | Next game |
 | **Prev** (if you map one) | Back to the game before. Again for one more, up to 20 |
+| **Mute** (if you map one) | Sound off, or on again, for the rest of the session |
 | Any other button or stick | SAM stops and the MiSTer menu loads |
-| A key, or MiSTer Remote's keyboard | As any other button |
+| **Enter** or **P** on a keyboard | Play this game, as Start |
+| **N** on a keyboard | Next game, as Select |
+| **B** on a keyboard | Back to the game before |
+| **I** on a keyboard | Ignore this game for good, and skip it |
+| **M** on a keyboard | Sound off, or on again |
+| Any other key, or MiSTer Remote's keyboard | As any other button |
+
+The keyboard's keys can be changed in the menu (below).
 | Moving or clicking the mouse | As any other button |
 | Loading a core yourself (OSD, MiSTer Remote, Zaparoo) | SAM steps aside and leaves it running |
 
@@ -42,25 +50,51 @@ nor stops SAM. It still works in games as before. The list is saved as
 
 GUN4IR light guns are always ignored, without being listed.
 
-## Mapping Start, Next and Prev
+## Mapping Start, Next, Prev, Ignore and Mute
 
 Start and Next are your pad's **Start** and **Select**, as defined in MiSTer's own
 controller setup. Pads never set up there use SAM's built-in list of controllers
 (`sam_controllers.json`).
 
-To choose other buttons, or add a **Prev** button, create
+To choose other buttons, or add a **Back**, **Ignore** or **Mute** button, open the SAM
+menu's **Controls → Buttons and keys for SAM → Gamepad buttons**:
+
+- **All gamepads** sets the buttons once for every pad, by their names in MiSTer's
+  controller setup (A, B, X, Y, L, R, Select, Start). It lists SAM's functions with the
+  button each has: pick a function, then its button. A button another function had swaps
+  over to it. A pad without that button (no L on a small pad) keeps its Start and Select
+  for play and next. **Back to the defaults** undoes it.
+- Pick **one pad** to give it its own buttons, chosen the same way from that pad's
+  buttons (as printed on a PlayStation pad when it was never set up in MiSTer). Its own
+  buttons win over the setup for all gamepads; **Use the setup for all gamepads again**
+  undoes it.
+
+SAM uses them within a few seconds.
+
+**Keyboard keys**, in the same place, changes the keyboard's keys: type one or more keys
+for each action (`Enter, P`), or leave it empty for none.
+
+The menu writes them to
 `/media/fat/Scripts/.MiSTer_SAM/sam_controllers.custom.json`. It wins over everything
-else and Update SAM never overwrites it. Each pad is listed by its USB id
-(`vendor_product`), with button numbers as Linux counts them:
+else and Update SAM never overwrites it. The setup for all gamepads is `all`, by button
+name; a pad of its own is listed by its USB id (`vendor_product`), with button numbers as
+Linux counts them:
 
 ```json
 {
+  "all": {
+    "name": "All gamepads",
+    "label": { "start": "Start", "next": "R", "prev": "L", "mute": "Y" }
+  },
   "2dc8_6006": {
     "name": "8BitDo Pro 2",
-    "button": { "start": 11, "next": 10, "prev": 4 }
+    "button": { "start": 11, "next": 10, "prev": 4, "ignore": 3 }
   }
 }
 ```
+
+No pad has an Ignore or Mute button unless you set one here, so nobody ignores a game by accident.
+(`ignore_when_skip="Yes"` makes Next ignore too.)
 
 Over SSH, SAM tells you both numbers (`js0` is your first pad):
 

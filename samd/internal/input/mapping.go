@@ -14,7 +14,18 @@ const (
 	ActStart   Action = "start"   // play the game on screen
 	ActNext    Action = "next"    // skip to the next game
 	ActPrev    Action = "prev"    // back to the game before (no default button)
+	// ActIgnore: ignore the game for good and skip. No default button and
+	// none from MiSTer's definition, so nobody ignores a game by accident:
+	// only a button the user sets in sam_controllers.custom.json ("ignore").
+	ActIgnore Action = "ignore"
+	// ActMute: sound on or off for the rest of the session (asked
+	// 2026-12-17). No default button, as Ignore; M on the keyboard.
+	ActMute Action = "mute"
 )
+
+// Actions are SAM's functions in a fixed order: a button set for two of
+// them means the first.
+var Actions = []Action{ActStart, ActNext, ActPrev, ActIgnore, ActMute}
 
 // ActivityText is what main's bash engine expects in SAM_Joy_Activity.
 func (a Action) ActivityText() string {
@@ -25,6 +36,10 @@ func (a Action) ActivityText() string {
 		return "Next"
 	case ActPrev:
 		return "Prev"
+	case ActIgnore:
+		return "Ignore"
+	case ActMute:
+		return "Mute"
 	case ActDefault:
 		return "Button pushed"
 	}
@@ -114,7 +129,7 @@ func (m Mappings) For(id string) Mapping {
 
 func (m Mapping) buttonAction(n int) Action {
 	// Fixed order so a button mapped twice always means the same thing.
-	for _, a := range []Action{ActStart, ActNext, ActPrev} {
+	for _, a := range Actions {
 		if b, ok := m.Button[a]; ok && b == n {
 			return a
 		}
@@ -123,7 +138,7 @@ func (m Mapping) buttonAction(n int) Action {
 }
 
 func (m Mapping) axisAction(n, value int) Action {
-	for _, a := range []Action{ActStart, ActNext, ActPrev} {
+	for _, a := range Actions {
 		if r, ok := m.Axis[a]; ok && r.Axis == n && (r.Value == 0 || r.Value == value) {
 			return a
 		}
@@ -188,5 +203,59 @@ func WithMiSTer(m Mapping, n *Names) (Mapping, bool) {
 		}
 	}
 	out.Name = "MiSTer's definition"
+	return out, true
+}
+
+// WithLabels puts the all-pads setup (LoadAllPads: action -> button name)
+// on a pad: each name is found in the pad's MiSTer definition, or, for a
+// pad never defined in MiSTer, among the kernel's names (A, B, X, Y, L, R,
+// Select, Start). An action whose button this pad lacks keeps m's (Start
+// and Next from MiSTer's definition or the table; Back and Ignore none).
+// ok is false when no name was found on this pad.
+func WithLabels(m Mapping, n *Names, labels map[Action]string) (Mapping, bool) {
+	if n == nil || len(labels) == 0 {
+		return m, false
+	}
+	name := func(code uint16) string {
+		if n.MiSTer != nil {
+			return n.MiSTer[uint32(code)]
+		}
+		return buttonNames[code]
+	}
+	found := map[Action]int{}
+	for _, a := range Actions {
+		l, ok := labels[a]
+		if !ok {
+			continue
+		}
+		for i, code := range n.Buttons {
+			if name(code) == l {
+				found[a] = i
+				break
+			}
+		}
+	}
+	if len(found) == 0 {
+		return m, false
+	}
+	out := Mapping{Button: map[Action]int{}, Axis: map[Action]AxisRule{}}
+	for a, b := range m.Button {
+		out.Button[a] = b
+	}
+	for a, r := range m.Axis {
+		out.Axis[a] = r
+	}
+	for a, b := range found {
+		out.Button[a] = b
+		delete(out.Axis, a)
+		for o, ob := range out.Button {
+			if o != a && ob == b {
+				if _, mine := found[o]; !mine {
+					delete(out.Button, o)
+				}
+			}
+		}
+	}
+	out.Name = "all gamepads' setup"
 	return out, true
 }

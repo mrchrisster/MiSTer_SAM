@@ -98,6 +98,26 @@ func LocalVideos(dir string) []Video {
 
 func stem(name string) string { return strings.TrimSuffix(name, path.Ext(name)) }
 
+// OnlyMP4 keeps the .mp4 files: the archive.org source plays the MP4
+// collection's H.264 files only, never another container.
+func OnlyMP4(v []Video) []Video {
+	out := v[:0:0]
+	for _, x := range v {
+		if strings.EqualFold(path.Ext(x.Name), ".mp4") {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+// tvcKey is how a video's name is matched against the commercial lists:
+// without extension, case ignored, and "TV Commercial" read as "TVC" (the
+// MP4 collection renamed "... (1991) TVC.avi" to "... (1991) TV
+// Commercial.mp4").
+func tvcKey(name string) string {
+	return strings.ReplaceAll(strings.ToLower(stem(name)), "tv commercial", "tvc")
+}
+
 // Commercial is a TV commercial and the game it advertises.
 type Commercial struct {
 	Video Video
@@ -130,7 +150,7 @@ func LoadTVC(dirs ...string) map[string]map[string]string {
 			}
 			out[core] = map[string]string{}
 			for k, v := range m {
-				out[core][strings.ToLower(stem(k))] = v
+				out[core][tvcKey(k)] = v
 			}
 		}
 	}
@@ -141,7 +161,7 @@ func LoadTVC(dirs ...string) map[string]map[string]string {
 func Commercials(videos []Video, tvc map[string]map[string]string) []Commercial {
 	var out []Commercial
 	for _, v := range videos {
-		key := strings.ToLower(stem(v.Name))
+		key := tvcKey(v.Name)
 		for core, m := range tvc {
 			if title, ok := m[key]; ok {
 				out = append(out, Commercial{Video: v, Core: core, Title: title})
@@ -156,7 +176,7 @@ func Commercials(videos []Video, tvc map[string]map[string]string) []Commercial 
 // it advertises. Cores are tried in name order, so a video two lists
 // name (GB in sgb_tvc and gb_tvc) always gets the same answer.
 func Lookup(tvc map[string]map[string]string, name string) (core, title string, ok bool) {
-	key := strings.ToLower(stem(name))
+	key := tvcKey(name)
 	cs := make([]string, 0, len(tvc))
 	for c := range tvc {
 		cs = append(cs, c)
@@ -172,8 +192,21 @@ func Lookup(tvc map[string]map[string]string, name string) (core, title string, 
 
 // FindGame returns the first game in a core's list whose file name
 // contains the title, ignoring case and treating ":" as "-" (file names
-// can't hold a colon).
+// can't hold a colon). A title may name several games as the lists'
+// grep alternatives, "Joust\|Space Invaders": the first that has a game wins.
 func FindGame(games []string, title string) string {
+	for _, t := range strings.Split(title, `\|`) {
+		if t = strings.TrimSpace(t); t == "" {
+			continue
+		}
+		if g := findGame(games, t); g != "" {
+			return g
+		}
+	}
+	return ""
+}
+
+func findGame(games []string, title string) string {
 	want := strings.ToLower(strings.ReplaceAll(title, ":", " -"))
 	plain := strings.ToLower(title)
 	for _, g := range games {

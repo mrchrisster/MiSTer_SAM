@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"sync"
@@ -16,28 +17,51 @@ import (
 // narrowed to its best-of games when the session first needs it, so the
 // scans stay in the background as in normal mode.
 type bestofLists struct {
-	cores []string          // the corelist's cores that have a list, in order
-	text  map[string]string // core -> list text
-	mu    sync.Mutex
-	found map[string]int // core -> games matched, once its list is built
+	kind string // "bestof", a season ("halloween") or a theme ("sportsbar")
+	// passThrough keeps a core with no list in play with all its games
+	// (Console Wars: a system with no best-of list still fights).
+	passThrough bool
+	cores       []string          // the corelist's cores that have a list, in order
+	text        map[string]string // core -> list text
+	mu          sync.Mutex
+	found       map[string]int // core -> games matched, once its list is built
 	// filters are the session's (ratings, exclusions, categories,
 	// blacklists): a title whose chosen copy they filter out drops out (no
 	// other region's copy instead), and found counts only games that can
 	// play.
 	filters func(core string) lists.Filters
 	log     func(string, ...any)
+	// extraShare is how many of a refill's extras ("~" lines: the seasonal
+	// lists' wintry games) play, 1 in extraShare each, so the season's own
+	// games come up about that many times as often. 0: no sampling.
+	extraShare int
+	rand       func(n int) int
 }
 
 func (d *Daemon) bestofLists(corelist []string, filters func(string) lists.Filters) *bestofLists {
-	bl := &bestofLists{text: map[string]string{}, found: map[string]int{}, filters: filters, log: d.o.Log}
+	return d.curatedLists("bestof", d.j(Bestof), corelist, filters)
+}
+
+// seasonLists are a seasonal session's lists (Halloween, Christmas):
+// SAM_Seasonal/<core>_<season>.txt, or the user's own
+// <core>_<season>_custom.txt beside it. They are played as Best of plays
+// its lists: one exact title a line, systems weighted by the games found.
+func (d *Daemon) seasonLists(season string, corelist []string, filters func(string) lists.Filters) *bestofLists {
+	bl := d.curatedLists(season, d.j(Seasonal), corelist, filters)
+	bl.extraShare = 3
+	return bl
+}
+
+func (d *Daemon) curatedLists(kind, dir string, corelist []string, filters func(string) lists.Filters) *bestofLists {
+	bl := &bestofLists{kind: kind, text: map[string]string{}, found: map[string]int{}, filters: filters, log: d.o.Log}
 	var none []string
 	for _, c := range corelist {
 		var text string
-		for _, name := range []string{c + "_bestof_custom.txt", c + "_bestof.txt"} {
-			if b, err := os.ReadFile(filepath.Join(d.j(Bestof), name)); err == nil && modes.BestOfCount(string(b)) > 0 {
+		for _, name := range []string{c + "_" + kind + "_custom.txt", c + "_" + kind + ".txt"} {
+			if b, err := os.ReadFile(filepath.Join(dir, name)); err == nil && modes.BestOfCount(string(b)) > 0 {
 				text = string(b)
-				if name != c+"_bestof.txt" {
-					d.o.Log("%s: best-of list from %s", c, name)
+				if name != c+"_"+kind+".txt" {
+					d.o.Log("%s: %s list from %s", c, kind, name)
 				}
 				break
 			}
@@ -50,7 +74,7 @@ func (d *Daemon) bestofLists(corelist []string, filters func(string) lists.Filte
 		bl.text[c] = text
 	}
 	if len(none) > 0 {
-		d.o.Log("best-of mode: no best-of list for %v; they sit this mode out", none)
+		d.o.Log("%s mode: no %s list for %v; they sit this mode out", kind, kind, none)
 	}
 	return bl
 }
@@ -68,7 +92,12 @@ func (bl *bestofLists) transform() func(string, []string) []string {
 		// keep it: a title whose chosen copy is blacklisted drops out rather
 		// than playing another region's copy, which most likely sits on the
 		// same still screen.
-		out := modes.BestOf(bl.text[core], games)
+		if bl.passThrough && bl.text[core] == "" {
+			return games
+		}
+		main, extra := modes.SplitExtras(bl.text[core])
+		out := modes.BestOf(main, games)
+		extras := modes.BestOf(extra, games)
 		if bl.filters != nil {
 			keep := map[string]bool{}
 			for _, g := range lists.Apply(games, bl.filters(core)).Games {
@@ -81,13 +110,42 @@ func (bl *bestofLists) transform() func(string, []string) []string {
 				}
 			}
 			out = kept
+			kept = extras[:0]
+			for _, g := range extras {
+				if keep[g] {
+					kept = append(kept, g)
+				}
+			}
+			extras = kept
+		}
+		// The extras: each refill takes about one in extraShare of them,
+		// a different few each time (all of them if the list has nothing
+		// else). The weight counts what this refill plays.
+		inOut := map[string]bool{}
+		for _, g := range out {
+			inOut[g] = true
+		}
+		for _, g := range extras {
+			if inOut[g] {
+				continue
+			}
+			if len(out) == 0 || bl.extraShare <= 1 || bl.roll(bl.extraShare) == 0 {
+				out = append(out, g)
+			}
 		}
 		bl.mu.Lock()
 		bl.found[core] = len(out)
 		bl.mu.Unlock()
-		bl.log("%s: %d of the %d best-of titles found", core, len(out), modes.BestOfCount(bl.text[core]))
+		bl.log("%s: %d of the %d %s titles found", core, len(out), modes.BestOfCount(bl.text[core]), bl.kind)
 		return out
 	}
+}
+
+func (bl *bestofLists) roll(n int) int {
+	if bl.rand != nil {
+		return bl.rand(n)
+	}
+	return rand.IntN(n)
 }
 
 // weight is the picker's Weight: the playable games a core's list matched, or
@@ -96,6 +154,9 @@ func (bl *bestofLists) transform() func(string, []string) []string {
 // user has few of the titles comes up as often as it has games.
 func (bl *bestofLists) weight() func(string) int {
 	if bl == nil {
+		return nil
+	}
+	if bl.passThrough {
 		return nil
 	}
 	return func(core string) int {

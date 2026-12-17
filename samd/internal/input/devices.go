@@ -17,6 +17,7 @@ type Device struct {
 	Name                 string
 	Phys                 string
 	Sysfs                string
+	Uniq                 string // the kernel's unique id (U: Uniq=): Main names some adapters' maps with it
 	Handlers             []string
 	KeyBits              []uint64 // KEY= bitmap, lowest word first
 }
@@ -112,6 +113,8 @@ func ParseDevices(r io.Reader) []Device {
 			cur.Phys = strings.TrimPrefix(body, "Phys=")
 		case 'S':
 			cur.Sysfs = strings.TrimPrefix(body, "Sysfs=")
+		case 'U':
+			cur.Uniq = strings.TrimPrefix(body, "Uniq=")
 		case 'H':
 			cur.Handlers = strings.Fields(strings.TrimPrefix(body, "Handlers="))
 		case 'B':
