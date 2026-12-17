@@ -280,6 +280,28 @@ func TestSummaryStaticTags(t *testing.T) {
 	_, _, _ = summary([]string{"10:00:00 static screen, skipped (no picture change for 60 s): Odd (USA): Game"})
 }
 
+// An ignored game gets its own red tag in "Earlier", and the event line
+// says so; the next game is untagged.
+func TestSummaryIgnoredTag(t *testing.T) {
+	log := []string{
+		"11:00:00 playing Nintendo NES: Zelda",
+		"11:00:30 playing Sega Genesis: Sonic: The Hedgehog",
+		"11:00:41 Sonic: The Hedgehog won't be shown again",
+		"11:00:42 playing Nintendo SNES: Mario",
+	}
+	games, event, _ := summary(log)
+	if len(games) != 3 || games[0].tag != "" || games[1].tag != "[ignored]" || games[2].tag != "" {
+		t.Fatalf("tags: %+v", games)
+	}
+	if want := "11:00:41  Sonic: The Hedgehog: ignored - won't be shown again"; event != want {
+		t.Fatalf("event %q, want %q", event, want)
+	}
+	_, event, _ = summary([]string{"11:00:00 playing Nintendo NES: Zelda", "11:00:05 ignoring Zelda: permission denied"})
+	if event != "11:00:05  ignoring Zelda: permission denied" {
+		t.Fatalf("failure event %q", event)
+	}
+}
+
 // The mode, and a rating filter when one is on, sit in the top right
 // corner, in the banner and in the small header alike.
 func TestControllerModeCorner(t *testing.T) {

@@ -174,7 +174,7 @@ func (c *ctrl) key(k string) {
 }
 
 // played is one "playing" line of the log; tag is set when the static
-// screen check skipped or blacklisted the game.
+// screen check skipped or blacklisted the game, or the game was ignored.
 type played struct{ at, system, game, tag string }
 
 // staticLine reads samd's "static screen, WHAT (WHY): NAME" line.
@@ -226,7 +226,21 @@ func summary(log []string) (games []played, event string, inputs []string) {
 			event = at + "  " + name + ": " + why + " - " + ev
 			continue
 		}
+		if name, ok := strings.CutSuffix(msg, " won't be shown again"); ok {
+			// The ignore button (or Next with ignore_when_skip) added the
+			// game to its core's exclude list.
+			for i := len(games) - 1; i >= 0; i-- {
+				if games[i].game == name {
+					games[i].tag = "[ignored]"
+					break
+				}
+			}
+			event = at + "  " + name + ": ignored - won't be shown again"
+			continue
+		}
 		switch {
+		case strings.HasPrefix(msg, "ignoring "):
+			event = at + "  " + msg // the exclude list could not be written
 		case strings.HasPrefix(msg, "playing video "):
 			label, title, ok := strings.Cut(strings.TrimPrefix(msg, "playing video "), ": ")
 			if !ok {
