@@ -136,3 +136,7 @@ Ultra Tank
 Vectipede [hb]
 Vectorpede [hb]
 Vigilante (World, Rev E)
+Athena
+Athena_bootleg
+Athena (bootleg)
+Super_Athena
