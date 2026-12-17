@@ -2432,7 +2432,18 @@ function sam_start() {
 	samd_cmd stop &>/dev/null
 	echo "Starting SAM."
 	local out
-	if ! out=$(samd_cmd start ${core} 2>&1); then
+	if (( MENU_LOADED == 1 )); then
+		# From the menu: say what SAM is doing until the first game takes
+		# the screen. With no game lists yet (a new install) the first game
+		# waits for its system's scan, which can take minutes with a mode
+		# whose first systems have none of its games (Christoph, 2026-12-17).
+		samd_start_from_menu ${core}
+		out="$(<"${sam_start_out}")"
+	else
+		out=$(samd_cmd start ${core} 2>&1)
+		(( $? == 0 )) && sam_start_rc=0 || sam_start_rc=1
+	fi
+	if (( sam_start_rc != 0 )); then
 		echo "${out}" >&2
 		# From the menu, say why instead of nothing happening.
 		if (( MENU_LOADED == 1 )); then
@@ -2448,6 +2459,58 @@ function sam_start() {
 	if (( MENU_LOADED == 1 )) && [[ "$(tty 2>/dev/null)" != /dev/pts/* ]]; then
 		exit 0
 	fi
+}
+
+
+declare -g sam_start_out="/tmp/.sam_start_out"
+declare -gi sam_start_rc=0
+
+# samd_status_has KEY: samd's status (JSON) shows the key's value set:
+# "game" (a game or video plays), "stopped_error".
+function samd_status_has() {
+	samd_cmd status 2>/dev/null | grep -q "\"$1\":\""
+}
+
+# samd_start_from_menu [core]: samd start, with "Starting SAM..." on the
+# screen, then "Building game lists..." until the first game shows (samd
+# start itself gives up waiting after 20 s; this waits on, up to 15
+# minutes). Sets sam_start_rc; samd start's output is in sam_start_out.
+function samd_start_from_menu() {
+	local t=0 shown="" since st at
+	since=$(date +%s)
+	dialog --ascii-lines --backtitle "Super Attract Mode" --title "[ Starting SAM ]" \
+	       --infobox "\n  Starting SAM...  \n" 5 30
+	samd_cmd start "$@" >"${sam_start_out}" 2>&1 &
+	local spid=$!
+	while kill -0 "${spid}" 2>/dev/null; do
+		sleep 0.5; t=$((t + 1))
+		if [[ -z "${shown}" ]] && (( t >= 4 )); then
+			samd_building_box; shown=1
+		fi
+	done
+	wait "${spid}" && sam_start_rc=0 || sam_start_rc=1
+	(( sam_start_rc == 0 )) || return
+	# Started; no game yet while the lists build: wait for it here.
+	while (( t < 1800 )) && ! samd_status_has game; do
+		if ! samd_cmd status 2>/dev/null | grep -q '"active":true'; then
+			# The session ended: an error ("no core has a playable game")
+			# or a stop from elsewhere.
+			st=$(samd_cmd status 2>/dev/null)
+			at=$(sed -n 's/.*"stopped_at":\([0-9]*\).*/\1/p' <<<"${st}")
+			if [[ "${st}" == *'"stopped_error":"'* ]] && (( ${at:-0} >= since )); then
+				sed -n 's/.*"stopped_error":"\([^"]*\)".*/SAM stopped: \1/p' <<<"${st}" >"${sam_start_out}"
+				sam_start_rc=1
+			fi
+			return
+		fi
+		[[ -n "${shown}" ]] || { samd_building_box; shown=1; }
+		sleep 0.5; t=$((t + 1))
+	done
+}
+
+function samd_building_box() {
+	dialog --ascii-lines --backtitle "Super Attract Mode" --title "[ Starting SAM ]" \
+	       --infobox "\nBuilding game lists...\n\nSAM is looking for the games on your storage. The first game starts as soon as one is found: on a first start this can take a few minutes.\n" 10 52
 }
 
 
