@@ -433,7 +433,7 @@ func cmdJoyLabels(node string) error {
 	if names == nil {
 		os.Exit(3)
 	}
-	labels := input.MisterLabels("", d.Vendor, d.Product)
+	labels := input.MisterLabels("", d)
 	if labels == nil {
 		// Never defined in MiSTer's menu (Main then uses its own default):
 		// the kernel's names.

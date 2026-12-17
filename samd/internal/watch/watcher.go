@@ -266,7 +266,7 @@ func (w *Watcher) pad(ctx context.Context, pad input.Pad, m input.Mapping, own b
 	if names == nil {
 		names = &input.Names{}
 	}
-	names.MiSTer = input.MisterLabels(w.p.Root, pad.Device.Vendor, pad.Device.Product)
+	names.MiSTer = input.MisterLabels(w.p.Root, pad.Device)
 	if !own {
 		if mm, ok := input.WithMiSTer(m, names); ok {
 			m = mm
