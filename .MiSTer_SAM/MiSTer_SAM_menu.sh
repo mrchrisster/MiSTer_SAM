@@ -1031,7 +1031,7 @@ function menu_maintenance() {
     dialog --clear --ascii-lines --no-tags --backtitle "Super Attract Mode" --title "[ Maintenance ]" \
            --ok-label "Select" --cancel-label "Back" --menu "Keep SAM up to date and tidy" 0 0 0 \
              update           "Update SAM (branch: ${branch:-main})" \
-             update_beta      "Update to Beta (test branch)" \
+             menu_branch      "Choose the update branch (main, test, ...)" \
              menu_reset       "Game lists, reset, reinstall, uninstall" \
              menu_inieditor   "Edit MiSTer_SAM.ini by hand" \
       2> "${sam_menu_file}"
@@ -1040,14 +1040,70 @@ function menu_maintenance() {
     (( rc != 0 )) && return
     case "$choice" in
       update) export SAM_RETURN_MENU=1; parse_cmd update; return ;;
-      update_beta)
-        if [[ "${branch:-main}" != main && "${branch}" != test ]]; then
-          dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ Update to Beta ]" \
-                 --yesno "You are on the ${branch} branch. Switching to test replaces it with the current beta.\n\nSwitch to test?" 0 0 || continue
-        fi
-        samini_mod branch test; branch="test"; export SAM_RETURN_MENU=1; sam_update; return ;;
+      menu_branch) menu_branch && return ;;
       *) "$choice" ;;
     esac
+  done
+}
+
+# menu_branch picks the GitHub branch Update SAM installs from (the ini's
+# branch key). The list is the repository's branches as GitHub reports
+# them, main and test first; "Type a branch name" covers a branch GitHub
+# could not list (offline, or the API's rate limit). A branch is checked
+# for MiSTer_SAM_on.sh before it is saved, so a data branch (db, ...) or a
+# typo never leaves SAM updating from nothing. Returns 0 when it switched
+# and updated, 1 when the user backed out.
+function menu_branch() {
+  local cur="${branch:-main}" json name choice rc
+  local -a names=() items=()
+  local api="https://api.github.com/repos/mrchrisster/MiSTer_SAM/branches?per_page=100"
+  dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ Update branch ]" \
+         --infobox "Asking GitHub for SAM's branches..." 0 0
+  json=$(curl --insecure --connect-timeout 10 --max-time 20 --silent --fail --location "${api}" 2>/dev/null)
+  mapfile -t names < <(printf '%s\n' "${json}" | grep -o '"name": *"[^"]*"' | sed 's/^"name": *"//; s/"$//' \
+                       | grep -E '^[A-Za-z0-9._/-]+$' | grep -vxE 'main|test')
+  items+=(main "main: the release$([[ ${cur} == main ]] && echo '  <- now')")
+  items+=(test "test: the beta, newest changes$([[ ${cur} == test ]] && echo '  <- now')")
+  for name in "${names[@]}"; do
+    items+=("${name}" "${name}$([[ ${cur} == "${name}" ]] && echo '  <- now')")
+  done
+  items+=(__typed "Type a branch name...")
+  local note="Update SAM installs from this branch. Now: ${cur}"
+  [[ -z "${json}" ]] && note+="\n(GitHub did not list its branches: offline or rate-limited. main, test or a typed name still work.)"
+  while true; do
+    dialog --clear --ascii-lines --no-tags --backtitle "Super Attract Mode" --title "[ Update branch ]" \
+           --ok-label "Select" --cancel-label "Back" --default-item "${cur}" \
+           --menu "${note}" 0 0 0 "${items[@]}" 2> "${sam_menu_file}"
+    rc=$? choice=$(<"${sam_menu_file}")
+    clear
+    (( rc != 0 )) && return 1
+    if [[ "${choice}" == __typed ]]; then
+      dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ Update branch ]" \
+             --inputbox "Branch name (as on github.com/mrchrisster/MiSTer_SAM):" 0 0 "${cur}" 2> "${sam_menu_file}" || continue
+      choice=$(tr -d ' \t\r\n' < "${sam_menu_file}")
+      clear
+      if [[ ! "${choice}" =~ ^[A-Za-z0-9._/-]+$ ]]; then
+        dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ Update branch ]" \
+               --msgbox "\"${choice}\" is not a branch name." 0 0
+        continue
+      fi
+    fi
+    dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ Update branch ]" \
+           --infobox "Checking ${choice}..." 0 0
+    if ! curl --insecure --connect-timeout 10 --max-time 20 --silent --fail --location --head -o /dev/null \
+         "https://raw.githubusercontent.com/mrchrisster/MiSTer_SAM/${choice}/MiSTer_SAM_on.sh"; then
+      dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ Update branch ]" \
+             --msgbox "${choice} has no SAM to install (no MiSTer_SAM_on.sh there), or GitHub could not be reached.\n\nThe branch stays ${cur}." 0 0
+      continue
+    fi
+    dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ Update branch ]" \
+           --yesno "Switch SAM's update branch from ${cur} to ${choice} and update now?\n\nYour MiSTer_SAM.ini and game lists are kept." 0 0 || continue
+    clear
+    samini_mod branch "${choice}"
+    branch="${choice}"
+    export SAM_RETURN_MENU=1
+    sam_update
+    return 0
   done
 }
 
@@ -1073,11 +1129,6 @@ function menu_settings() {
     case "${choice,,}" in
       menu_rating)
         menu_rating
-        ;;
-      update_beta)
-        samini_mod branch test
-        branch="test"
-        sam_update
         ;;
       *)
         parse_cmd "${choice,,}"

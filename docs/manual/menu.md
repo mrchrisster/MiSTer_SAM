@@ -134,7 +134,9 @@ the music entries on the [Music](music.md) page: **Music on**, **Music off**, an
 ## Maintenance
 
 - **Update SAM** gets the newest version from your branch (`main` unless you changed it).
-- **Update to Beta** switches to the `test` branch for the newest features.
+- **Choose the update branch** lists SAM's branches on GitHub (`main` the release,
+  `test` the beta with the newest features, and any other), or takes a typed name.
+  SAM checks the branch has SAM in it, saves it as `branch` in the ini and updates from it.
 - **Game lists, reset, reinstall, uninstall**: rebuild game lists, reset the ini,
   reinstall (keeping your settings), or remove SAM.
 - **Edit MiSTer_SAM.ini by hand** opens the [settings file](../../ai_docs/settings.md)
