@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -315,13 +316,23 @@ func (w *Watcher) rawReader(ctx context.Context, node string, k Kind, text strin
 	defer f.Close()
 	buf := make([]byte, 256)
 	var held []byte
+	var layout *input.KeyLayout
+	if k == Keyboard {
+		// Where this keyboard's reports carry its keys (report ids, n-key
+		// rollover); nil: the 8-byte boot report is assumed.
+		layout = input.ReadKeyLayout(w.p.J("/sys/class/hidraw/" + filepath.Base(node) + "/device/report_descriptor"))
+	}
 	for {
 		n, err := f.Read(buf)
 		if n > 0 {
 			what := node
 			if k == Keyboard {
 				var key string
-				key, held = input.NewKey(buf[:n], held)
+				if layout != nil {
+					key, held = layout.NewKey(buf[:n], held)
+				} else {
+					key, held = input.NewKey(buf[:n], held)
+				}
 				if key == "" {
 					// a release, or a report that is not a boot keyboard's
 					if held != nil {

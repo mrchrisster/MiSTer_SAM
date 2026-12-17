@@ -1223,8 +1223,29 @@ function samd_migrate_mode() {
 	sync
 }
 
+# samd_stale: the running engine is not the samd on the card. update_all
+# and Update SAM replace the file, but the engine started before keeps
+# running the old one until a reboot (2026-12-17: a user had the new keys
+# on the card and the old engine reading their keyboard).
+function samd_stale() {
+	local disk run
+	disk=$("${samd_bin}" version 2>/dev/null)
+	[[ "$("${samd_bin}" status 2>/dev/null)" =~ \"version\":\"([^\"]*)\" ]] && run=${BASH_REMATCH[1]}
+	[[ -n "${disk}" && -n "${run}" && "${disk}" != "${run}" ]]
+}
+
 function samd_daemon() {
-	samd_running && return 0
+	if samd_running; then
+		# An old engine: restart it, unless a session is playing (the next
+		# start or the menu does it then).
+		if samd_stale && ! samd_playing; then
+			echo "$(date +%T) samd: the running engine is not the one on the card: restarting" >> "${samd_log}" 2>/dev/null
+			killall -q samd 2>/dev/null
+			for _ in $(seq 1 30); do pidof samd >/dev/null || break; sleep 0.1; done
+		else
+			return 0
+		fi
+	fi
 	autoplay_check
 	samd_migrate_mode
 	music_upgrade

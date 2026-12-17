@@ -201,6 +201,12 @@ func NewKey(r []byte, held []byte) (string, []byte) {
 	default:
 		return "", nil
 	}
+	return nameNew(keys, r[len(r)-8], held)
+}
+
+// nameNew names the first key in keys that is not in held (or, with none,
+// a modifier in mods) and returns the keys now held.
+func nameNew(keys []byte, mods byte, held []byte) (string, []byte) {
 	now := []byte{}
 	name := ""
 	for _, u := range keys {
@@ -216,8 +222,8 @@ func NewKey(r []byte, held []byte) (string, []byte) {
 			name = usageName(u)
 		}
 	}
-	if name == "" && r[len(r)-8] != 0 {
-		name = modName(r[len(r)-8])
+	if name == "" && mods != 0 {
+		name = modName(mods)
 	}
 	return name, now
 }
