@@ -98,7 +98,7 @@ games is marked dropped (red, `-psx`) in the **Cores** list at the bottom.
 
 ## Tips
 
-- With `samdebug="Yes"` in `MiSTer_SAM.ini` the controller opens on the full log.
+- The controller always opens on its own view; `d` switches to the full log and back.
 - The same actions are available as [SSH commands](remote-control.md#ssh-commands) and
   through [the samd socket](remote-control.md#the-samd-socket-for-apps), for scripts
   and apps.

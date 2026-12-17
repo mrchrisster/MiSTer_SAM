@@ -137,7 +137,7 @@ Gamepad Start / Next buttons are not ini keys: they are in
 
 | Key | Shipped | If missing | Read by | Meaning |
 |---|---|---|---|---|
-| `samdebug` | `No` | no | bash, controller | Debug output of the bash script. The SAM controller opens on the full samd log when `Yes`. samd always logs to `/tmp/samd.log` |
+| `samdebug` | `No` | no | bash, controller | Debug output of the bash script. (The SAM controller always opens on its own view; `d` shows the full log.) samd always logs to `/tmp/samd.log` |
 | `samdebuglog` | `No` | | bash | Write the bash script's debug output to `/tmp/samdebug.log` |
 | `samquiet` | | yes | samd | Only for `samd watch` run on its own: `No` makes it log |
 

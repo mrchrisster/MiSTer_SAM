@@ -42,8 +42,7 @@ ini  input  mister  mounts  cores  index  screen  control  search
 refreshes status once a second, and handles keys (`n b p i`, `x` stop or
 start, space, `d` debug, `s` or `/` search with arrows / Enter / Esc, `q`).
 The top right corner shows the mode and the rating filter; a Cores section at the bottom the corelist, dropped cores marked. Its simple view picks from
-`/tmp/samd.log` the games played and the last start, stop or failure; `d` (or
-`samdebug=yes`) shows the raw log. It talks to the
+`/tmp/samd.log` the games played and the last start, stop or failure; `d` shows the raw log. It talks to the
 daemon only through the socket (`caller`), so `controller_test.go` drives it with
 a fake.
 

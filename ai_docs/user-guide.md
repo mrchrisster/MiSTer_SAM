@@ -443,7 +443,7 @@ Both are best effort: a missing or broken add-on is logged and never stops SAM.
 *SAM controller* in the main menu (or `MiSTer_SAM_on.sh monitor`, or `m monitor`
 over SSH) opens a full-screen view: the game and system playing, the time left,
 the games played before and the last start or stop. `d` switches to the full
-samd log (shown from the start when `samdebug="Yes"`). It starts samd if
+samd log. It starts samd if
 needed. Keys:
 
 | Key | Action |
