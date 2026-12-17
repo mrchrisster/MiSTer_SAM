@@ -134,8 +134,8 @@ the music entries on the [Music](music.md) page: **Music on**, **Music off**, an
 ## Maintenance
 
 - **Update SAM** gets the newest version from your branch (`main` unless you changed it).
-- **Choose the update branch** lists SAM's branches on GitHub (`main` the release,
-  `test` the beta with the newest features, and any other), or takes a typed name.
+- **Choose the update branch** picks `main` (the release), `test` (the beta with the
+  newest features) or `main-pre-samd` (main from before samd).
   SAM checks the branch has SAM in it, saves it as `branch` in the ini and updates from it.
 - **Game lists, reset, reinstall, uninstall**: rebuild game lists, reset the ini,
   reinstall (keeping your settings), or remove SAM.

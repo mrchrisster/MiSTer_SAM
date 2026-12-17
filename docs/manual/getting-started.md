@@ -85,7 +85,7 @@ runs before it replaces the old one. Your `MiSTer_SAM.ini` is merged: your value
 stay, new settings are added, and a backup is saved as `MiSTer_SAM.ini.bak`.
 
 Want the newest features first? **Maintenance → Choose the update branch** and pick
-`test`, the beta. Any other branch of the repository can be picked there too.
+`test`, the beta.
 
 ## Resetting and uninstalling
 

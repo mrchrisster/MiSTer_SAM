@@ -1031,7 +1031,7 @@ function menu_maintenance() {
     dialog --clear --ascii-lines --no-tags --backtitle "Super Attract Mode" --title "[ Maintenance ]" \
            --ok-label "Select" --cancel-label "Back" --menu "Keep SAM up to date and tidy" 0 0 0 \
              update           "Update SAM (branch: ${branch:-main})" \
-             menu_branch      "Choose the update branch (main, test, ...)" \
+             menu_branch      "Choose the update branch (main, test, main-pre-samd)" \
              menu_reset       "Game lists, reset, reinstall, uninstall" \
              menu_inieditor   "Edit MiSTer_SAM.ini by hand" \
       2> "${sam_menu_file}"
@@ -1047,47 +1047,23 @@ function menu_maintenance() {
 }
 
 # menu_branch picks the GitHub branch Update SAM installs from (the ini's
-# branch key). The list is the repository's branches as GitHub reports
-# them, main and test first; "Type a branch name" covers a branch GitHub
-# could not list (offline, or the API's rate limit). A branch is checked
-# for MiSTer_SAM_on.sh before it is saved, so a data branch (db, ...) or a
-# typo never leaves SAM updating from nothing. Returns 0 when it switched
-# and updated, 1 when the user backed out.
+# branch key): main, test or main-pre-samd (Christoph, 2026-12-17: only
+# these three). A branch is checked for MiSTer_SAM_on.sh before it is
+# saved, so a deleted branch never leaves SAM updating from nothing.
+# Returns 0 when it switched and updated, 1 when the user backed out.
 function menu_branch() {
-  local cur="${branch:-main}" json name choice rc
-  local -a names=() items=()
-  local api="https://api.github.com/repos/mrchrisster/MiSTer_SAM/branches?per_page=100"
-  dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ Update branch ]" \
-         --infobox "Asking GitHub for SAM's branches..." 0 0
-  json=$(curl --insecure --connect-timeout 10 --max-time 20 --silent --fail --location "${api}" 2>/dev/null)
-  mapfile -t names < <(printf '%s\n' "${json}" | grep -o '"name": *"[^"]*"' | sed 's/^"name": *"//; s/"$//' \
-                       | grep -E '^[A-Za-z0-9._/-]+$' | grep -vxE 'main|test')
-  items+=(main "main: the release$([[ ${cur} == main ]] && echo '  <- now')")
-  items+=(test "test: the beta, newest changes$([[ ${cur} == test ]] && echo '  <- now')")
-  for name in "${names[@]}"; do
-    items+=("${name}" "${name}$([[ ${cur} == "${name}" ]] && echo '  <- now')")
+  local cur="${branch:-main}" choice rc b
+  local -a items=()
+  for b in "main:the release" "test:the beta, newest changes" "main-pre-samd:main before samd"; do
+    items+=("${b%%:*}" "${b%%:*}: ${b#*:}$([[ ${cur} == "${b%%:*}" ]] && echo '  <- now')")
   done
-  items+=(__typed "Type a branch name...")
-  local note="Update SAM installs from this branch. Now: ${cur}"
-  [[ -z "${json}" ]] && note+="\n(GitHub did not list its branches: offline or rate-limited. main, test or a typed name still work.)"
   while true; do
     dialog --clear --ascii-lines --no-tags --backtitle "Super Attract Mode" --title "[ Update branch ]" \
            --ok-label "Select" --cancel-label "Back" --default-item "${cur}" \
-           --menu "${note}" 0 0 0 "${items[@]}" 2> "${sam_menu_file}"
+           --menu "Update SAM installs from this branch. Now: ${cur}" 0 0 0 "${items[@]}" 2> "${sam_menu_file}"
     rc=$? choice=$(<"${sam_menu_file}")
     clear
     (( rc != 0 )) && return 1
-    if [[ "${choice}" == __typed ]]; then
-      dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ Update branch ]" \
-             --inputbox "Branch name (as on github.com/mrchrisster/MiSTer_SAM):" 0 0 "${cur}" 2> "${sam_menu_file}" || continue
-      choice=$(tr -d ' \t\r\n' < "${sam_menu_file}")
-      clear
-      if [[ ! "${choice}" =~ ^[A-Za-z0-9._/-]+$ ]]; then
-        dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ Update branch ]" \
-               --msgbox "\"${choice}\" is not a branch name." 0 0
-        continue
-      fi
-    fi
     dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ Update branch ]" \
            --infobox "Checking ${choice}..." 0 0
     if ! curl --insecure --connect-timeout 10 --max-time 20 --silent --fail --location --head -o /dev/null \
