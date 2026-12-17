@@ -41,6 +41,8 @@ func ParseActivity(file, text string) (Event, bool) {
 		case "Mute":
 			// A pad's mute button: sound on or off.
 			return Event{Kind: CmdSound, Pad: true, Toggle: true}, true
+		case "Favorite":
+			return Event{Kind: CmdFavorite, Pad: true}, true
 		}
 		return Event{Kind: InputOther}, true
 	case keyboardFile:
@@ -57,6 +59,8 @@ func ParseActivity(file, text string) (Event, bool) {
 			return Event{Kind: CmdIgnore, Key: true}, true
 		case "Mute":
 			return Event{Kind: CmdSound, Key: true, Toggle: true}, true
+		case "Favorite":
+			return Event{Kind: CmdFavorite, Key: true}, true
 		}
 		return Event{Kind: InputKeyboard}, true
 	case mouseFile:

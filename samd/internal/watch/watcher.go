@@ -306,7 +306,8 @@ func (w *Watcher) pad(ctx context.Context, pad input.Pad, m input.Mapping, own b
 // The keyboard's SAM keys (w.keys, from input.LoadKeys): by default the
 // SAM controller's, on the MiSTer's own keyboard while SAM shows a game
 // (2026-12, asked by users): Enter or P plays the game, N skips, B goes
-// back, I ignores the game for good and skips, M mutes or unmutes; the menu's Controls can
+// back, I ignores the game for good and skips, M mutes or unmutes, F adds
+// the game to Favorites; the menu's Controls can
 // change them (the custom file's "keyboard" entry). Any other key is "any
 // other button" (Space does not pause: asked 2026-12-17).
 

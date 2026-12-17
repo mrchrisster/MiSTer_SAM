@@ -55,6 +55,8 @@ const (
 	CmdPause  // stop or restart the game timer (the controller's space)
 	CmdPrev   // go back to the game before this one
 	CmdSound  // the controller's mute key: apply the sound setting to the game showing
+	// CmdFavorite: add the game showing to Favorites; it keeps playing.
+	CmdFavorite
 	// CoreChanged: something other than SAM loaded a core (the user from
 	// the OSD, a script, MiSTer Remote). SAM steps aside and leaves it.
 	CoreChanged
@@ -62,7 +64,7 @@ const (
 
 func (k EventKind) String() string {
 	return [...]string{"start button", "next button", "controller", "keyboard", "mouse", "zaparoo", "prev button",
-		"next", "play", "stop", "ignore", "pause", "previous game", "sound", "core loaded by something else"}[k]
+		"next", "play", "stop", "ignore", "pause", "previous game", "sound", "favorite", "core loaded by something else"}[k]
 }
 
 // Ending says how a session ended.
@@ -132,6 +134,7 @@ type Config struct {
 	Restore       func() error              // sound and boot ROMs back; must be safe to repeat
 	ClearActivity func()                    // main's activity_reset
 	Ignore        func(launch.Game) error   // add the game to its core's exclude list
+	Favorite      func(launch.Game) error   // add the game to Favorites (CmdFavorite)
 	OnLaunch      func(launch.Game)         // hooks: tty2oled, SAM_state, the monitor
 	OnEnd         func(Ending, launch.Game) // hooks: tty2oled, BGM, SAM_state
 	// GameDone hears that a game's turn is over, before the next launch
@@ -791,6 +794,10 @@ func (s *Session) countdown(ctx context.Context, events <-chan Event, g launch.G
 			if !s.listening(ev) {
 				continue
 			}
+			if ev.Kind == CmdFavorite {
+				s.favorite(g)
+				continue
+			}
 			if ev.Kind == CmdSound {
 				s.toggleSound(ev)
 				if s.cfg.Sound != nil {
@@ -982,7 +989,19 @@ func (k EventKind) prev() bool { return k == InputPrev || k == CmdPrev }
 
 // local events change the game showing, never which game: the timer
 // (pause) and the sound.
-func (k EventKind) local() bool { return k == CmdPause || k == CmdSound }
+func (k EventKind) local() bool { return k == CmdPause || k == CmdSound || k == CmdFavorite }
+
+// favorite adds the game showing to Favorites, for the favorite button.
+func (s *Session) favorite(g launch.Game) {
+	if s.cfg.Favorite == nil {
+		return
+	}
+	if err := s.cfg.Favorite(g); err != nil {
+		s.cfg.Log("Favorites: %s: %v", g.Name, err)
+	} else {
+		s.cfg.Log("%s added to Favorites", g.Name)
+	}
+}
 
 // usable drops a "previous game" with no game to go back to: the game on
 // screen keeps playing, as if nothing was pressed.

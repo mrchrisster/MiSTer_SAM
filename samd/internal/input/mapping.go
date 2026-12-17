@@ -21,11 +21,14 @@ const (
 	// ActMute: sound on or off for the rest of the session (asked
 	// 2026-12-17). No default button, as Ignore; M on the keyboard.
 	ActMute Action = "mute"
+	// ActFavorite: add the game on screen to Favorites and keep going
+	// (asked 2026-12-17). No default button; F on the keyboard.
+	ActFavorite Action = "favorite"
 )
 
 // Actions are SAM's functions in a fixed order: a button set for two of
 // them means the first.
-var Actions = []Action{ActStart, ActNext, ActPrev, ActIgnore, ActMute}
+var Actions = []Action{ActStart, ActNext, ActPrev, ActIgnore, ActMute, ActFavorite}
 
 // ActivityText is what main's bash engine expects in SAM_Joy_Activity.
 func (a Action) ActivityText() string {
@@ -40,6 +43,8 @@ func (a Action) ActivityText() string {
 		return "Ignore"
 	case ActMute:
 		return "Mute"
+	case ActFavorite:
+		return "Favorite"
 	case ActDefault:
 		return "Button pushed"
 	}
