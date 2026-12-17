@@ -133,23 +133,47 @@ function menu_preset_bestof_mode() {
   sam_menu_start; return
 }
 
+# favorites_ready checks that there are saved favourites to play: the
+# Favorites script's folder (/media/fat/_@Favorites, or favorites_dir in
+# the ini) with at least one game in it (.mgl, or .mra for arcade). If not,
+# it tells the user to save some with the Favorites script first and
+# fails. FAV_DIRS and FAV_COUNT say what it found.
+function favorites_ready() { # favorites_ready title
+  local title="$1" d n=0 dirs
+  dirs="$(ini_get favorites_dir)"
+  [[ -n "${dirs// /}" ]] || dirs="/media/fat/_@Favorites"
+  FAV_DIRS=""
+  local -a list
+  IFS=, read -ra list <<< "${dirs}"
+  for d in "${list[@]}"; do
+    d="${d#"${d%%[![:space:]]*}"}"; d="${d%"${d##*[![:space:]]}"}"
+    [[ -n "${d}" ]] || continue
+    FAV_DIRS+="${FAV_DIRS:+, }${d}"
+    [[ -d "${d}" ]] || continue
+    # games are .mgl files and links to .mra files; the "cores" link and
+    # core shortcuts (.rbf) are not
+    n=$(( n + $(find "${d}" \( -iname '*.mgl' -o -iname '*.mra' \) 2>/dev/null | wc -l) ))
+  done
+  FAV_COUNT=${n}
+  if (( n == 0 )); then
+    dialog --clear --ascii-lines --no-cancel \
+           --backtitle "Super Attract Mode" --title "[ ${title} ]" \
+           --msgbox "Favorites mode only works once you have saved favorites.\n\nNo saved favorites were found in ${FAV_DIRS}.\n\nSave some games first with the Favorites script (Scripts > favorites, from mrext), then choose this again." \
+           0 0
+    return 1
+  fi
+  return 0
+}
+
 # Favorites: only the games in the Favorites script's folder (mrext
 # Favorites: /media/fat/_@Favorites, or favorites_dir in the ini), its
 # MGLs and arcade links, whatever the corelist says.
 function menu_preset_favorites_mode() {
-  local dir="${favorites_dir:-/media/fat/_@Favorites}"
-  dir="${dir%%,*}"
-  if [[ ! -d "${dir}" ]]; then
-    dialog --clear --ascii-lines --no-cancel \
-           --backtitle "Super Attract Mode" --title "[ FAVORITES MODE ]" \
-           --msgbox "There is no Favorites folder yet (${dir}).\n\nAdd some games with the Favorites script (Scripts > favorites) first, then choose this mode again." \
-           0 0
-    return
-  fi
+  favorites_ready "FAVORITES MODE" || return
   reset_ini
   dialog --clear --ascii-lines --no-cancel \
          --backtitle "Super Attract Mode" --title "[ FAVORITES MODE ]" \
-         --msgbox "Favorites mode plays only the games you added with the Favorites script: console games and arcade games from ${dir}.\n\nYour rating and exclusion settings still apply." \
+         --msgbox "Favorites mode plays only the games you saved with the Favorites script: ${FAV_COUNT} found in ${FAV_DIRS}, console and arcade.\n\nIt only works while you have saved favorites. Your rating and exclusion settings still apply." \
          0 0
   samini_mod mode favorites
   tmp_reset
@@ -341,6 +365,7 @@ function menu_corelist_preset() {
              4 "Only Computer Cores" \
              5 "Only Cores from the 1990s (no handheld)" \
              7 "mrchrisster's favorite cores" \
+             8 "Only my Favorites (needs favorites saved with the Favorites script)" \
       2> "${sam_menu_file}"
 
     local rc=$? choice=$(<"${sam_menu_file}")
@@ -371,6 +396,16 @@ function menu_corelist_preset() {
          fi
          ;;
       7) samini_mod corelist "amiga,amigacd32,ao486,arcade,fds,genesis,megacd,neogeo,neogeocd,n64,nes,saturn,s32x,sms,snes,tgfx16,tgfx16cd,psx" ;;
+      8)
+         # Favorites mode, not a corelist: SAM plays the Favorites folder
+         # whatever the corelist says, so it needs saved favorites.
+         favorites_ready "CORELIST PRESET" || continue
+         dialog --clear --ascii-lines \
+                --backtitle "Super Attract Mode" --title "[ CORELIST PRESET ]" \
+                --yesno "SAM will play only your saved favorites: ${FAV_COUNT} found in ${FAV_DIRS}.\n\nThis only works while you have favorites saved with the Favorites script. It switches SAM to Favorites mode, so your core list is not used until you pick another mode in Game Modes.\n\nSwitch to Favorites mode?" \
+                0 0 || continue
+         samini_mod mode favorites
+         ;;
       *)
         dialog --msgbox "Unknown selection: $choice" 0 0
         continue
@@ -1031,7 +1066,7 @@ function menu_maintenance() {
     dialog --clear --ascii-lines --no-tags --backtitle "Super Attract Mode" --title "[ Maintenance ]" \
            --ok-label "Select" --cancel-label "Back" --menu "Keep SAM up to date and tidy" 0 0 0 \
              update           "Update SAM (branch: ${branch:-main})" \
-             update_beta      "Update to Beta (test branch)" \
+             menu_branch      "Choose the update branch (main, test, main-pre-samd)" \
              menu_reset       "Game lists, reset, reinstall, uninstall" \
              menu_inieditor   "Edit MiSTer_SAM.ini by hand" \
       2> "${sam_menu_file}"
@@ -1040,14 +1075,46 @@ function menu_maintenance() {
     (( rc != 0 )) && return
     case "$choice" in
       update) export SAM_RETURN_MENU=1; parse_cmd update; return ;;
-      update_beta)
-        if [[ "${branch:-main}" != main && "${branch}" != test ]]; then
-          dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ Update to Beta ]" \
-                 --yesno "You are on the ${branch} branch. Switching to test replaces it with the current beta.\n\nSwitch to test?" 0 0 || continue
-        fi
-        samini_mod branch test; branch="test"; export SAM_RETURN_MENU=1; sam_update; return ;;
+      menu_branch) menu_branch && return ;;
       *) "$choice" ;;
     esac
+  done
+}
+
+# menu_branch picks the GitHub branch Update SAM installs from (the ini's
+# branch key): main, test or main-pre-samd (Christoph, 2026-12-17: only
+# these three). A branch is checked for MiSTer_SAM_on.sh before it is
+# saved, so a deleted branch never leaves SAM updating from nothing.
+# Returns 0 when it switched and updated, 1 when the user backed out.
+function menu_branch() {
+  local cur="${branch:-main}" choice rc b
+  local -a items=()
+  for b in "main:the release" "test:the beta, newest changes" "main-pre-samd:main before samd"; do
+    items+=("${b%%:*}" "${b%%:*}: ${b#*:}$([[ ${cur} == "${b%%:*}" ]] && echo '  <- now')")
+  done
+  while true; do
+    dialog --clear --ascii-lines --no-tags --backtitle "Super Attract Mode" --title "[ Update branch ]" \
+           --ok-label "Select" --cancel-label "Back" --default-item "${cur}" \
+           --menu "Update SAM installs from this branch. Now: ${cur}" 0 0 0 "${items[@]}" 2> "${sam_menu_file}"
+    rc=$? choice=$(<"${sam_menu_file}")
+    clear
+    (( rc != 0 )) && return 1
+    dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ Update branch ]" \
+           --infobox "Checking ${choice}..." 0 0
+    if ! curl --insecure --connect-timeout 10 --max-time 20 --silent --fail --location --head -o /dev/null \
+         "https://raw.githubusercontent.com/mrchrisster/MiSTer_SAM/${choice}/MiSTer_SAM_on.sh"; then
+      dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ Update branch ]" \
+             --msgbox "${choice} has no SAM to install (no MiSTer_SAM_on.sh there), or GitHub could not be reached.\n\nThe branch stays ${cur}." 0 0
+      continue
+    fi
+    dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ Update branch ]" \
+           --yesno "Switch SAM's update branch from ${cur} to ${choice} and update now?\n\nYour MiSTer_SAM.ini and game lists are kept." 0 0 || continue
+    clear
+    samini_mod branch "${choice}"
+    branch="${choice}"
+    export SAM_RETURN_MENU=1
+    sam_update
+    return 0
   done
 }
 
@@ -1073,11 +1140,6 @@ function menu_settings() {
     case "${choice,,}" in
       menu_rating)
         menu_rating
-        ;;
-      update_beta)
-        samini_mod branch test
-        branch="test"
-        sam_update
         ;;
       *)
         parse_cmd "${choice,,}"

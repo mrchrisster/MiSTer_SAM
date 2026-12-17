@@ -47,7 +47,7 @@ the defaults for that mode, then starts SAM.
 | Play TV commercials... | [TV Commercials](commercials.md): a commercial, then its game |
 | Play the Greatest of All Time... | [GOAT](goat.md): only the best attract modes |
 | Play the best games of each system | [Best of](bestof.md): each system's top games |
-| Play only your Favorites | [Favorites](games-and-filters.md#neo-geo-romsets-and-your-own-mgl-files): the Favorites script's list |
+| Play only your Favorites | [Favorites](games-and-filters.md#neo-geo-romsets-and-your-own-mgl-files): the Favorites script's list (needs saved favorites) |
 | Play 80s Music... | 80s systems, horizontal arcade, music |
 | Play Games rated mature for TurboGrafx-CD | Mature-rated TurboGrafx-16 CD games |
 | All-Ages ESRB games only | [Kids Safe](kids-safe.md) |
@@ -61,7 +61,9 @@ The top of the menu lists the cores SAM picks from now, and a one-core or
 one-category choice when one is active, updated as you change them.
 
 - **Presets for Core List**: arcade and consoles, arcade and Neo Geo, handhelds,
-  computers, 1990s systems and more.
+  computers, 1990s systems and more. **Only my Favorites** switches SAM to
+  [Favorites mode](games-and-filters.md#neo-geo-romsets-and-your-own-mgl-files): it works only once
+  you have saved favorites with the Favorites script, and the menu says so if it finds none.
 - **Enable/Disable cores**: every system with `[ on ]` or `[ OFF ]`; press A on one to
   switch it (a gamepad works), **Done** when finished.
 - **Only play games from one core**: one system, until SAM is stopped or the MiSTer
@@ -134,7 +136,9 @@ the music entries on the [Music](music.md) page: **Music on**, **Music off**, an
 ## Maintenance
 
 - **Update SAM** gets the newest version from your branch (`main` unless you changed it).
-- **Update to Beta** switches to the `test` branch for the newest features.
+- **Choose the update branch** picks `main` (the release), `test` (the beta with the
+  newest features) or `main-pre-samd` (main from before samd).
+  SAM checks the branch has SAM in it, saves it as `branch` in the ini and updates from it.
 - **Game lists, reset, reinstall, uninstall**: rebuild game lists, reset the ini,
   reinstall (keeping your settings), or remove SAM.
 - **Edit MiSTer_SAM.ini by hand** opens the [settings file](../../ai_docs/settings.md)

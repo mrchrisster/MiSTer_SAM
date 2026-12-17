@@ -84,8 +84,8 @@ over SSH (update_all also keeps SAM current). The updater checks the new engine
 runs before it replaces the old one. Your `MiSTer_SAM.ini` is merged: your values
 stay, new settings are added, and a backup is saved as `MiSTer_SAM.ini.bak`.
 
-Want the newest features first? **Maintenance → Update to Beta** switches to the
-`test` branch.
+Want the newest features first? **Maintenance → Choose the update branch** and pick
+`test`, the beta.
 
 ## Resetting and uninstalling
 
