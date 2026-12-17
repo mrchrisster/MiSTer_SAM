@@ -338,6 +338,7 @@ function init_data() {
 		amiga_blacklist.txt
 		arcade_blacklist.txt
 		fds_blacklist.txt
+		gb_blacklist.txt
 		gba_blacklist.txt
 		genesis_blacklist.txt
 		megacd_blacklist.txt
@@ -348,6 +349,7 @@ function init_data() {
 		s32x_blacklist.txt
 		sms_blacklist.txt
 		snes_blacklist.txt
+		stv_blacklist.txt
 		tgfx16_blacklist.txt
 		tgfx16cd_blacklist.txt
 	)
