@@ -1423,6 +1423,7 @@ function parse_cmd() {
     status)             samd_cmd status ;;
     
     enable)             env_check enable; sam_enable ;;
+    setup)              env_check; sam_menu ;;
     disable)            sam_cleanup; sam_disable ;;
     ignore)             samd_cmd ignore ;;
     pause)              samd_cmd pause ;;
@@ -2631,7 +2632,7 @@ function autoplay_log() {
 }
 
 # autoplay_check makes Autoplay what the user chose. Line there: on, and
-# recorded so. Missing: put back when the ini says Yes (another program
+# recorded so, unless the ini says No (then the line goes). Missing: put back when the ini says Yes (another program
 # took it out), left off for No; with nothing recorded (an install from
 # before the ini had autoplay=), the menu (autoplay_check ask) asks once.
 # A line the boot cannot run (Windows line endings) is repaired unless the
@@ -2644,7 +2645,14 @@ function autoplay_check() {
 	st=$(autoplay_state)
 	case "${st}" in
 		on)
-			[ "${want}" = yes ] || autoplay_record Yes
+			# The ini says No (the menu's Disable, or edited by hand): the
+			# user's choice wins and the line goes. It used to be recorded
+			# Yes here instead, which turned Autoplay back on (2026-12-17).
+			if [ "${want}" = no ]; then
+				autoplay_rewrite remove && autoplay_log "autoplay=\"No\" in the ini: SAM's line taken out of ${userstartup}"
+			else
+				[ "${want}" = yes ] || autoplay_record Yes
+			fi
 			;;
 		broken)
 			[ "${want}" = no ] && return 0

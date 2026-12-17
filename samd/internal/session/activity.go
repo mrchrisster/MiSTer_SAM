@@ -35,9 +35,26 @@ func ParseActivity(file, text string) (Event, bool) {
 			return Event{Kind: InputPrev}, true
 		case "zaparoo":
 			return Event{Kind: InputZaparoo}, true
+		case "Ignore":
+			// A pad's own ignore button (sam_controllers.custom.json).
+			return Event{Kind: CmdIgnore, Pad: true}, true
 		}
 		return Event{Kind: InputOther}, true
 	case keyboardFile:
+		// The keys the watcher names (keyboardKeys in watch): the SAM
+		// controller's keys on the MiSTer's own keyboard.
+		switch text {
+		case "Start":
+			return Event{Kind: InputStart, Key: true}, true
+		case "Next":
+			return Event{Kind: InputNext, Key: true}, true
+		case "Prev":
+			return Event{Kind: InputPrev, Key: true}, true
+		case "Ignore":
+			return Event{Kind: CmdIgnore, Key: true}, true
+		case "Pause":
+			return Event{Kind: CmdPause, Key: true}, true
+		}
 		return Event{Kind: InputKeyboard}, true
 	case mouseFile:
 		return Event{Kind: InputMouse}, true

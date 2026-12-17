@@ -131,6 +131,15 @@ for answer in 0 1; do
 	fi
 done
 
+# The line there but autoplay="No" (the ini edited, or an old line left
+# behind): the user's choice wins, the line goes (2026-12-17: it was
+# recorded Yes instead, turning Autoplay back on).
+setup
+printf '#!/bin/sh\n%s\n' "$LINE" > $US
+set_ini No
+sam autoplay_check
+{ [ "$(active)" = 0 ] && [ "$(ini_autoplay)" = No ]; } && ok "line there, autoplay=No: taken out, No kept" || fail "on + No: active=$(active) autoplay='$(ini_autoplay)'"
+
 # --- The menu's status and the Setup script's check ---
 setup
 status() { sam sam_menu_status 2>/dev/null | sed -n 2p; }
@@ -139,14 +148,15 @@ printf '#!/bin/sh\n# Startup MiSTer_SAM - Super Attract Mode\n#%s\n' "$LINE" > $
 printf '#!/bin/sh\n%s\n' "$LINE" > $US
 [[ "$(status)" == *"AUTOPLAY ON"* ]] && ok "menu: an active line shows ON" || fail "menu shows '$(status)' for an active line"
 
-printf '#!/bin/sh\n# Startup MiSTer_SAM - Super Attract Mode\n' > $US
-rm -f /tmp/sam_stub.calls
-bash $M/Scripts/Super_Attract_Mode_Setup.sh </dev/null >/dev/null 2>&1
-[ "$(cat /tmp/sam_stub.calls 2>/dev/null)" = enable ] && ok "Setup: a comment alone runs enable" || fail "Setup with a comment alone ran '$(cat /tmp/sam_stub.calls 2>/dev/null)'"
-printf '#!/bin/sh\n%s\n' "$LINE" > $US
-rm -f /tmp/sam_stub.calls
-bash $M/Scripts/Super_Attract_Mode_Setup.sh </dev/null >/dev/null 2>&1
-[ "$(cat /tmp/sam_stub.calls 2>/dev/null)" = "" ] && [ -f /tmp/sam_stub.calls ] && ok "Setup: an active line opens the menu" || fail "Setup with the line ran '$(cat /tmp/sam_stub.calls 2>/dev/null)'"
+# Setup never turns Autoplay on by itself: it runs "setup" (finish the
+# install, open the menu, which asks only when nothing is recorded), with
+# the line or without (2026-12-17: it ran enable, against a user's Off).
+for us in '#!/bin/sh\n# Startup MiSTer_SAM - Super Attract Mode\n' "#!/bin/sh\n${LINE}\n"; do
+	printf "${us}" > $US
+	rm -f /tmp/sam_stub.calls
+	bash $M/Scripts/Super_Attract_Mode_Setup.sh </dev/null >/dev/null 2>&1
+	[ "$(cat /tmp/sam_stub.calls 2>/dev/null)" = setup ] && ok "Setup runs setup, never enable" || fail "Setup ran '$(cat /tmp/sam_stub.calls 2>/dev/null)'"
+done
 
 rm -rf $M /tmp/sam_stub.calls /tmp/us.before
 if [ $fails = 0 ]; then echo PASS; else echo "FAILED: $fails"; exit 1; fi

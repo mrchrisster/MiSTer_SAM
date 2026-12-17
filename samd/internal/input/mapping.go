@@ -14,6 +14,10 @@ const (
 	ActStart   Action = "start"   // play the game on screen
 	ActNext    Action = "next"    // skip to the next game
 	ActPrev    Action = "prev"    // back to the game before (no default button)
+	// ActIgnore: ignore the game for good and skip. No default button and
+	// none from MiSTer's definition, so nobody ignores a game by accident:
+	// only a button the user sets in sam_controllers.custom.json ("ignore").
+	ActIgnore Action = "ignore"
 )
 
 // ActivityText is what main's bash engine expects in SAM_Joy_Activity.
@@ -25,6 +29,8 @@ func (a Action) ActivityText() string {
 		return "Next"
 	case ActPrev:
 		return "Prev"
+	case ActIgnore:
+		return "Ignore"
 	case ActDefault:
 		return "Button pushed"
 	}
@@ -114,7 +120,7 @@ func (m Mappings) For(id string) Mapping {
 
 func (m Mapping) buttonAction(n int) Action {
 	// Fixed order so a button mapped twice always means the same thing.
-	for _, a := range []Action{ActStart, ActNext, ActPrev} {
+	for _, a := range []Action{ActStart, ActNext, ActPrev, ActIgnore} {
 		if b, ok := m.Button[a]; ok && b == n {
 			return a
 		}
@@ -123,7 +129,7 @@ func (m Mapping) buttonAction(n int) Action {
 }
 
 func (m Mapping) axisAction(n, value int) Action {
-	for _, a := range []Action{ActStart, ActNext, ActPrev} {
+	for _, a := range []Action{ActStart, ActNext, ActPrev, ActIgnore} {
 		if r, ok := m.Axis[a]; ok && r.Axis == n && (r.Value == 0 || r.Value == value) {
 			return a
 		}

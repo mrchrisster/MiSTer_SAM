@@ -252,6 +252,15 @@ func (w *Watcher) pad(ctx context.Context, pad input.Pad, m input.Mapping, own b
 	}
 }
 
+// keyboardKeys are the keys that do what the SAM controller's keys do,
+// on the MiSTer's own keyboard while SAM shows a game (2026-12, asked by
+// users): Enter or P plays the game, N skips, B goes back, I ignores the
+// game for good and skips, Space pauses the timer. Any other key is "any
+// other button". The text is what the keyboard activity file carries.
+var keyboardKeys = map[string]string{
+	"Enter": "Start", "P": "Start", "N": "Next", "B": "Prev", "I": "Ignore", "Space": "Pause",
+}
+
 // rawReader treats any data from a hidraw node or the mouse as activity.
 // Closing the file on cancel unblocks the read.
 func (w *Watcher) rawReader(ctx context.Context, node string, k Kind, text string, every time.Duration) {
@@ -279,6 +288,11 @@ func (w *Watcher) rawReader(ctx context.Context, node string, k Kind, text strin
 					}
 				} else {
 					what += " [" + key + "]"
+				}
+				if t := keyboardKeys[key]; t != "" {
+					// A named key acts at once, whatever came just before.
+					w.report(k, t, what)
+					continue
 				}
 			}
 			w.reportEvery(k, text, what, every)

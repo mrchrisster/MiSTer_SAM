@@ -94,7 +94,7 @@ in `MiSTer_SAM.ini` and choose *Maintenance > Update SAM*.
 
 | You want to | Do |
 |---|---|
-| Set up (first run) | Run `Super_Attract_Mode_Setup.sh` from Scripts (autoplay off: `MiSTer_SAM_on.sh enable`, i.e. install, autoplay on, start; autoplay on: opens the menu) |
+| Set up (first run) | Run `Super_Attract_Mode_Setup.sh` from Scripts (`MiSTer_SAM_on.sh setup`: finishes the install and opens the menu, which asks once about autoplay when nothing is recorded; it never turns autoplay on by itself) |
 | Start now | Run `Super_Attract_Mode_Start.sh` from Scripts (`MiSTer_SAM_on.sh start`), or *Start SAM* at the top of the menu |
 | Open the menu | Run `MiSTer_SAM_on.sh` from Scripts. Where MiSTer can't show the console (a CRT without the scaler), running it starts SAM instead |
 | Stop | Press any button (see below), or choose *Stop SAM* in the menu, or `MiSTer_SAM_on.sh stop` |
@@ -117,7 +117,9 @@ without stopping SAM.
 | *Next* button (default button 8, usually Select) | Skip to the next game. With `ignore_when_skip="Yes"` the skipped game is also ignored for good |
 | *Prev* button (none by default: add `"prev": N` to a pad's `button` in `sam_controllers.custom.json`) | Go back to the game before. Pressed again, one more game back (up to 20). With nothing to go back to, nothing happens |
 | Any other button or stick | SAM stops and the MiSTer menu loads. With `playcurrentgame="Yes"` you keep the game instead |
-| A key on a keyboard, or MiSTer Remote's keyboard | As "any other button" |
+| *Ignore* button (none by default, never from MiSTer's definition: add `"ignore": N` in `sam_controllers.custom.json`) | Ignore the game for good and skip it |
+| Keyboard: Enter or P / N / B / I / Space | Play / next / back / ignore and skip / pause the timer, as the SAM controller's keys (only with `listenkeyboard`) |
+| Any other key, or MiSTer Remote's keyboard | As "any other button" |
 | Mouse movement or click | As "any other button" (if `listenmouse="Yes"`) |
 | Loading a core yourself (OSD, a script, MiSTer Remote, Zaparoo) | SAM notices that MiSTer restarted into something it did not load, steps aside and leaves it running |
 

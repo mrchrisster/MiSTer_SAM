@@ -1,13 +1,12 @@
 #!/bin/bash
 # Super Attract Mode: setup.
 # For new users who installed SAM with update_all and never opened Scripts.
-# - Autoplay off (no SAM line in user-startup.sh, as the menu checks): one
-#   run finishes the install (anything update_all doesn't ship, such as
-#   MiSTer_SAM.ini and the controller maps; a full download if SAM's engine
-#   is missing), turns on autoplay (SAM starts by itself after a while idle
-#   on the MiSTer menu) and starts SAM once to show it works. Same as
-#   MiSTer_SAM_on.sh enable.
-# - Autoplay already on: SAM is set up, so this opens SAM's menu.
+# Finishes the install (anything update_all doesn't ship, such as
+# MiSTer_SAM.ini and the controller maps; a full download if SAM's engine is
+# missing) and opens SAM's menu. The menu asks once whether to turn Autoplay
+# on, only when no choice is recorded yet; it never turns Autoplay on by
+# itself. (It ran "enable" when Autoplay was off, which turned Autoplay back
+# on for users who had turned it off and used this to start SAM: 2026-12-17.)
 sam=/media/fat/Scripts/MiSTer_SAM_on.sh
 if [ ! -x "${sam}" ]; then
 	echo "Super Attract Mode is not installed: ${sam} is missing."
@@ -15,8 +14,4 @@ if [ ! -x "${sam}" ]; then
 	sleep 10
 	exit 1
 fi
-# On: an active line that starts SAM's init (a comment naming SAM is not).
-if tr -d '\r' < /media/fat/linux/user-startup.sh 2>/dev/null | grep -qiE '^[^#]*mister_sam_init'; then
-	exec "${sam}"
-fi
-exec "${sam}" enable
+exec "${sam}" setup

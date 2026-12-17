@@ -311,6 +311,18 @@ func TestKeyboardAndMouse(t *testing.T) {
 	eventually(t, "keyboard watched", func() bool { return lb.has("watching keyboard /dev/hidraw3") })
 	kbd.Write([]byte{0, 0, 4, 0, 0, 0, 0, 0})
 	eventually(t, "key", func() bool { return f.activity("SAM_Keyboard_Activity") == "Button pushed" })
+	// The SAM controller's keys: named at once, each a release apart.
+	for _, c := range []struct {
+		usage byte
+		want  string
+	}{{0x28, "Start"}, {0x13, "Start"}, {0x11, "Next"}, {0x05, "Prev"}, {0x0c, "Ignore"}, {0x2c, "Pause"}} {
+		kbd.Write([]byte{0, 0, 0, 0, 0, 0, 0, 0})
+		time.Sleep(50 * time.Millisecond) // one report a read, as hidraw gives them
+		kbd.Write([]byte{0, 0, c.usage, 0, 0, 0, 0, 0})
+		want := c.want
+		eventually(t, want, func() bool { return f.activity("SAM_Keyboard_Activity") == want })
+		os.WriteFile(f.p("tmp/.SAM_tmp/SAM_Keyboard_Activity"), nil, 0o644)
+	}
 	mice.Write([]byte{8, 1, 0})
 	eventually(t, "mouse", func() bool { return f.activity("SAM_Mouse_Activity") == "Mouse moved" })
 	stop() // must not hang on the blocked reads
