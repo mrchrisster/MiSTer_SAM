@@ -86,12 +86,6 @@ func New(cfg Config) *Watcher {
 
 // Run watches until ctx is cancelled, then waits for every reader to stop.
 func (w *Watcher) Run(ctx context.Context) error {
-	var err error
-	w.mappings, err = input.LoadMappings(w.p.J(w.cfg.SamDir))
-	w.custom = input.HasCustom(w.p.J(w.cfg.SamDir))
-	if err != nil {
-		w.cfg.Log("controller maps: %v (using defaults)", err)
-	}
 	if !w.cfg.DryRun {
 		w.cfg.Activity.Clear()
 	}
@@ -103,6 +97,8 @@ func (w *Watcher) Run(ctx context.Context) error {
 	if err := w.watchHotplug(ctx, &wg, changes); err != nil {
 		w.cfg.Log("hotplug watch unavailable: %v", err)
 	}
+	wg.Add(1)
+	go func() { defer wg.Done(); w.customChanges(ctx, changes) }()
 	wg.Add(1)
 	go func() { defer wg.Done(); w.remoteLog(ctx) }()
 	wg.Add(1)
@@ -142,10 +138,54 @@ func (w *Watcher) Run(ctx context.Context) error {
 	}
 }
 
-// signature names the controllers and keyboards the watcher would read.
+// loadMappings reads the controller maps again: every scan, so buttons
+// set in the menu (sam_controllers.custom.json) count without a restart.
+func (w *Watcher) loadMappings() {
+	var err error
+	w.mappings, err = input.LoadMappings(w.p.J(w.cfg.SamDir))
+	w.custom = input.HasCustom(w.p.J(w.cfg.SamDir))
+	if err != nil {
+		w.cfg.Log("controller maps: %v (using defaults)", err)
+	}
+}
+
+// customStamp is the custom map file's size and time, "" when there is none.
+func (w *Watcher) customStamp() string {
+	st, err := os.Stat(w.p.J(w.cfg.SamDir + "/sam_controllers.custom.json"))
+	if err != nil {
+		return ""
+	}
+	return fmt.Sprintf("%d@%d", st.Size(), st.ModTime().UnixNano())
+}
+
+// customChanges asks for a rescan when the custom map file changes (the
+// menu's "Set up gamepad buttons" writes it). A look every 2 s costs nothing.
+func (w *Watcher) customChanges(ctx context.Context, changes chan<- struct{}) {
+	last := w.customStamp()
+	t := time.NewTicker(2 * time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		if now := w.customStamp(); now != last {
+			last = now
+			select {
+			case changes <- struct{}{}:
+			default:
+			}
+		}
+	}
+}
+
+// signature names the controllers and keyboards the watcher would read,
+// and the custom map file's stamp.
 func (w *Watcher) signature() string {
 	devs, _ := w.p.LoadDevices()
 	var b strings.Builder
+	b.WriteString(w.customStamp() + ";")
 	for _, pad := range input.Pads(devs, w.cfg.Ignore) {
 		fmt.Fprintf(&b, "%s=%s;", pad.Node, pad.Device.ID())
 	}
@@ -172,6 +212,7 @@ func drain(c chan struct{}) {
 
 func (w *Watcher) startDevices(ctx context.Context, wg *sync.WaitGroup) string {
 	w.gone.Store(0)
+	w.loadMappings()
 	sig := w.signature()
 	devs, err := w.p.LoadDevices()
 	if err != nil {

@@ -53,7 +53,11 @@ Start and Next are your pad's **Start** and **Select**, as defined in MiSTer's o
 controller setup. Pads never set up there use SAM's built-in list of controllers
 (`sam_controllers.json`).
 
-To choose other buttons, or add a **Prev** or **Ignore** button, create
+To choose other buttons, or add a **Back** or **Ignore** button, open the SAM menu's
+**Controls → Set up gamepad buttons** and press them. SAM uses them within a few seconds.
+**Use MiSTer's own Start and Select again** in the same place undoes it.
+
+The menu writes them to
 `/media/fat/Scripts/.MiSTer_SAM/sam_controllers.custom.json`. It wins over everything
 else and Update SAM never overwrites it. Each pad is listed by its USB id
 (`vendor_product`), with button numbers as Linux counts them:

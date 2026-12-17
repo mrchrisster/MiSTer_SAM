@@ -20,6 +20,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -104,7 +105,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: samd daemon [-v] | start|stop|next|prev|play|ignore|pause|reload|status [core] | find WORDS | launch CORE PATH | controller | watch [-dry-run] [-v] | index [samindex flags] | devices | joy id|button /dev/input/jsN | version")
+	fmt.Fprintln(os.Stderr, "usage: samd daemon [-v] | start|stop|next|prev|play|ignore|pause|reload|status [core] | find WORDS | launch CORE PATH | controller | watch [-dry-run] [-v] | index [samindex flags] | devices | joy id|button /dev/input/jsN [seconds] | joy set ID NAME start=N next=N [prev=N] [ignore=N] | joy unset ID | version")
 	os.Exit(2)
 }
 
@@ -211,7 +212,10 @@ func lock(path string) (func(), error) {
 // cmdJoy replaces the two uses of MiSTer_SAM_joy.py in the controller setup
 // menu.
 func cmdJoy(args []string) error {
-	if len(args) != 2 {
+	if len(args) >= 1 && (args[0] == "set" || args[0] == "unset") {
+		return cmdJoySet(args)
+	}
+	if len(args) != 2 && !(len(args) == 3 && args[0] == "button") {
 		usage()
 	}
 	node := args[1]
@@ -230,7 +234,21 @@ func cmdJoy(args []string) error {
 	case "button":
 		ctx, cancel := signalContext()
 		defer cancel()
+		// An optional third argument: give up after that many seconds (the
+		// menu's "skip": exit status 2, nothing printed).
+		if len(args) == 3 {
+			sec, err := strconv.Atoi(args[2])
+			if err != nil || sec <= 0 {
+				usage()
+			}
+			var c2 context.CancelFunc
+			ctx, c2 = context.WithTimeout(ctx, time.Duration(sec)*time.Second)
+			defer c2()
+		}
 		n, err := input.WaitButton(ctx, node, 20*time.Millisecond)
+		if errors.Is(err, context.DeadlineExceeded) {
+			os.Exit(2)
+		}
 		if err != nil {
 			return err
 		}
@@ -339,4 +357,36 @@ func waitStarted(status func() (daemon.StatusData, error), since time.Time, wait
 		}
 	}
 	return 0
+}
+
+// cmdJoySet writes one pad's buttons into sam_controllers.custom.json (the
+// menu's "Set up gamepad buttons"), or takes the pad out (unset). Other
+// pads' entries are kept as they are; the watcher reads the file again
+// within seconds.
+func cmdJoySet(args []string) error {
+	dir := "/media/fat/Scripts/.MiSTer_SAM"
+	if args[0] == "unset" {
+		if len(args) != 2 {
+			usage()
+		}
+		return input.UnsetCustom(dir, args[1])
+	}
+	if len(args) < 4 {
+		usage()
+	}
+	buttons := map[string]int{}
+	for _, kv := range args[3:] {
+		k, v, ok := strings.Cut(kv, "=")
+		n, err := strconv.Atoi(v)
+		if !ok || err != nil || n < 0 {
+			return fmt.Errorf("bad button %q", kv)
+		}
+		switch k {
+		case "start", "next", "prev", "ignore":
+			buttons[k] = n
+		default:
+			return fmt.Errorf("unknown action %q", k)
+		}
+	}
+	return input.SetCustom(dir, args[1], args[2], buttons)
 }

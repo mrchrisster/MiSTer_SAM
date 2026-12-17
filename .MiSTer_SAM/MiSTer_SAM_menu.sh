@@ -1259,6 +1259,7 @@ function menu_controls() {
   while true; do
     dialog --clear --ascii-lines --no-tags --backtitle "Super Attract Mode" --title "[ Controls ]" \
            --ok-label "Select" --cancel-label "Back" --menu "How you control SAM" 0 0 0 \
+             menu_padsetup     "Set up gamepad buttons (Start, Next, Back, Ignore)" \
              menu_exitbehavior "Exit behavior (what a button press does)" \
              menu_listen       "Which devices stop SAM: pad, keyboard, mouse" \
              menu_ignoredevices "Ignore input devices (light guns, ...)" \
@@ -1283,6 +1284,100 @@ function menu_listen() {
   for e in listenjoy listenkeyboard listenmouse; do
     if [[ " ${on//\"/} " == *" $e "* ]]; then samini_mod "$e" Yes; else samini_mod "$e" No; fi
   done
+}
+
+# menu_padsetup sets a pad's SAM buttons by pressing them: Start (play the
+# game) and Next (skip) are needed, Back and Ignore are optional (wait to
+# skip). They go into sam_controllers.custom.json through samd, which reads
+# the file again within seconds. Ignore has no button unless set here, so
+# nobody ignores games by accident. "Use MiSTer's setup" takes the pad out
+# of the file: Start and Select from MiSTer's own controller setup again.
+function menu_padsetup() {
+  local -a items
+  local js id name node
+  for js in /dev/input/js*; do
+    [[ -e "$js" ]] || continue
+    id=$("${samd_bin}" joy id "$js" 2>/dev/null) || continue
+    name=$(cat "/sys/class/input/${js##*/}/device/name" 2>/dev/null)
+    items+=("$js" "${name:-Gamepad} (${id/_/:})")
+  done
+  if (( ${#items[@]} == 0 )); then
+    dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ Gamepad buttons ]" \
+           --msgbox "No gamepad found. Connect it and open this again." 0 0
+    clear; return
+  fi
+  if (( ${#items[@]} == 2 )); then
+    node=${items[0]}
+  else
+    dialog --clear --ascii-lines --no-tags --backtitle "Super Attract Mode" --title "[ Gamepad buttons ]" \
+           --ok-label "Select" --cancel-label "Back" --menu "Which gamepad?" 0 0 0 "${items[@]}" \
+      2> "${sam_menu_file}" || { clear; return; }
+    node=$(<"${sam_menu_file}")
+  fi
+  id=$("${samd_bin}" joy id "$node" 2>/dev/null) || return
+  name=$(cat "/sys/class/input/${node##*/}/device/name" 2>/dev/null)
+  name=${name:-Gamepad}
+  name=${name//\"/}
+
+  dialog --clear --ascii-lines --no-tags --backtitle "Super Attract Mode" --title "[ ${name} ]" \
+         --ok-label "Select" --cancel-label "Back" --menu "SAM's buttons on this pad:" 0 0 0 \
+           set   "Press the buttons for Start, Next, Back and Ignore" \
+           mister "Use MiSTer's own Start and Select again (no Back, no Ignore)" \
+    2> "${sam_menu_file}" || { clear; return; }
+  if [[ "$(<"${sam_menu_file}")" == mister ]]; then
+    "${samd_bin}" joy unset "$id"
+    dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ ${name} ]" \
+           --msgbox "Start and Select from MiSTer's controller setup." 0 0
+    clear; return
+  fi
+
+  local -a args=() used=()
+  local act label secs n u dup summary=""
+  for act in start next prev ignore; do
+    case $act in
+      start)  label="START: play the game on screen";   secs=15 ;;
+      next)   label="NEXT: skip to the next game";       secs=15 ;;
+      prev)   label="BACK: the game before (optional)";  secs=10 ;;
+      ignore) label="IGNORE: never show the game again and skip (optional)"; secs=10 ;;
+    esac
+    while true; do
+      dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ ${name} ]" \
+             --infobox "Press the button for\n\n${label}\n\n(${secs} s; $([[ $act == start || $act == next ]] && echo "needed" || echo "wait to leave it unset"))" 0 0
+      n=$("${samd_bin}" joy button "$node" "$secs" 2>/dev/null)
+      # The press reached the terminal too (Main types for the pad): drop it.
+      while read -r -t 0.3 -n 1000 _; do :; done
+      if [[ -z "$n" ]]; then
+        if [[ $act == start || $act == next ]]; then
+          dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ ${name} ]" \
+                 --msgbox "No button pressed. Start and Next are needed: nothing was changed." 0 0
+          clear; return
+        fi
+        break
+      fi
+      dup=""
+      for u in "${used[@]}"; do [[ "$u" == "$n" ]] && dup=1; done
+      if [[ -n "$dup" ]]; then
+        dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ ${name} ]" \
+               --msgbox "Button ${n} is already used. Press another one." 0 0
+        continue
+      fi
+      used+=("$n"); args+=("${act}=${n}")
+      summary+="${act^}: button ${n}\n"
+      break
+    done
+  done
+  if dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ ${name} ]" \
+            --yesno "${summary}\nSave these buttons?" 0 0; then
+    if "${samd_bin}" joy set "$id" "$name" "${args[@]}" 2> /tmp/.sam_padsetup.err; then
+      dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ ${name} ]" \
+             --msgbox "Saved. SAM uses them within a few seconds." 0 0
+    else
+      dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ ${name} ]" \
+             --msgbox "Could not save: $(cat /tmp/.sam_padsetup.err)" 0 0
+    fi
+    rm -f /tmp/.sam_padsetup.err
+  fi
+  clear
 }
 
 # menu_ignoredevices picks connected devices whose input SAM never reads

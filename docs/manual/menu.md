@@ -30,7 +30,7 @@ need to stop and start SAM.
 | **Cores** | Which systems SAM picks from |
 | **Game categories** | Switch hacks, betas, prototypes, demos, unlicensed games and more [on or off](#game-categories) |
 | **Filters** | One category only, horizontal or vertical arcade games |
-| **Controls** | What a button press does, which devices stop SAM |
+| **Controls** | Your gamepad's SAM buttons, what a button press does, which devices stop SAM |
 | **Add-ons** | SAM video and commercials, music, tty2oled |
 | **Settings** | All settings on one page, timers, mute, autoplay, rating filter |
 | **Maintenance** | Update, beta, game lists, reset, reinstall, uninstall, edit the ini |
@@ -105,6 +105,8 @@ See [Cores, filters and sound](games-and-filters.md) for how filters combine.
 ## Controls
 
 - **Exit behavior**: whether any button keeps the game on screen or returns to the menu.
+- **Set up gamepad buttons**: press the buttons for Start, Next, Back and Ignore on your pad
+  (Back and Ignore are optional), or go back to MiSTer's own Start and Select.
 - **Which devices stop SAM**: gamepad, keyboard and mouse, each on or off.
 
 More in [Buttons and controllers](controls.md).
