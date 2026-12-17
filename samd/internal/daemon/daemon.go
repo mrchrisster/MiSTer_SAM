@@ -834,6 +834,13 @@ func (d *Daemon) build() (*session.Session, error) {
 		History:       &d.history,
 		ClearActivity: d.clearActivity,
 		Ignore:        d.ignore,
+		Favorite: func(g launch.Game) error {
+			p, err := l.Favorite(favoritesDirs(v)[0], g)
+			if err == nil {
+				d.o.Log("favorite saved: %s", p)
+			}
+			return err
+		},
 		OnLaunch: func(g launch.Game) {
 			d.mu.Lock()
 			d.failed = ""
@@ -1238,10 +1245,10 @@ func (d *Daemon) handle(r control.Request) control.Reply {
 		d.o.Log("sound %s (the controller)", map[bool]string{true: "on", false: "muted"}[on])
 		d.deliver(session.Event{Kind: session.CmdSound})
 		return control.OK(map[string]bool{"muted": !on})
-	case "next", "skip", "play", "playcurrent", "ignore", "pause":
+	case "next", "skip", "play", "playcurrent", "ignore", "pause", "favorite":
 		kind := map[string]session.EventKind{"next": session.CmdNext, "skip": session.CmdNext,
 			"play": session.CmdPlay, "playcurrent": session.CmdPlay, "ignore": session.CmdIgnore,
-			"pause": session.CmdPause}[r.Cmd]
+			"pause": session.CmdPause, "favorite": session.CmdFavorite}[r.Cmd]
 		if !d.deliver(session.Event{Kind: kind, Core: r.Core}) {
 			return control.Fail("SAM is not running")
 		}

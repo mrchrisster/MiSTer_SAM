@@ -1259,7 +1259,7 @@ function menu_controls() {
   while true; do
     dialog --clear --ascii-lines --no-tags --backtitle "Super Attract Mode" --title "[ Controls ]" \
            --ok-label "Select" --cancel-label "Back" --menu "How you control SAM" 0 0 0 \
-             menu_buttons      "Buttons and keys for SAM (play, next, back, ignore, mute)" \
+             menu_buttons      "Buttons and keys for SAM (play, next, back, ignore, mute, favorite)" \
              menu_exitbehavior "Exit behavior (what a button press does)" \
              menu_listen       "Which devices stop SAM: pad, keyboard, mouse" \
              menu_ignoredevices "Ignore input devices (light guns, ...)" \
@@ -1304,13 +1304,13 @@ function menu_buttons() {
 
 # menu_keysetup sets the keyboard's SAM keys ("samd joy keys"): by default
 # Enter or P plays the game, N skips, B goes back, I ignores and skips,
-# M mutes or unmutes.
+# M mutes or unmutes, F adds the game to Favorites.
 # Several keys for one action are comma separated; empty leaves it unset.
 # They go into sam_controllers.custom.json, read again within seconds.
 function menu_keysetup() {
   local -A cur=()
   local act keys rc choice v err
-  local -A label=([start]="Play this game" [next]="Next game" [prev]="Back to the game before" [ignore]="Ignore this game and skip" [mute]="Mute / unmute")
+  local -A label=([start]="Play this game" [next]="Next game" [prev]="Back to the game before" [ignore]="Ignore this game and skip" [mute]="Mute / unmute" [favorite]="Add this game to Favorites")
   while true; do
     cur=()
     while IFS=$'\t' read -r act keys; do
@@ -1324,7 +1324,8 @@ function menu_keysetup() {
              prev   "${label[prev]}: ${cur[prev]:-none}" \
              ignore "${label[ignore]}: ${cur[ignore]:-none}" \
              mute   "${label[mute]}: ${cur[mute]:-none}" \
-             reset  "Back to the defaults (Enter or P, N, B, I, M)" \
+             favorite "${label[favorite]}: ${cur[favorite]:-none}" \
+             reset  "Back to the defaults (Enter or P, N, B, I, M, F)" \
       2> "${sam_menu_file}"
     rc=$? choice=$(<"${sam_menu_file}")
     clear
@@ -1339,7 +1340,7 @@ function menu_keysetup() {
     v=$(<"${sam_menu_file}")
     clear
     cur[$choice]=$v
-    if ! err=$("${samd_bin}" joy keys set "start=${cur[start]}" "next=${cur[next]}" "prev=${cur[prev]}" "ignore=${cur[ignore]}" "mute=${cur[mute]}" 2>&1); then
+    if ! err=$("${samd_bin}" joy keys set "start=${cur[start]}" "next=${cur[next]}" "prev=${cur[prev]}" "ignore=${cur[ignore]}" "mute=${cur[mute]}" "favorite=${cur[favorite]}" 2>&1); then
       dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ Keyboard keys ]" \
              --msgbox "Not saved: ${err#samd: }" 0 0
       clear
@@ -1354,7 +1355,7 @@ function menu_keysetup() {
 # all. Both screens list SAM's functions with their button: pick a function,
 # then its button, and it is saved at once. A button already used by
 # another function swaps with it. Start (play) and Next are needed; Back,
-# Ignore and Mute have no button unless set here, so nobody ignores a game
+# Ignore, Mute and Favorites have no button unless set here, so nobody ignores a game
 # by accident. A press cannot be read here (Main holds every input device
 # while its menu, this Scripts screen, is open), so buttons are picked by
 # name: the pad's MiSTer definition ("samd joy labels"), or the kernel's
@@ -1362,8 +1363,8 @@ function menu_keysetup() {
 # MiSTer. samd reads the file again within seconds. Motion sensors and
 # touchpads are not listed ("samd joy pads" lists what SAM reads).
 declare -A pad_fn_label=([start]="Play this game" [next]="Next game" [prev]="Back to the game before"
-  [ignore]="Ignore this game and skip" [mute]="Mute / unmute")
-pad_fns=(start next prev ignore mute)
+  [ignore]="Ignore this game and skip" [mute]="Mute / unmute" [favorite]="Add this game to Favorites")
+pad_fns=(start next prev ignore mute favorite)
 
 function menu_padsetup() {
   local -a items=(all "All gamepads (one setup for every pad)")

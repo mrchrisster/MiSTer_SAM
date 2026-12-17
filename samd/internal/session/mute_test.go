@@ -1,6 +1,10 @@
 package session
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/launch"
+)
 
 // A pad's or the keyboard's mute button turns the sound on and off; the
 // socket's CmdSound (the setting already changed) leaves it alone.
@@ -30,5 +34,25 @@ func TestMuteButtonToggles(t *testing.T) {
 	s.toggleSound(Event{Kind: CmdSound})
 	if !on {
 		t.Error("the socket's CmdSound toggled again")
+	}
+}
+
+// The favorite button saves the game and changes nothing else.
+func TestFavoriteButton(t *testing.T) {
+	ev, ok := ParseActivity(joyFile, "Favorite")
+	if !ok || ev.Kind != CmdFavorite || !ev.Pad || !ev.Kind.local() {
+		t.Fatalf("pad favorite: %+v", ev)
+	}
+	if k, _ := ParseActivity(keyboardFile, "Favorite"); k.Kind != CmdFavorite || !k.Key {
+		t.Fatalf("key favorite: %+v", k)
+	}
+	var saved []string
+	s := &Session{cfg: Config{
+		Log:      func(string, ...any) {},
+		Favorite: func(g launch.Game) error { saved = append(saved, g.Name); return nil },
+	}}
+	s.favorite(launch.Game{Name: "Contra"})
+	if len(saved) != 1 || saved[0] != "Contra" {
+		t.Fatal(saved)
 	}
 }

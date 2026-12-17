@@ -10,12 +10,14 @@
 | **Select** (Next) | Next game |
 | **Prev** (if you map one) | Back to the game before. Again for one more, up to 20 |
 | **Mute** (if you map one) | Sound off, or on again, for the rest of the session |
+| **Favorite** (if you map one) | Adds the game to Favorites; SAM keeps going |
 | Any other button or stick | SAM stops and the MiSTer menu loads |
 | **Enter** or **P** on a keyboard | Play this game, as Start |
 | **N** on a keyboard | Next game, as Select |
 | **B** on a keyboard | Back to the game before |
 | **I** on a keyboard | Ignore this game for good, and skip it |
 | **M** on a keyboard | Sound off, or on again |
+| **F** on a keyboard | Add this game to Favorites |
 | Any other key, or MiSTer Remote's keyboard | As any other button |
 
 The keyboard's keys can be changed in the menu (below).
@@ -50,13 +52,22 @@ nor stops SAM. It still works in games as before. The list is saved as
 
 GUN4IR light guns are always ignored, without being listed.
 
-## Mapping Start, Next, Prev, Ignore and Mute
+## Adding a game to Favorites
+
+Map a **Favorite** button (below), or press **F** on the keyboard, and the game on screen
+goes into `/media/fat/_@Favorites` (or the first `favorites_dir`), the folder the
+Favorites script keeps and [Favorites mode](game-modes.md#-favorites) plays: a game as an `.mgl` named
+after it, an arcade game as a link to its MRA. SAM keeps showing games. Pressing it again
+for the same game does nothing. Amiga games picked by title (MegaAGS / AmigaVision) have
+no file to keep and are left out. The SSH monitor's **f** does the same.
+
+## Mapping Start, Next, Prev, Ignore, Mute and Favorite
 
 Start and Next are your pad's **Start** and **Select**, as defined in MiSTer's own
 controller setup. Pads never set up there use SAM's built-in list of controllers
 (`sam_controllers.json`).
 
-To choose other buttons, or add a **Back**, **Ignore** or **Mute** button, open the SAM
+To choose other buttons, or add a **Back**, **Ignore**, **Mute** or **Favorite** button, open the SAM
 menu's **Controls → Buttons and keys for SAM → Gamepad buttons**:
 
 - **All gamepads** sets the buttons once for every pad, by their names in MiSTer's
@@ -93,7 +104,7 @@ Linux counts them:
 }
 ```
 
-No pad has an Ignore or Mute button unless you set one here, so nobody ignores a game by accident.
+No pad has an Ignore, Mute or Favorite button unless you set one here, so nobody ignores a game by accident.
 (`ignore_when_skip="Yes"` makes Next ignore too.)
 
 Over SSH, SAM tells you both numbers (`js0` is your first pad):
