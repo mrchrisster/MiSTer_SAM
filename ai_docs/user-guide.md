@@ -94,7 +94,7 @@ in `MiSTer_SAM.ini` and choose *Maintenance > Update SAM*.
 
 | You want to | Do |
 |---|---|
-| Set up (first run) | Run `Super_Attract_Mode_Setup.sh` from Scripts (autoplay off: `MiSTer_SAM_on.sh enable`, i.e. install, autoplay on, start; autoplay on: opens the menu) |
+| Set up (first run) | Run `Super_Attract_Mode_Setup.sh` from Scripts (`MiSTer_SAM_on.sh setup`: finishes the install and opens the menu, which asks once about autoplay when nothing is recorded; it never turns autoplay on by itself) |
 | Start now | Run `Super_Attract_Mode_Start.sh` from Scripts (`MiSTer_SAM_on.sh start`), or *Start SAM* at the top of the menu |
 | Open the menu | Run `MiSTer_SAM_on.sh` from Scripts. Where MiSTer can't show the console (a CRT without the scaler), running it starts SAM instead |
 | Stop | Press any button (see below), or choose *Stop SAM* in the menu, or `MiSTer_SAM_on.sh stop` |
@@ -117,7 +117,9 @@ without stopping SAM.
 | *Next* button (default button 8, usually Select) | Skip to the next game. With `ignore_when_skip="Yes"` the skipped game is also ignored for good |
 | *Prev* button (none by default: add `"prev": N` to a pad's `button` in `sam_controllers.custom.json`) | Go back to the game before. Pressed again, one more game back (up to 20). With nothing to go back to, nothing happens |
 | Any other button or stick | SAM stops and the MiSTer menu loads. With `playcurrentgame="Yes"` you keep the game instead |
-| A key on a keyboard, or MiSTer Remote's keyboard | As "any other button" |
+| *Ignore* button (none by default, never from MiSTer's definition: add `"ignore": N` in `sam_controllers.custom.json`) | Ignore the game for good and skip it |
+| Keyboard: Enter or P / N / B / I | Play / next / back / ignore and skip, as the SAM controller's keys (only with `listenkeyboard`) |
+| Any other key, or MiSTer Remote's keyboard | As "any other button" |
 | Mouse movement or click | As "any other button" (if `listenmouse="Yes"`) |
 | Loading a core yourself (OSD, a script, MiSTer Remote, Zaparoo) | SAM notices that MiSTer restarted into something it did not load, steps aside and leaves it running |
 
@@ -220,6 +222,7 @@ first time samd starts (or by Update SAM), with a backup at
 | `m82` | The NES M82 kiosk: the M82 menu ROM, then one game from `m82_list.txt`, then the menu ROM again, in order, 21 seconds each. Press a button (Start too) on a game to play it for `m82_game_timer` seconds; Next is the cabinet's Game Select and goes straight to the next game; Start on the M82 menu ROM quits. With `m82_muted="Yes"` the kiosk is silent until you press a button. Needs an NES ROM whose name contains "M82 Game" |
 | `video` | Videos between games (see below) |
 | `commercials` | A TV commercial, then the game it advertises |
+| `commercialsonly` | TV commercials back to back, no games (Game Modes > Commercials > Commercials only) |
 
 Notes:
 
@@ -266,16 +269,16 @@ full-size frame buffer; every other core keeps your settings.
 
 - `archive` (default): the archive.org collection
   `640x480-retro-game-commercials`, every commercial as a 640x480 H.264 MP4
-  that the H264 core decodes itself. The older items fill in the commercials
-  it does not have yet, one file per name, an MP4 always before an AVI
-  (`640x480_videogame_commercials-mp4`, mostly 1280x960 and too large for
-  the core, and the XviD AVIs of `640x480_videogame_commercials`, decoded on
-  the ARM).
+  that the H264 core decodes itself, and only its `.mp4` files (since
+  2026-12-17; 282 of them). The older items (`640x480_videogame_commercials`'s
+  XviD AVIs, decoded on the ARM, and `640x480_videogame_commercials-mp4`,
+  mostly 1280x960) are no longer used: their commercials stalled.
   The file list is cached in `/tmp` for a day. Videos are downloaded in the
   background, two at a time (in commercials mode the next commercial and the
   one after it), into `/tmp/.SAM_tmp/SAMvideos` (RAM; at most 4 videos there,
   downloads included, and videos over 40 MB are left out, since the MiSTer
-  has only 491 MB). SAM never waits for a download: a video turn plays a
+  has only 491 MB). Except in Commercials only, which waits up to 3 minutes
+  for one rather than play a game, SAM never waits for a download: a video turn plays a
   video that is already here, or a game while the next one downloads. So
   right after SAM starts, the first turns are games. A commercial already
   here stands in for one still downloading, but never one of the last 20
@@ -440,7 +443,7 @@ Both are best effort: a missing or broken add-on is logged and never stops SAM.
 *SAM controller* in the main menu (or `MiSTer_SAM_on.sh monitor`, or `m monitor`
 over SSH) opens a full-screen view: the game and system playing, the time left,
 the games played before and the last start or stop. `d` switches to the full
-samd log (shown from the start when `samdebug="Yes"`). It starts samd if
+samd log. It starts samd if
 needed. Keys:
 
 | Key | Action |

@@ -25,7 +25,7 @@ samd assumes when a key is absent.
 
 | Key | Shipped | If missing | Read by | Meaning |
 |---|---|---|---|---|
-| `mode` | `normal` | old switches | samd, menu | `normal`, `goat`, `bestof`, `favorites`, `m82`, `video` or `commercials`: the only switch for these modes. Empty or missing (an ini from before `mode=`): the old switches decide; samd's first start, and Update SAM before it merges the new ini, fill it in from them, after backing the ini up to `MiSTer_SAM.ini.before-mode` |
+| `mode` | `normal` | old switches | samd, menu | `normal`, `goat`, `bestof`, `favorites`, `halloween`, `christmas`, `m82`, `video` or `commercials`: the only switch for these modes. Empty or missing (an ini from before `mode=`): the old switches decide; samd's first start, and Update SAM before it merges the new ini, fill it in from them, after backing the ini up to `MiSTer_SAM.ini.before-mode` |
 | `bestof_noattract` | `No` | no | samd, menu | Best of only. `Yes`: the blacklists don't filter the best-of lists and the static screen check is off. The menu asks when Best of is switched on |
 | `branch` | `main` | main | updater | Branch updates come from: `main`, `test`, or another (`sam-rewrite-2027` to try this branch) |
 
@@ -34,7 +34,7 @@ samd assumes when a key is absent.
 | Key | Shipped | If missing | Read by | Meaning |
 |---|---|---|---|---|
 | `samtimeout` | `60` | 60 | samd | Seconds without input before SAM starts. The current core (or menu) must also have been loaded for over a minute |
-| `autoplay` | `""` | not recorded | bash | The user's autoplay choice, set by Enable (`Yes`) and Disable (`No`). The menu, samd's start and Update SAM put SAM's `user-startup.sh` line back when it is `Yes` and the line is gone (another program rewrote the file), leave it off for `No`, and with nothing recorded and no line the menu asks once. The line itself is what starts SAM at boot |
+| `autoplay` | `""` | not recorded | bash | The user's autoplay choice, set by Enable (`Yes`) and Disable (`No`). The menu, samd's start and Update SAM put SAM's `user-startup.sh` line back when it is `Yes` and the line is gone (another program rewrote the file), take it out for `No` (the user's choice wins over a line left there), and with nothing recorded and no line the menu asks once. The line itself is what starts SAM at boot |
 | `menuonly` | `Yes` | yes | samd | Start only while the MiSTer menu shows. `No`: also from a core left alone |
 | `gametimer` | `180` | 120 | samd | Seconds per game |
 | `roulettetimer` | `500` | | menu | The "Custom" time in Game Roulette, in seconds |
@@ -137,7 +137,7 @@ Gamepad Start / Next buttons are not ini keys: they are in
 
 | Key | Shipped | If missing | Read by | Meaning |
 |---|---|---|---|---|
-| `samdebug` | `No` | no | bash, controller | Debug output of the bash script. The SAM controller opens on the full samd log when `Yes`. samd always logs to `/tmp/samd.log` |
+| `samdebug` | `No` | no | bash, controller | Debug output of the bash script. (The SAM controller always opens on its own view; `d` shows the full log.) samd always logs to `/tmp/samd.log` |
 | `samdebuglog` | `No` | | bash | Write the bash script's debug output to `/tmp/samdebug.log` |
 | `samquiet` | | yes | samd | Only for `samd watch` run on its own: `No` makes it log |
 

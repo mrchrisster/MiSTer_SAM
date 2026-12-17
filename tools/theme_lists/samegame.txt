@@ -1,0 +1,389 @@
+# Same Game, Every System: one game ("[Name]") and its title on each system
+# that had it, "core: Title | other name". build_theme_lists.py splits it
+# into <core>_samegame.txt. A game needs two systems to play.
+[Pac-Man]
+arcade: Pac-Man
+nes: Pac-Man
+atari2600: Pac-Man
+atari5200: Pac-Man
+intellivision: Pac-Man
+gb: Pac-Man
+gg: Pac-Man
+[Ms. Pac-Man]
+arcade: Ms. Pac-Man
+nes: Ms. Pac-Man
+snes: Ms. Pac-Man
+genesis: Ms. Pac-Man
+sms: Ms. Pac-Man
+gg: Ms. Pac-Man
+gb: Ms. Pac-Man
+gbc: Ms. Pac-Man - Special Color Edition
+atari2600: Ms. Pac-Man
+atari7800: Ms. Pac-Man
+atari5200: Ms. Pac-Man
+atarilynx: Ms. Pac-Man
+[Galaga]
+arcade: Galaga
+nes: Galaga - Demons of Death | Galaga
+atari7800: Galaga
+[Donkey Kong]
+arcade: Donkey Kong
+nes: Donkey Kong
+atari2600: Donkey Kong
+atari7800: Donkey Kong
+colecovision: Donkey Kong
+intellivision: Donkey Kong
+gb: Donkey Kong
+[Donkey Kong Jr.]
+arcade: Donkey Kong Junior
+nes: Donkey Kong Jr.
+atari2600: Donkey Kong Junior
+atari7800: Donkey Kong Junior
+colecovision: Donkey Kong Junior
+[Frogger]
+arcade: Frogger
+atari2600: Frogger
+genesis: Frogger
+snes: Frogger
+gb: Frogger
+psx: Frogger
+colecovision: Frogger
+[Space Invaders]
+arcade: Space Invaders
+atari2600: Space Invaders
+atari5200: Space Invaders
+snes: Space Invaders
+gb: Space Invaders
+gbc: Space Invaders
+psx: Space Invaders
+[Centipede]
+arcade: Centipede
+atari2600: Centipede
+atari7800: Centipede
+atari5200: Centipede
+colecovision: Centipede
+intellivision: Centipede
+gbc: Centipede
+[Dig Dug]
+arcade: Dig Dug
+atari2600: Dig Dug
+atari5200: Dig Dug
+nes: Dig Dug
+intellivision: Dig Dug
+[Joust]
+arcade: Joust
+atari2600: Joust
+atari7800: Joust
+nes: Joust
+atarilynx: Joust
+[Q*bert]
+arcade: Q*bert
+atari2600: Q-bert
+atari5200: Q-bert
+nes: Q-bert
+colecovision: Q-bert
+intellivision: Q-bert
+gbc: Q-bert
+[BurgerTime]
+arcade: BurgerTime | Burger Time
+nes: BurgerTime
+intellivision: BurgerTime
+colecovision: BurgerTime
+atari2600: BurgerTime
+[Tetris]
+arcade: Tetris
+nes: Tetris
+gb: Tetris
+genesis: Tetris
+[Street Fighter II]
+arcade: Street Fighter II' - Champion Edition | Street Fighter II - The World Warrior
+snes: Street Fighter II - The World Warrior | Street Fighter II Turbo
+genesis: Street Fighter II' - Special Champion Edition
+tgfx16: Street Fighter II' - Champion Edition
+gb: Street Fighter II
+sms: Street Fighter II
+[Mortal Kombat]
+arcade: Mortal Kombat
+snes: Mortal Kombat
+genesis: Mortal Kombat
+megacd: Mortal Kombat
+gb: Mortal Kombat
+gg: Mortal Kombat
+sms: Mortal Kombat
+[Mortal Kombat II]
+snes: Mortal Kombat II
+genesis: Mortal Kombat II
+s32x: Mortal Kombat II
+gb: Mortal Kombat II
+gg: Mortal Kombat II
+sms: Mortal Kombat II
+[Double Dragon]
+arcade: Double Dragon
+nes: Double Dragon
+sms: Double Dragon
+genesis: Double Dragon
+atari2600: Double Dragon
+atari7800: Double Dragon
+gb: Double Dragon
+atarilynx: Double Dragon
+neogeo: Double Dragon | doubledr
+[Bubble Bobble]
+arcade: Bubble Bobble
+nes: Bubble Bobble
+sms: Bubble Bobble | Final Bubble Bobble
+gb: Bubble Bobble
+gbc: Classic Bubble Bobble
+[Rampage]
+arcade: Rampage
+nes: Rampage
+sms: Rampage
+atari2600: Rampage
+atari7800: Rampage
+atarilynx: Rampage
+[Gauntlet]
+arcade: Gauntlet
+nes: Gauntlet
+sms: Gauntlet
+genesis: Gauntlet IV
+[OutRun]
+arcade: OutRun | Out Run
+sms: Out Run
+genesis: OutRun
+gg: Out Run Europa
+tgfx16: Out Run
+[Golden Axe]
+arcade: Golden Axe
+sms: Golden Axe
+genesis: Golden Axe
+tgfx16cd: Golden Axe
+[Altered Beast]
+arcade: Altered Beast
+sms: Altered Beast
+genesis: Altered Beast
+tgfx16: Altered Beast | Juuouki
+[Shinobi]
+arcade: Shinobi
+sms: Shinobi
+nes: Shinobi
+tgfx16: Shinobi
+[After Burner]
+arcade: After Burner II | After Burner
+sms: After Burner
+genesis: After Burner II
+tgfx16: After Burner II
+s32x: After Burner Complete
+nes: After Burner
+[R-Type]
+arcade: R-Type
+sms: R-Type
+tgfx16: R-Type | R-Type Part-1
+gb: R-Type
+[Arkanoid]
+arcade: Arkanoid
+nes: Arkanoid
+snes: Arkanoid - Doh It Again
+[Gradius]
+arcade: Gradius | Nemesis
+nes: Gradius
+tgfx16: Gradius
+gb: Nemesis
+[1942]
+arcade: 1942
+nes: 1942
+gbc: 1942
+[Commando]
+arcade: Commando
+nes: Commando
+atari2600: Commando
+atari7800: Commando
+[Xevious]
+arcade: Xevious
+nes: Xevious - The Avenger | Xevious
+atari7800: Xevious
+[Paperboy]
+arcade: Paperboy
+nes: Paperboy
+genesis: Paperboy
+sms: Paperboy
+gg: Paperboy
+gb: Paperboy
+atarilynx: Paperboy
+[Marble Madness]
+arcade: Marble Madness
+nes: Marble Madness
+genesis: Marble Madness
+sms: Marble Madness
+[Spy Hunter]
+arcade: Spy Hunter
+nes: Spy Hunter
+atari2600: Spy Hunter
+colecovision: Spy Hunter
+[Final Fight]
+arcade: Final Fight
+snes: Final Fight
+megacd: Final Fight CD
+gba: Final Fight One
+[Ghouls'n Ghosts]
+arcade: Ghouls'n Ghosts
+genesis: Ghouls'n Ghosts
+sms: Ghouls'n Ghosts
+tgfx16: Daimakaimura
+[Strider]
+arcade: Strider
+genesis: Strider
+sms: Strider
+[Prince of Persia]
+nes: Prince of Persia
+snes: Prince of Persia
+genesis: Prince of Persia
+sms: Prince of Persia
+gg: Prince of Persia
+gb: Prince of Persia
+megacd: Prince of Persia
+tgfx16cd: Prince of Persia
+[Lemmings]
+nes: Lemmings
+snes: Lemmings
+genesis: Lemmings
+sms: Lemmings
+gg: Lemmings
+atarilynx: Lemmings
+[Aladdin]
+snes: Aladdin
+genesis: Aladdin
+nes: Aladdin
+sms: Aladdin
+gg: Aladdin
+gb: Aladdin
+[The Lion King]
+snes: Lion King, The
+genesis: Lion King, The
+nes: Lion King, The
+sms: Lion King, The
+gg: Lion King, The
+gb: Lion King, The
+[Earthworm Jim]
+snes: Earthworm Jim
+genesis: Earthworm Jim
+megacd: Earthworm Jim - Special Edition
+gb: Earthworm Jim
+gba: Earthworm Jim
+[NBA Jam]
+snes: NBA Jam
+genesis: NBA Jam
+megacd: NBA Jam
+gg: NBA Jam
+gb: NBA Jam
+[Teenage Mutant Ninja Turtles]
+arcade: Teenage Mutant Ninja Turtles
+nes: Teenage Mutant Ninja Turtles II - The Arcade Game
+[Turtles in Time]
+arcade: Teenage Mutant Ninja Turtles - Turtles in Time
+snes: Teenage Mutant Ninja Turtles IV - Turtles in Time
+genesis: Teenage Mutant Ninja Turtles - The Hyperstone Heist
+[Columns]
+genesis: Columns
+sms: Columns
+gg: Columns
+neogeo: Columns | columnsn
+[Puyo Puyo]
+genesis: Puyo Puyo
+gg: Puyo Puyo
+snes: Super Puyo Puyo
+[Puzzle Bobble]
+neogeo: Puzzle Bobble | Bust-A-Move | pbobblen
+snes: Bust-A-Move
+gb: Puzzle Bobble GB
+gg: Bust-A-Move
+[Bomberman]
+nes: Bomberman
+tgfx16: Bomberman
+gb: Bomberman GB
+neogeo: Neo Bomberman | neobombe
+[Pitfall]
+atari2600: Pitfall! - Pitfall Harry's Jungle Adventure | Pitfall!
+colecovision: Pitfall!
+intellivision: Pitfall!
+snes: Pitfall - The Mayan Adventure
+genesis: Pitfall - The Mayan Adventure
+megacd: Pitfall - The Mayan Adventure
+s32x: Pitfall - The Mayan Adventure
+[Sonic the Hedgehog]
+genesis: Sonic the Hedgehog
+sms: Sonic the Hedgehog
+gg: Sonic the Hedgehog
+[Sonic the Hedgehog 2]
+genesis: Sonic the Hedgehog 2
+sms: Sonic the Hedgehog 2
+gg: Sonic the Hedgehog 2
+[Robocop]
+arcade: Robocop
+nes: RoboCop
+gb: RoboCop
+[Rygar]
+arcade: Rygar
+nes: Rygar
+[Contra]
+arcade: Contra
+nes: Contra
+[Kung-Fu Master]
+arcade: Kung-Fu Master
+nes: Kung Fu
+atari2600: Kung-Fu Master
+
+[Mappy]
+arcade: Mappy
+nes: Mappy
+[Yie Ar Kung-Fu]
+arcade: Yie Ar Kung-Fu
+nes: Yie Ar Kung-Fu
+[Rolling Thunder]
+arcade: Rolling Thunder
+nes: Rolling Thunder
+[Bad Dudes]
+arcade: Bad Dudes vs. Dragonninja
+nes: Bad Dudes
+[Wonder Boy]
+arcade: Wonder Boy
+sms: Wonder Boy
+gg: Wonder Boy
+[Wonder Boy in Monster Land]
+arcade: Wonder Boy in Monster Land
+sms: Wonder Boy in Monster Land
+[Asteroids]
+arcade: Asteroids
+atari2600: Asteroids
+atari7800: Asteroids
+gb: Asteroids
+gbc: Asteroids
+[Missile Command]
+arcade: Missile Command
+atari2600: Missile Command
+atari5200: Missile Command
+gb: Missile Command
+[Defender]
+arcade: Defender
+atari2600: Defender
+atari5200: Defender
+[Galaxian]
+arcade: Galaxian
+atari2600: Galaxian
+atari5200: Galaxian
+nes: Galaxian
+colecovision: Galaxian
+[Breakout]
+arcade: Breakout
+atari2600: Breakout
+[Pong]
+arcade: Pong
+atari2600: Video Olympics
+[Moon Patrol]
+arcade: Moon Patrol
+atari2600: Moon Patrol
+atari5200: Moon Patrol
+[Popeye]
+arcade: Popeye
+nes: Popeye
+atari2600: Popeye
+colecovision: Popeye
+intellivision: Popeye

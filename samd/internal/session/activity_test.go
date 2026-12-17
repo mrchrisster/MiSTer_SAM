@@ -17,8 +17,13 @@ func TestParseActivity(t *testing.T) {
 		{joyFile, "Start", InputStart, true},
 		{joyFile, "Next\n", InputNext, true},
 		{joyFile, "zaparoo", InputZaparoo, true},
+		{joyFile, "Ignore", CmdIgnore, true},
 		{joyFile, "Button pushed", InputOther, true},
 		{keyboardFile, "Button pushed", InputKeyboard, true},
+		{keyboardFile, "Start", InputStart, true},
+		{keyboardFile, "Next", InputNext, true},
+		{keyboardFile, "Prev", InputPrev, true},
+		{keyboardFile, "Ignore", CmdIgnore, true},
 		{mouseFile, "x", InputMouse, true},
 		{joyFile, " \n", 0, false},
 		{"other", "Start", 0, false},
@@ -70,4 +75,30 @@ func TestWatchActivity(t *testing.T) {
 	case <-time.After(100 * time.Millisecond):
 	}
 	cancel()
+}
+
+// A key acts only with listenkeyboard on, whatever it does; the same
+// action from a pad follows listenjoy.
+func TestKeyListening(t *testing.T) {
+	ev, _ := ParseActivity(keyboardFile, "Ignore")
+	if !ev.Key {
+		t.Fatal("keyboard event not marked as a key")
+	}
+	s := &Session{cfg: Config{ListenJoy: true, ListenKeyboard: false}}
+	if s.listening(ev) {
+		t.Error("a key counted with listenkeyboard off")
+	}
+	if !s.listening(Event{Kind: CmdIgnore}) {
+		t.Error("a command from the socket must always count")
+	}
+	if pad, _ := ParseActivity(joyFile, "Ignore"); !pad.Pad || !s.listening(pad) {
+		t.Error("a pad's ignore button ignored with listenjoy on")
+	}
+	s.cfg.ListenKeyboard, s.cfg.ListenJoy = true, false
+	if pad, _ := ParseActivity(joyFile, "Ignore"); s.listening(pad) {
+		t.Error("a pad's ignore button counted with listenjoy off")
+	}
+	if st, _ := ParseActivity(keyboardFile, "Start"); !s.listening(st) {
+		t.Error("Enter ignored with listenkeyboard on and listenjoy off")
+	}
 }

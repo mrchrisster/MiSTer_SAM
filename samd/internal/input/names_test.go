@@ -18,7 +18,7 @@ func TestButtonNames(t *testing.T) {
 	os.MkdirAll(filepath.Join(root, "media/fat/config/inputs"), 0o755)
 	os.WriteFile(filepath.Join(root, "media/fat/config/inputs/input_054c_0268_v3.map"), m, 0o644)
 	n := &Names{Buttons: []uint16{0x130, 0x131, 0x13a, 0x2c0}, Axes: []uint8{0, 1, 0x10}}
-	n.MiSTer = MisterLabels(root, "054c", "0268")
+	n.MiSTer = MisterLabels(root, Device{Vendor: "054c", Product: "0268"})
 	for _, c := range []struct {
 		c    Control
 		v    int16
@@ -37,16 +37,31 @@ func TestButtonNames(t *testing.T) {
 			t.Errorf("%+v %d: %q, want %q", c.c, c.v, got, c.want)
 		}
 	}
-	os.WriteFile(filepath.Join(root, "media/fat/config/inputs/input_2341_8036_v3.map"), m, 0o644)
-	if MisterLabels(root, "2341", "8036") != nil {
-		t.Error("an Arduino adapter named from its map")
+	// An Arduino-based adapter with a unique id: Main's map is named with it
+	// (a low-latency 8BitDo adapter, 2341:8036, 2026-12-17).
+	ard := Device{Vendor: "2341", Product: "8036", Uniq: "LL SNES/2"}
+	if MisterLabels(root, ard) != nil {
+		t.Error("named with no map")
 	}
-	os.WriteFile(filepath.Join(root, "media/fat/config/inputs/input_054c_0268_abcd_v3.map"), m, 0o644)
-	if MisterLabels(root, "054c", "0268") != nil {
-		t.Error("named although an alternate map exists")
+	os.WriteFile(filepath.Join(root, "media/fat/config/inputs/input_2341_8036_LL_SNES_2_v3.map"), m, 0o644)
+	if l := MisterLabels(root, ard); l[0x13a] != "Select" {
+		t.Errorf("the adapter's own map not read: %v", l)
 	}
-	if MisterLabels(root, "dead", "beef") != nil {
+	// Main's v4 map (the slots, then a trailer) wins over v3.
+	m4 := make([]byte, 152)
+	binary.LittleEndian.PutUint32(m4[4*11:], 0x139) // Start
+	os.WriteFile(filepath.Join(root, "media/fat/config/inputs/input_2341_8036_LL_SNES_2_v4.map"), m4, 0o644)
+	if l := MisterLabels(root, ard); l[0x139] != "Start" || l[0x13a] != "" {
+		t.Errorf("v4 not preferred: %v", l)
+	}
+	if MisterLabels(root, Device{Vendor: "dead", Product: "beef"}) != nil {
 		t.Error("a map for a pad that has none")
+	}
+	if id := MisterID(Device{Vendor: "2341", Product: "8036"}); id != "2341_8036" {
+		t.Errorf("no uniq: %s", id)
+	}
+	if id := MisterID(Device{Vendor: "045e", Product: "028e", Uniq: "x"}); id != "045e_028e" {
+		t.Errorf("an ordinary pad's uniq used: %s", id)
 	}
 	var none *Names
 	if none.Of(Control{false, 4}, 1) != "button 4" {

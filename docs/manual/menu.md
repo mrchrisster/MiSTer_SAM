@@ -30,7 +30,7 @@ need to stop and start SAM.
 | **Cores** | Which systems SAM picks from |
 | **Game categories** | Switch hacks, betas, prototypes, demos, unlicensed games and more [on or off](#game-categories) |
 | **Filters** | One category only, horizontal or vertical arcade games |
-| **Controls** | What a button press does, which devices stop SAM |
+| **Controls** | Your gamepad's SAM buttons, what a button press does, which devices stop SAM |
 | **Add-ons** | SAM video and commercials, music, tty2oled |
 | **Settings** | All settings on one page, timers, mute, autoplay, rating filter |
 | **Maintenance** | Update, beta, game lists, reset, reinstall, uninstall, edit the ini |
@@ -42,17 +42,18 @@ the defaults for that mode, then starts SAM.
 
 ![Game Modes, with TV commercials selected](../images/menu_modes.png)
 
-| Entry | Mode |
+The modes come in groups: an entry ending in `>` opens a submenu of its modes, and Back
+there returns to Game Modes.
+
+| Entry | Modes |
 |---|---|
-| Play TV commercials... | [TV Commercials](commercials.md): a commercial, then its game |
-| Play the Greatest of All Time... | [GOAT](goat.md): only the best attract modes |
-| Play the best games of each system | [Best of](bestof.md): each system's top games |
-| Play only your Favorites | [Favorites](games-and-filters.md#neo-geo-romsets-and-your-own-mgl-files): the Favorites script's list (needs saved favorites) |
-| Play 80s Music... | 80s systems, horizontal arcade, music |
-| Play Games rated mature for TurboGrafx-CD | Mature-rated TurboGrafx-16 CD games |
-| All-Ages ESRB games only | [Kids Safe](kids-safe.md) |
-| Turn your MiSTer into a NES M82 unit | The [M82 store kiosk](m82.md) |
-| Game Roulette | [Timed random games](game-modes.md#game-roulette) to actually play |
+| Commercials > | [All commercials](commercials.md) (a commercial, then its game), [Commercials only](commercials.md#commercials-only) (commercials back to back, no games), or [Saturday Morning](game-modes.md#themed-modes) (cartoon games with commercials between them) |
+| Best of > | [Top 100](bestof.md) (each system's top games), [GOAT](goat.md) (only the best attract modes), [Hidden Gems](game-modes.md#themed-modes) |
+| Favorites | [Favorites](games-and-filters.md#neo-geo-romsets-and-your-own-mgl-files): the Favorites script's list (needs saved favorites) |
+| Holidays and seasons > | [Holidays, Christmas, Halloween, Valentine's, Lunar New Year, Summer](game-modes.md#holidays-and-seasons): only the games that fit the season |
+| Themed > | [Time Machine, Console Wars, Same Game, Arcade Night, Sports Bar](game-modes.md#themed-modes) |
+| Kids Safe | [All-Ages ESRB games only](kids-safe.md) |
+| More > | [80s](game-modes.md#80s), [Mature TurboGrafx-CD](game-modes.md#mature-turbografx-cd), the [M82 store kiosk](m82.md), [Game Roulette](game-modes.md#game-roulette) |
 | Default Setting | Every core, muted |
 
 ## Cores
@@ -104,6 +105,9 @@ See [Cores, filters and sound](games-and-filters.md) for how filters combine.
 ## Controls
 
 - **Exit behavior**: whether any button keeps the game on screen or returns to the menu.
+- **Buttons and keys for SAM**: your pad's buttons for Start, Next, Back and Ignore (Back
+  and Ignore are optional), chosen by name, or MiSTer's own Start and Select again; and the
+  keyboard's keys for the same four (Enter or P, N, B and I by default).
 - **Which devices stop SAM**: gamepad, keyboard and mouse, each on or off.
 
 More in [Buttons and controllers](controls.md).
@@ -147,7 +151,23 @@ the music entries on the [Music](music.md) page: **Music on**, **Music off**, an
 ## The menu on a CRT
 
 The menu runs on the MiSTer's Linux console, which needs a video mode your CRT can
-show. Add this to `/media/fat/MiSTer.ini`:
+show.
+
+**Best: `fb_terminal=2`.** In the `[MiSTer]` section of `/media/fat/MiSTer.ini`, set:
+
+```
+fb_terminal=2
+```
+
+This sizes the Linux console for a VGA / analog output without the scaler, at 15 or
+31 kHz (MiSTer.ini's own note: "enabled, sized for VGA without scaler"), so the SAM menu
+fits on a CRT without setting up a separate video mode.
+SAM keeps its commercials working with it: it adds an `[H264]` section with
+`fb_terminal=1` to `MiSTer.ini` for the video player only
+([more](commercials.md#good-to-know)).
+
+**Alternative:** if you'd rather leave `fb_terminal` alone, give the menu core a
+CRT-friendly mode instead:
 
 ```
 [Menu]

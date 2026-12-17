@@ -25,6 +25,11 @@ type Event struct {
 	Kind EventKind
 	Core string // KindNext: play this core next ("next on snes")
 	Path string // KindNext with Core: play this game next (search)
+	// Key: a key on a keyboard sent it (Enter, N, B, I, Space on the
+	// MiSTer's own keyboard): it counts only with listenkeyboard on.
+	Key bool
+	// Pad: a pad's ignore button sent it: it counts only with listenjoy on.
+	Pad bool
 }
 
 type EventKind int
@@ -658,7 +663,7 @@ wait:
 			break wait
 		case e := <-events:
 			// Pause and "previous game" mean nothing to a video.
-			if s.listening(e.Kind) && !e.Kind.local() && !e.Kind.prev() {
+			if s.listening(e) && !e.Kind.local() && !e.Kind.prev() {
 				ev, ok = e, true
 				break wait
 			}
@@ -775,7 +780,7 @@ func (s *Session) countdown(ctx context.Context, events <-chan Event, g launch.G
 				newPID = m.PID
 			}
 		case ev := <-events:
-			if !s.listening(ev.Kind) {
+			if !s.listening(ev) {
 				continue
 			}
 			if ev.Kind == CmdSound {
@@ -879,7 +884,7 @@ func (s *Session) modeInput(ev Event, g launch.Game) (time.Duration, bool) {
 // modeQuits asks the mode's Quit hook whether this input ends the session
 // to the menu (M82: Start on the M82 menu ROM).
 func (s *Session) modeQuits(ev Event, g launch.Game) bool {
-	return s.cfg.Quit != nil && s.listening(ev.Kind) && s.cfg.Quit(ev, g)
+	return s.cfg.Quit != nil && s.listening(ev) && s.cfg.Quit(ev, g)
 }
 
 func (s *Session) modeTakes(k EventKind) bool {
@@ -897,7 +902,14 @@ func (s *Session) setTimer(left time.Duration) {
 	s.mu.Unlock()
 }
 
-func (s *Session) listening(k EventKind) bool {
+func (s *Session) listening(ev Event) bool {
+	k := ev.Kind
+	if ev.Key {
+		return s.cfg.ListenKeyboard
+	}
+	if ev.Pad {
+		return s.cfg.ListenJoy
+	}
 	switch k {
 	case InputStart, InputNext, InputOther, InputZaparoo, InputPrev:
 		return s.cfg.ListenJoy || k == InputZaparoo
@@ -1091,7 +1103,7 @@ func (s *Session) firstEvent(events <-chan Event) (Event, bool) {
 	for {
 		select {
 		case ev := <-events:
-			if !ev.Kind.local() && s.listening(ev.Kind) && (s.modeTakes(ev.Kind) || s.usable(ev)) {
+			if !ev.Kind.local() && s.listening(ev) && (s.modeTakes(ev.Kind) || s.usable(ev)) {
 				return ev, true
 			}
 		default:
@@ -1105,7 +1117,7 @@ func (s *Session) dropInput(events <-chan Event) (Event, bool) {
 		select {
 		case ev := <-events:
 			// Commands and a Zaparoo tap are never stale.
-			if ev.Kind >= CmdNext && !ev.Kind.local() && s.usable(ev) || ev.Kind == InputZaparoo {
+			if ev.Kind >= CmdNext && !ev.Key && !ev.Pad && !ev.Kind.local() && s.usable(ev) || ev.Kind == InputZaparoo {
 				return ev, true
 			}
 		default:

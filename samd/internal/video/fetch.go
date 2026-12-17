@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -199,8 +200,10 @@ func (f *Fetcher) fetch(ctx context.Context, v Video, minSpeed int) (string, err
 		os.Chtimes(dst, now, now)
 		return dst, nil
 	}
-	tmp := dst + ".part"
-	os.Remove(tmp)
+	// A name of its own: a pick waiting for a video and a background
+	// download of the same one must not write and rename one .part file
+	// (2026-12-17: the loser's rename failed, and that video was skipped).
+	tmp := fmt.Sprintf("%s.%d.part", dst, partSeq.Add(1))
 	if f.TooBig(v) {
 		return "", errors.New("too large to keep in RAM")
 	}
@@ -224,6 +227,9 @@ func (f *Fetcher) fetch(ctx context.Context, v Video, minSpeed int) (string, err
 	}
 	return dst, nil
 }
+
+// partSeq numbers the downloads' .part files.
+var partSeq atomic.Int64
 
 func safeName(n string) string {
 	n = filepath.Base(n)
@@ -256,7 +262,14 @@ func (f *Fetcher) prune(keep string) {
 	var files []fi
 	for _, e := range entries {
 		info, err := e.Info()
-		if err != nil || e.IsDir() || strings.HasSuffix(e.Name(), ".part") {
+		if err != nil || e.IsDir() {
+			continue
+		}
+		if strings.HasSuffix(e.Name(), ".part") {
+			// left by a samd that was stopped mid-download
+			if time.Since(info.ModTime()) > fetchLimit+time.Minute {
+				os.Remove(filepath.Join(f.Dir, e.Name()))
+			}
 			continue
 		}
 		files = append(files, fi{filepath.Join(f.Dir, e.Name()), info.ModTime()})

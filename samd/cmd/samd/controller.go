@@ -14,7 +14,6 @@ import (
 
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/control"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/daemon"
-	"github.com/mrchrisster/MiSTer_SAM/samd/internal/ini"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/search"
 )
 
@@ -41,7 +40,7 @@ type ctrl struct {
 	searched  string // the query the results are for
 	findErr   string // why the last search failed
 	warm      func() // has samd load the game lists ahead of a search
-	debug     bool   // the full samd log (samdebug=yes, or the d key)
+	debug     bool   // the full samd log (the d key)
 	color     bool   // ANSI colours (a terminal, NO_COLOR unset)
 }
 
@@ -175,7 +174,7 @@ func (c *ctrl) key(k string) {
 }
 
 // played is one "playing" line of the log; tag is set when the static
-// screen check skipped or blacklisted the game.
+// screen check skipped or blacklisted the game, or the game was ignored.
 type played struct{ at, system, game, tag string }
 
 // staticLine reads samd's "static screen, WHAT (WHY): NAME" line.
@@ -227,7 +226,21 @@ func summary(log []string) (games []played, event string, inputs []string) {
 			event = at + "  " + name + ": " + why + " - " + ev
 			continue
 		}
+		if name, ok := strings.CutSuffix(msg, " won't be shown again"); ok {
+			// The ignore button (or Next with ignore_when_skip) added the
+			// game to its core's exclude list.
+			for i := len(games) - 1; i >= 0; i-- {
+				if games[i].game == name {
+					games[i].tag = "[ignored]"
+					break
+				}
+			}
+			event = at + "  " + name + ": ignored - won't be shown again"
+			continue
+		}
 		switch {
+		case strings.HasPrefix(msg, "ignoring "):
+			event = at + "  " + msg // the exclude list could not be written
 		case strings.HasPrefix(msg, "playing video "):
 			label, title, ok := strings.Cut(strings.TrimPrefix(msg, "playing video "), ": ")
 			if !ok {
@@ -370,7 +383,11 @@ func cutButton(s string) (string, string) {
 // modeNames are how the controller names SAM's modes.
 var modeNames = map[string]string{
 	"normal": "Normal", "roulette": "Game Roulette", "goat": "GOAT", "bestof": "Best of", "favorites": "Favorites", "m82": "M82",
+	"halloween": "Halloween", "christmas": "Christmas", "valentine": "Valentine's", "lunarnewyear": "Lunar New Year", "summer": "Summer",
+	"holidays": "Holidays", "timemachine": "Time Machine", "consolewars": "Console Wars", "samegame": "Same Game",
+	"saturday": "Saturday Morning", "arcadenight": "Arcade Night", "sportsbar": "Sports Bar", "hiddengems": "Hidden Gems",
 	"video": "Video", "commercials": "Commercials",
+	"commercialsonly": "Commercials only",
 }
 
 // cornerItem is one line of the top right corner: a label, a value, and
@@ -950,10 +967,9 @@ func cmdController() error {
 	}}
 	c.warm = func() { go c.call(control.Request{Cmd: "find", Text: ""}) }
 	// A first search reads every game list from the card: give it time.
-	// samdebug=yes in MiSTer_SAM.ini opens the full log; d switches.
-	if v, err := ini.Load(iniPath); err == nil && v.Bool("samdebug", false) {
-		c.debug = true
-	}
+	// The controller always opens on its own view; d switches to the full
+	// log. (samdebug="Yes" opened the log, and a user who once turned Debug
+	// on in the menu got a scrolling wall of text every time: 2026-12-17.)
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
 	var logLines []string

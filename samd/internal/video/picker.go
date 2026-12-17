@@ -248,13 +248,56 @@ func (p *Picker) video() (picker.Pick, bool) {
 				here = append(here, v)
 			}
 		}
-		// One more on its way each turn: a new video joins the few here.
-		p.Prefetch(pickOne(p.Rand, vids))
-		if len(here) == 0 {
-			return picker.Pick{}, false
+		// Not the ones shown lately, while others are here.
+		var fresh, away []Video
+		for _, v := range vids {
+			if p.played(v.Name) {
+				continue
+			}
+			if _, ok := p.Cached(v); ok {
+				fresh = append(fresh, v)
+			} else {
+				away = append(away, v)
+			}
 		}
-		v := pickOne(p.Rand, here)
+		// One more on its way each turn: a new video joins the few here,
+		// one not shown lately when there is one.
+		if len(away) > 0 {
+			p.Prefetch(pickOne(p.Rand, away))
+		} else {
+			p.Prefetch(pickOne(p.Rand, vids))
+		}
+		var v Video
+		switch {
+		case len(fresh) > 0:
+			v = pickOne(p.Rand, fresh)
+		case p.Freq == "only" && len(away) > 0:
+			// Videos only (Commercials only): wait for one rather than
+			// play a game, a few minutes at most.
+			wctx, cancel := context.WithTimeout(ctx, onlyWait)
+			w := pickOne(p.Rand, away)
+			file, err := p.Fetch(wctx, w)
+			cancel()
+			if err == nil {
+				p.remember(w.Name)
+				return p.plain(w, file), true
+			}
+			p.Log("video %s: %v", w.Name, err)
+			fallthrough
+		default:
+			// Every one here shown lately: the one shown longest ago.
+			at := -1
+			for _, x := range here {
+				if a := p.playedAt(x.Name); at < 0 || a < at {
+					v, at = x, a
+				}
+			}
+			if at < 0 {
+				return picker.Pick{}, false
+			}
+		}
 		file, _ := p.Cached(v)
+		p.remember(v.Name)
 		return p.plain(v, file), true
 	}
 	v := pickOne(p.Rand, vids)
@@ -265,6 +308,10 @@ func (p *Picker) video() (picker.Pick, bool) {
 	}
 	return p.plain(v, file), true
 }
+
+// onlyWait bounds the wait for a download with videos only: past it a
+// game plays, as in the other modes.
+const onlyWait = 3 * time.Minute
 
 // plain is a pick of a video on its own, named by the commercial lists
 // when it is in them.

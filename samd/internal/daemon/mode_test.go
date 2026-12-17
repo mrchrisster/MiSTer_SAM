@@ -33,6 +33,8 @@ func TestModeFromLegacy(t *testing.T) {
 		"goat":        {"sam_goat_list": "yes", "samvideo": "yes", "sam_bestof": "yes"},
 		"bestof":      {"sam_bestof": "yes", "samvideo": "yes"},
 		"favorites":   {"sam_favorites": "yes", "samvideo": "yes"},
+		"halloween":   {"sam_season": "Halloween", "samvideo": "yes"},
+		"christmas":   {"sam_season": "christmas"},
 		"commercials": {"samvideo": "yes", "samvideo_tvc": "yes"},
 		"video":       {"samvideo": "yes"},
 		"normal":      {},

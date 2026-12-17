@@ -81,6 +81,17 @@ kof98
 Legend of Zelda
 ```
 
+### `SAM_Seasonal/<core>_<season>.txt`
+
+The seasonal modes' lists (`mode=halloween`, `mode=christmas`), in the best-of lists'
+format below and played the same way (samd's `bestofLists`, kind = the season; the ini's
+`sam_season` underneath `mode=`). Hand-picked in `tools/seasonal_lists/<season>/<core>.txt`
+and written here, with `index.txt`, by `tools/seasonal_lists/build_seasonal_lists.py`
+(`--dats` checks the titles against No-Intro / Redump). `<core>_<season>_custom.txt`
+beside it, the user's own, wins. A line starting with `~` is an extra (the Christmas
+lists' wintry games): each refill of a system's shuffle list takes about one in three of
+them (`bestofLists.extraShare`), all of them if the list has nothing else.
+
 ### `SAM_Bestof/<core>_bestof.txt`
 
 Best of mode's lists, one per core, best first; `index.txt` names them for Update SAM.
@@ -118,9 +129,11 @@ V Galaga (Namco rev. B).mra
 ### Commercials: `<core>_tvc.txt` / `tvc/<core>_tvc.json`
 
 A JSON object: commercial file name to the game title it advertises. Keys are
-matched without their extension, ignoring case (the `.avi` names match the MP4
-collection's `.mp4` files). The title is matched against the core's game list
-(contains, ignoring case, `:` treated as `-`).
+matched without their extension, ignoring case, with "TV Commercial" read as
+"TVC" (the `... TVC.avi` names match the MP4 collection's `... TV Commercial.mp4`
+files). The title is matched against the core's game list (contains, ignoring
+case, `:` treated as `-`); `\|` separates other titles, the first that finds a
+game wins.
 
 ```json
 {
@@ -176,7 +189,7 @@ Replaced atomically. While playing:
 
 ```
 active=yes
-mode=normal            normal, roulette, goat, bestof, m82
+mode=normal            normal, roulette, goat, bestof, favorites, halloween, christmas, m82
 timer=180
 start_time=1733650000
 owner_pid=1234         samd's pid; with owner_start, tells a live samd from a stale file

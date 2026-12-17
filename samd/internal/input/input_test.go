@@ -319,3 +319,20 @@ func TestDetectorPrevButton(t *testing.T) {
 		t.Fatalf("prev: %q", a)
 	}
 }
+
+// Ignore is a button only the user sets: no default, and the shipped
+// default's buttons never mean it.
+func TestDetectorIgnoreButton(t *testing.T) {
+	if _, ok := DefaultMappings()["default"].Button[ActIgnore]; ok {
+		t.Fatal("the default mapping has an ignore button")
+	}
+	m, _ := ParseMappings([]byte(`{"default":{"name":"x","button":{"start":9,"next":8,"ignore":5}}}`))
+	d := &Detector{Mapping: m.For("x")}
+	b := make([]int16, 12)
+	ax := []int16{0, 0}
+	feed(d, b, ax)
+	b[5] = 1
+	if a := feed(d, b, ax); a != ActIgnore || a.ActivityText() != "Ignore" {
+		t.Fatalf("ignore: %q", a)
+	}
+}

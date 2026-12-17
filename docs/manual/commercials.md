@@ -45,6 +45,12 @@ Color, Super Game Boy, Genesis, Game Gear, Mega CD, Master System, 32X, N64, NES
 PlayStation, Saturn, SNES, TurboGrafx-16 and TurboGrafx-16 CD. Change them under
 **Cores** as usual.
 
+## Commercials only
+
+Just the ads, no games: **Game Modes → Commercials → Commercials only** plays the
+commercials back to back, every system's, whether you own the games or not. The very
+first one takes a moment to download; after that, the next is always ready.
+
 ## Your controller during a commercial
 
 | Button | What happens |

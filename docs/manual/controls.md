@@ -10,7 +10,13 @@
 | **Select** (Next) | Next game |
 | **Prev** (if you map one) | Back to the game before. Again for one more, up to 20 |
 | Any other button or stick | SAM stops and the MiSTer menu loads |
-| A key, or MiSTer Remote's keyboard | As any other button |
+| **Enter** or **P** on a keyboard | Play this game, as Start |
+| **N** on a keyboard | Next game, as Select |
+| **B** on a keyboard | Back to the game before |
+| **I** on a keyboard | Ignore this game for good, and skip it |
+| Any other key, or MiSTer Remote's keyboard | As any other button |
+
+The keyboard's keys can be changed in the menu (below).
 | Moving or clicking the mouse | As any other button |
 | Loading a core yourself (OSD, MiSTer Remote, Zaparoo) | SAM steps aside and leaves it running |
 
@@ -42,13 +48,22 @@ nor stops SAM. It still works in games as before. The list is saved as
 
 GUN4IR light guns are always ignored, without being listed.
 
-## Mapping Start, Next and Prev
+## Mapping Start, Next, Prev and Ignore
 
 Start and Next are your pad's **Start** and **Select**, as defined in MiSTer's own
 controller setup. Pads never set up there use SAM's built-in list of controllers
 (`sam_controllers.json`).
 
-To choose other buttons, or add a **Prev** button, create
+To choose other buttons, or add a **Back** or **Ignore** button, open the SAM menu's
+**Controls → Buttons and keys for SAM → Gamepad buttons** and choose each one from your
+pad's buttons, named as in MiSTer's controller setup (A, B, X, Y, L, R, Select, Start), or
+as printed on a PlayStation pad when it was never set up in MiSTer. SAM uses them within a
+few seconds. **Use MiSTer's Start and Select again** in the same place undoes it.
+
+**Keyboard keys**, in the same place, changes the keyboard's keys: type one or more keys
+for each action (`Enter, P`), or leave it empty for none.
+
+The menu writes them to
 `/media/fat/Scripts/.MiSTer_SAM/sam_controllers.custom.json`. It wins over everything
 else and Update SAM never overwrites it. Each pad is listed by its USB id
 (`vendor_product`), with button numbers as Linux counts them:
@@ -57,10 +72,13 @@ else and Update SAM never overwrites it. Each pad is listed by its USB id
 {
   "2dc8_6006": {
     "name": "8BitDo Pro 2",
-    "button": { "start": 11, "next": 10, "prev": 4 }
+    "button": { "start": 11, "next": 10, "prev": 4, "ignore": 3 }
   }
 }
 ```
+
+No pad has an Ignore button unless you set one here, so nobody ignores a game by accident.
+(`ignore_when_skip="Yes"` makes Next ignore too.)
 
 Over SSH, SAM tells you both numbers (`js0` is your first pad):
 
