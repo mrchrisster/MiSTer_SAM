@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"sync"
@@ -27,6 +28,11 @@ type bestofLists struct {
 	// play.
 	filters func(core string) lists.Filters
 	log     func(string, ...any)
+	// extraShare is how many of a refill's extras ("~" lines: the seasonal
+	// lists' wintry games) play, 1 in extraShare each, so the season's own
+	// games come up about that many times as often. 0: no sampling.
+	extraShare int
+	rand       func(n int) int
 }
 
 func (d *Daemon) bestofLists(corelist []string, filters func(string) lists.Filters) *bestofLists {
@@ -38,7 +44,9 @@ func (d *Daemon) bestofLists(corelist []string, filters func(string) lists.Filte
 // <core>_<season>_custom.txt beside it. They are played as Best of plays
 // its lists: one exact title a line, systems weighted by the games found.
 func (d *Daemon) seasonLists(season string, corelist []string, filters func(string) lists.Filters) *bestofLists {
-	return d.curatedLists(season, d.j(Seasonal), corelist, filters)
+	bl := d.curatedLists(season, d.j(Seasonal), corelist, filters)
+	bl.extraShare = 3
+	return bl
 }
 
 func (d *Daemon) curatedLists(kind, dir string, corelist []string, filters func(string) lists.Filters) *bestofLists {
@@ -81,7 +89,9 @@ func (bl *bestofLists) transform() func(string, []string) []string {
 		// keep it: a title whose chosen copy is blacklisted drops out rather
 		// than playing another region's copy, which most likely sits on the
 		// same still screen.
-		out := modes.BestOf(bl.text[core], games)
+		main, extra := modes.SplitExtras(bl.text[core])
+		out := modes.BestOf(main, games)
+		extras := modes.BestOf(extra, games)
 		if bl.filters != nil {
 			keep := map[string]bool{}
 			for _, g := range lists.Apply(games, bl.filters(core)).Games {
@@ -94,6 +104,28 @@ func (bl *bestofLists) transform() func(string, []string) []string {
 				}
 			}
 			out = kept
+			kept = extras[:0]
+			for _, g := range extras {
+				if keep[g] {
+					kept = append(kept, g)
+				}
+			}
+			extras = kept
+		}
+		// The extras: each refill takes about one in extraShare of them,
+		// a different few each time (all of them if the list has nothing
+		// else). The weight counts what this refill plays.
+		inOut := map[string]bool{}
+		for _, g := range out {
+			inOut[g] = true
+		}
+		for _, g := range extras {
+			if inOut[g] {
+				continue
+			}
+			if len(out) == 0 || bl.extraShare <= 1 || bl.roll(bl.extraShare) == 0 {
+				out = append(out, g)
+			}
 		}
 		bl.mu.Lock()
 		bl.found[core] = len(out)
@@ -101,6 +133,13 @@ func (bl *bestofLists) transform() func(string, []string) []string {
 		bl.log("%s: %d of the %d %s titles found", core, len(out), modes.BestOfCount(bl.text[core]), bl.kind)
 		return out
 	}
+}
+
+func (bl *bestofLists) roll(n int) int {
+	if bl.rand != nil {
+		return bl.rand(n)
+	}
+	return rand.IntN(n)
 }
 
 // weight is the picker's Weight: the playable games a core's list matched, or

@@ -50,6 +50,21 @@ func BestOf(text string, games []string) []string {
 	return out
 }
 
+// SplitExtras splits a list into its own titles and its extras, the lines
+// starting with "~" (a seasonal list's wintry games: they play less often
+// than the season's own). The "~" is taken off.
+func SplitExtras(text string) (main, extras string) {
+	var m, e strings.Builder
+	for _, line := range strings.Split(text, "\n") {
+		if t := strings.TrimSpace(line); strings.HasPrefix(t, "~") {
+			e.WriteString(strings.TrimSpace(t[1:]) + "\n")
+		} else {
+			m.WriteString(line + "\n")
+		}
+	}
+	return m.String(), e.String()
+}
+
 // BestOfCount is the number of titles in a best-of list.
 func BestOfCount(text string) int {
 	n := 0

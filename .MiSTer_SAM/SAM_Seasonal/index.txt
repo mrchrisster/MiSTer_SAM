@@ -2,8 +2,12 @@ amiga_christmas.txt
 amiga_halloween.txt
 arcade_christmas.txt
 arcade_halloween.txt
+atari2600_christmas.txt
 atari2600_halloween.txt
+atari7800_christmas.txt
+c64_christmas.txt
 c64_halloween.txt
+cdi_christmas.txt
 fds_halloween.txt
 gb_christmas.txt
 gb_halloween.txt
@@ -16,6 +20,7 @@ genesis_halloween.txt
 gg_christmas.txt
 gg_halloween.txt
 megacd_halloween.txt
+n64_christmas.txt
 n64_halloween.txt
 nes_christmas.txt
 nes_halloween.txt

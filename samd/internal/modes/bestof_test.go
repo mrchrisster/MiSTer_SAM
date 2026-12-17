@@ -114,3 +114,10 @@ func TestShippedSeasonalLists(t *testing.T) {
 		t.Fatalf("lists: %v", seasons)
 	}
 }
+
+func TestSplitExtras(t *testing.T) {
+	m, e := SplitExtras("# c\nHome Alone\n ~Ice Climber\n~ Snow Bros.\n")
+	if BestOfCount(m) != 1 || e != "Ice Climber\nSnow Bros.\n" {
+		t.Fatalf("%q %q", m, e)
+	}
+}

@@ -88,7 +88,9 @@ format below and played the same way (samd's `bestofLists`, kind = the season; t
 `sam_season` underneath `mode=`). Hand-picked in `tools/seasonal_lists/<season>/<core>.txt`
 and written here, with `index.txt`, by `tools/seasonal_lists/build_seasonal_lists.py`
 (`--dats` checks the titles against No-Intro / Redump). `<core>_<season>_custom.txt`
-beside it, the user's own, wins.
+beside it, the user's own, wins. A line starting with `~` is an extra (the Christmas
+lists' wintry games): each refill of a system's shuffle list takes about one in three of
+them (`bestofLists.extraShare`), all of them if the list has nothing else.
 
 ### `SAM_Bestof/<core>_bestof.txt`
 

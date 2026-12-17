@@ -43,12 +43,14 @@ matter in this mode. **[More](games-and-filters.md#neo-geo-romsets-and-your-own-
 each system: for Halloween horror, monsters, ghosts, vampires and zombies (Castlevania,
 Ghouls'n Ghosts, Splatterhouse, Resident Evil, Zombies Ate My Neighbors...); for Christmas
 Christmas, Santa, toys and snowmen (Daze Before Christmas, Home Alone, Christmas NiGHTS,
-The Grinch, Christmas Lemmings, Snow Bros....). They play as
+The Grinch, Christmas Lemmings and homebrew Christmas carts), with a few wintry games
+(Snow Bros., Ice Climber, winter sports) mixed in about a third as often. They play as
 [Best of](bestof.md) plays its lists: from the systems in your core list that have a list,
 the systems with more of the season's games coming up more often; your rating and exclusion
 settings still apply. The lists are `.MiSTer_SAM/SAM_Seasonal/<core>_halloween.txt` and
 `<core>_christmas.txt`; for your own, write `<core>_halloween_custom.txt` (or
-`_christmas_custom.txt`) beside them, one exact title a line, and it wins over SAM's.
+`_christmas_custom.txt`) beside them, one exact title a line, and it wins over SAM's; a `~`
+before a title makes it an extra that comes up about a third as often.
 
 ## 80s
 
