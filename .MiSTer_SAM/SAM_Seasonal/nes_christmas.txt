@@ -4,8 +4,8 @@
 # tools/seasonal_lists/christmas/nes.txt: don't edit; for your own list, write
 # nes_christmas_custom.txt beside this file. "~" before a title: an extra, played
 # about a third as often as the others.
-Home Alone
-Home Alone 2 - Lost in New York
+~Home Alone
+~Home Alone 2 - Lost in New York
 Christmas Crisis 2
 Santa's Snowman
 Maile Penguin's Christmas Card Adventure

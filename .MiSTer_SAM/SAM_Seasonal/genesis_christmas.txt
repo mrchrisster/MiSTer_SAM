@@ -5,8 +5,8 @@
 # genesis_christmas_custom.txt beside this file. "~" before a title: an extra, played
 # about a third as often as the others.
 Daze Before Christmas
-Home Alone
-Home Alone 2 - Lost in New York
+~Home Alone
+~Home Alone 2 - Lost in New York
 Toys - Let the Toy Wars begin!
 James Pond II - Codename RoboCod | James Pond 2 - Codename RoboCod
 Sleigh Chase

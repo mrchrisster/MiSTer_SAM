@@ -4,6 +4,6 @@
 # tools/seasonal_lists/christmas/gb.txt: don't edit; for your own list, write
 # sgb_christmas_custom.txt beside this file. "~" before a title: an extra, played
 # about a third as often as the others.
-Home Alone
-Home Alone 2 - Lost in New York
+~Home Alone
+~Home Alone 2 - Lost in New York
 ~Snow Bros. Jr. | Snow Brothers
