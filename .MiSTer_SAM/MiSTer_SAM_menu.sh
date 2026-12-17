@@ -1259,7 +1259,7 @@ function menu_controls() {
   while true; do
     dialog --clear --ascii-lines --no-tags --backtitle "Super Attract Mode" --title "[ Controls ]" \
            --ok-label "Select" --cancel-label "Back" --menu "How you control SAM" 0 0 0 \
-             menu_padsetup     "Set up gamepad buttons (Start, Next, Back, Ignore)" \
+             menu_padsetup     "Gamepad buttons for SAM (Start, Next, Back, Ignore)" \
              menu_exitbehavior "Exit behavior (what a button press does)" \
              menu_listen       "Which devices stop SAM: pad, keyboard, mouse" \
              menu_ignoredevices "Ignore input devices (light guns, ...)" \
@@ -1286,21 +1286,21 @@ function menu_listen() {
   done
 }
 
-# menu_padsetup sets a pad's SAM buttons by pressing them: Start (play the
-# game) and Next (skip) are needed, Back and Ignore are optional (wait to
-# skip). They go into sam_controllers.custom.json through samd, which reads
-# the file again within seconds. Ignore has no button unless set here, so
-# nobody ignores games by accident. "Use MiSTer's setup" takes the pad out
-# of the file: Start and Select from MiSTer's own controller setup again.
+# menu_padsetup sets a pad's SAM buttons: Start (play the game) and Next
+# (skip) are needed, Back and Ignore are optional. A press cannot be read
+# here (Main holds every input device while its menu, this Scripts screen,
+# is open), so each is picked by its name in the pad's MiSTer definition
+# ("samd joy labels"). They go into sam_controllers.custom.json through
+# samd, which reads the file again within seconds. Ignore has no button
+# unless set here, so nobody ignores games by accident. "Use MiSTer's
+# Start and Select" takes the pad out of the file again. Motion sensors
+# and touchpads are not listed ("samd joy pads" lists what SAM reads).
 function menu_padsetup() {
-  local -a items
-  local js id name node
-  for js in /dev/input/js*; do
-    [[ -e "$js" ]] || continue
-    id=$("${samd_bin}" joy id "$js" 2>/dev/null) || continue
-    name=$(cat "/sys/class/input/${js##*/}/device/name" 2>/dev/null)
-    items+=("$js" "${name:-Gamepad} (${id/_/:})")
-  done
+  local -a items labels
+  local node id name l
+  while IFS=$'\t' read -r node id name; do
+    [[ -n "$node" ]] && items+=("$node" "${name:-Gamepad} (${id/_/:})")
+  done < <("${samd_bin}" joy pads 2>/dev/null)
   if (( ${#items[@]} == 0 )); then
     dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ Gamepad buttons ]" \
            --msgbox "No gamepad found. Connect it and open this again." 0 0
@@ -1314,15 +1314,15 @@ function menu_padsetup() {
       2> "${sam_menu_file}" || { clear; return; }
     node=$(<"${sam_menu_file}")
   fi
-  id=$("${samd_bin}" joy id "$node" 2>/dev/null) || return
-  name=$(cat "/sys/class/input/${node##*/}/device/name" 2>/dev/null)
-  name=${name:-Gamepad}
-  name=${name//\"/}
+  while IFS=$'\t' read -r l id name; do
+    [[ "$l" == "$node" ]] && break
+  done < <("${samd_bin}" joy pads 2>/dev/null)
+  name=${name:-Gamepad}; name=${name//\"/}
 
   dialog --clear --ascii-lines --no-tags --backtitle "Super Attract Mode" --title "[ ${name} ]" \
          --ok-label "Select" --cancel-label "Back" --menu "SAM's buttons on this pad:" 0 0 0 \
-           set   "Press the buttons for Start, Next, Back and Ignore" \
-           mister "Use MiSTer's own Start and Select again (no Back, no Ignore)" \
+           set    "Choose the buttons for Start, Next, Back and Ignore" \
+           mister "Use MiSTer's Start and Select again (no Back, no Ignore)" \
     2> "${sam_menu_file}" || { clear; return; }
   if [[ "$(<"${sam_menu_file}")" == mister ]]; then
     "${samd_bin}" joy unset "$id"
@@ -1331,40 +1331,42 @@ function menu_padsetup() {
     clear; return
   fi
 
-  local -a args=() used=()
-  local act label secs n u dup summary=""
+  # name<TAB>number per button of the pad's MiSTer definition.
+  local -A num=()
+  local n
+  while IFS=$'\t' read -r l n; do
+    [[ -n "$l" ]] && { labels+=("$l"); num[$l]=$n; }
+  done < <("${samd_bin}" joy labels "$node" 2>/dev/null)
+  if (( ${#labels[@]} == 0 )); then
+    dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ ${name} ]" \
+           --msgbox "This pad has no button setup in MiSTer yet.\n\nDefine it first: MiSTer menu (F12) > Define joystick buttons. Then open this again." 0 0
+    clear; return
+  fi
+
+  local -a args=() opts
+  local act text def pick summary="" used=" "
   for act in start next prev ignore; do
     case $act in
-      start)  label="START: play the game on screen";   secs=15 ;;
-      next)   label="NEXT: skip to the next game";       secs=15 ;;
-      prev)   label="BACK: the game before (optional)";  secs=10 ;;
-      ignore) label="IGNORE: never show the game again and skip (optional)"; secs=10 ;;
+      start)  text="START: play the game on screen";            def=Start  ;;
+      next)   text="NEXT: skip to the next game";                def=Select ;;
+      prev)   text="BACK: the game before (optional)";           def=none   ;;
+      ignore) text="IGNORE: never show this game again, and skip (optional)"; def=none ;;
     esac
-    while true; do
-      dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ ${name} ]" \
-             --infobox "Press the button for\n\n${label}\n\n(${secs} s; $([[ $act == start || $act == next ]] && echo "needed" || echo "wait to leave it unset"))" 0 0
-      n=$("${samd_bin}" joy button "$node" "$secs" 2>/dev/null)
-      # The press reached the terminal too (Main types for the pad): drop it.
-      while read -r -t 0.3 -n 1000 _; do :; done
-      if [[ -z "$n" ]]; then
-        if [[ $act == start || $act == next ]]; then
-          dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ ${name} ]" \
-                 --msgbox "No button pressed. Start and Next are needed: nothing was changed." 0 0
-          clear; return
-        fi
-        break
-      fi
-      dup=""
-      for u in "${used[@]}"; do [[ "$u" == "$n" ]] && dup=1; done
-      if [[ -n "$dup" ]]; then
-        dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ ${name} ]" \
-               --msgbox "Button ${n} is already used. Press another one." 0 0
-        continue
-      fi
-      used+=("$n"); args+=("${act}=${n}")
-      summary+="${act^}: button ${n}\n"
-      break
+    opts=()
+    [[ $act == prev || $act == ignore ]] && opts+=(none "No button")
+    for l in "${labels[@]}"; do
+      [[ "$used" == *" $l "* ]] || opts+=("$l" "$l")
     done
+    [[ " ${opts[*]} " == *" ${def} "* ]] || def=${opts[0]}
+    dialog --clear --ascii-lines --no-tags --backtitle "Super Attract Mode" --title "[ ${name} ]" \
+           --ok-label "Select" --cancel-label "Cancel" --default-item "$def" \
+           --menu "Which button is\n${text}?\n\n(The names of MiSTer's controller setup.)" 0 0 0 "${opts[@]}" \
+      2> "${sam_menu_file}" || { clear; return; }
+    pick=$(<"${sam_menu_file}")
+    [[ "$pick" == none ]] && continue
+    used+="${pick} "
+    args+=("${act}=${num[$pick]}")
+    summary+="${act^}: ${pick}\n"
   done
   if dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ ${name} ]" \
             --yesno "${summary}\nSave these buttons?" 0 0; then

@@ -105,7 +105,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: samd daemon [-v] | start|stop|next|prev|play|ignore|pause|reload|status [core] | find WORDS | launch CORE PATH | controller | watch [-dry-run] [-v] | index [samindex flags] | devices | joy id|button /dev/input/jsN [seconds] | joy set ID NAME start=N next=N [prev=N] [ignore=N] | joy unset ID | version")
+	fmt.Fprintln(os.Stderr, "usage: samd daemon [-v] | start|stop|next|prev|play|ignore|pause|reload|status [core] | find WORDS | launch CORE PATH | controller | watch [-dry-run] [-v] | index [samindex flags] | devices | joy id|button /dev/input/jsN [seconds] | joy pads | joy labels /dev/input/jsN | joy set ID NAME start=N next=N [prev=N] [ignore=N] | joy unset ID | version")
 	os.Exit(2)
 }
 
@@ -214,6 +214,12 @@ func lock(path string) (func(), error) {
 func cmdJoy(args []string) error {
 	if len(args) >= 1 && (args[0] == "set" || args[0] == "unset") {
 		return cmdJoySet(args)
+	}
+	if len(args) == 1 && args[0] == "pads" {
+		return cmdJoyPads()
+	}
+	if len(args) == 2 && args[0] == "labels" {
+		return cmdJoyLabels(args[1])
 	}
 	if len(args) != 2 && !(len(args) == 3 && args[0] == "button") {
 		usage()
@@ -389,4 +395,58 @@ func cmdJoySet(args []string) error {
 		}
 	}
 	return input.SetCustom(dir, args[1], args[2], buttons)
+}
+
+// cmdJoyPads lists the pads SAM reads (no motion sensors, touchpads, light
+// guns or virtual devices): node, vendor_product and name, tab separated.
+func cmdJoyPads() error {
+	devs, err := input.Paths{}.LoadDevices()
+	if err != nil {
+		return err
+	}
+	for _, p := range input.Pads(devs, input.Ignore{}) {
+		fmt.Printf("%s\t%s\t%s\n", p.Node, p.Device.ID(), p.Device.Name)
+	}
+	return nil
+}
+
+// cmdJoyLabels lists a pad's buttons by the names of its MiSTer definition
+// (MiSTer's "Define joystick buttons"): name and SAM's button number, tab
+// separated, in MiSTer's order. The menu's gamepad setup picks from these:
+// a press cannot be read from a script, as Main holds every input device
+// while its menu (the Scripts screen) is open. Exit status 3: the pad has no
+// MiSTer definition SAM can read.
+func cmdJoyLabels(node string) error {
+	devs, err := input.Paths{}.LoadDevices()
+	if err != nil {
+		return err
+	}
+	d, ok := input.DeviceForNode(devs, node)
+	if !ok {
+		return fmt.Errorf("%s not found", node)
+	}
+	names := input.ControlNames(node)
+	labels := input.MisterLabels("", d.Vendor, d.Product)
+	if names == nil || labels == nil {
+		os.Exit(3)
+	}
+	byLabel := map[string]int{}
+	for i, code := range names.Buttons {
+		if l, ok := labels[uint32(code)]; ok {
+			if _, dup := byLabel[l]; !dup {
+				byLabel[l] = i
+			}
+		}
+	}
+	n := 0
+	for _, l := range input.MisterButtonLabels() {
+		if i, ok := byLabel[l]; ok {
+			fmt.Printf("%s\t%d\n", l, i)
+			n++
+		}
+	}
+	if n == 0 {
+		os.Exit(3)
+	}
+	return nil
 }

@@ -125,6 +125,10 @@ func (n *Names) Of(c Control, v int16) string {
 // controller definition orders them.
 var misterSlots = []string{"Right", "Left", "Down", "Up", "A", "B", "X", "Y", "L", "R", "Select", "Start"}
 
+// MisterButtonLabels are the definition's button names (the d-pad left
+// out), in MiSTer's order.
+func MisterButtonLabels() []string { return misterSlots[4:] }
+
 // MisterLabels reads the controller's saved MiSTer definition (the 128-byte
 // global v3 map Main writes when the controller is defined in its menu):
 // input_<vendor>_<product>_v3.map under config/inputs, then config. The

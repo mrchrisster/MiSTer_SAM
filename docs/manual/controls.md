@@ -54,8 +54,10 @@ controller setup. Pads never set up there use SAM's built-in list of controllers
 (`sam_controllers.json`).
 
 To choose other buttons, or add a **Back** or **Ignore** button, open the SAM menu's
-**Controls → Set up gamepad buttons** and press them. SAM uses them within a few seconds.
-**Use MiSTer's own Start and Select again** in the same place undoes it.
+**Controls → Gamepad buttons for SAM** and choose each one from your pad's buttons, named
+as in MiSTer's controller setup (A, B, X, Y, L, R, Select, Start). The pad needs that setup
+first (MiSTer menu → Define joystick buttons). SAM uses them within a few seconds.
+**Use MiSTer's Start and Select again** in the same place undoes it.
 
 The menu writes them to
 `/media/fat/Scripts/.MiSTer_SAM/sam_controllers.custom.json`. It wins over everything
