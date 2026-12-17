@@ -15,7 +15,7 @@ import (
 var Modes = []string{"normal", "goat", "bestof", "favorites",
 	"timemachine", "consolewars", "samegame", "saturday", "arcadenight", "sportsbar", "hiddengems",
 	"halloween", "christmas", "valentine", "lunarnewyear", "summer", "holidays",
-	"m82", "video", "commercials"}
+	"m82", "video", "commercials", "commercialsonly"}
 
 // Seasons are the seasonal modes: the hand-picked games of each system
 // that fit the season (SAM_Seasonal/<core>_<season>.txt). sam_season=
@@ -118,10 +118,16 @@ func applyMode(v ini.Values) {
 	// Saturday Morning: the commercials between the cartoons are SAM
 	// video's, one between every two games (samvideo_freq stays the
 	// user's; alternate unless they changed it).
-	video := mode == "video" || mode == "commercials" || mode == "saturday"
+	//
+	// Commercials only (Christoph, 2026-12-17): the commercials back to
+	// back, no game after them, from the MP4 collection only.
+	video := mode == "video" || mode == "commercials" || mode == "saturday" || mode == "commercialsonly"
 	v["samvideo"] = yes(video)
 	if video {
 		v["samvideo_tvc"] = yes(mode == "commercials")
+	}
+	if mode == "commercialsonly" {
+		v["samvideo_freq"] = "only"
 	}
 }
 
@@ -129,6 +135,9 @@ func applyMode(v ini.Values) {
 // migration: M82 wins over GOAT, GOAT over video, as samd applies them.
 func ModeFromLegacy(v ini.Values) string {
 	switch {
+	case strings.EqualFold(strings.TrimSpace(v["mode"]), "commercialsonly"):
+		// no older switch of its own: video, only videos
+		return "commercialsonly"
 	case v.Bool("m82", false):
 		return "m82"
 	case v.Bool("sam_goat_list", false):

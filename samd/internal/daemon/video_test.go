@@ -9,6 +9,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/video"
 )
 
 type fakePlayer struct {
@@ -41,7 +43,7 @@ func (p *fakePlayer) files() []string {
 func archive(t *testing.T) *httptest.Server {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case strings.HasSuffix(r.URL.Path, "-mp4_files.xml"):
+		case strings.HasSuffix(r.URL.Path, "/"+video.ArchiveItem+"_files.xml"):
 			w.Write([]byte(`<files><file name="NES-Mario.mp4"/></files>`))
 		case strings.HasSuffix(r.URL.Path, ".mp4"):
 			w.Write([]byte("mp4"))
@@ -68,7 +70,7 @@ func TestVideoNeverWaitsForADownload(t *testing.T) {
 	gate := make(chan struct{})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case strings.HasSuffix(r.URL.Path, "-mp4_files.xml"):
+		case strings.HasSuffix(r.URL.Path, "/"+video.ArchiveItem+"_files.xml"):
 			w.Write([]byte(`<files><file name="NES-Mario.mp4"/></files>`))
 		case strings.HasSuffix(r.URL.Path, ".mp4"):
 			<-gate // a slow link
@@ -220,6 +222,45 @@ func TestCommercialInStatusAndState(t *testing.T) {
 	}
 	if s := r.status(t); s.Length != 0 || s.AdGame != "" || s.Core != "nes" {
 		t.Fatalf("%+v", s)
+	}
+	r.call(t, "stop", "")
+}
+
+// Commercials only (Christoph, 2026-12-17): the MP4 collection's videos
+// back to back, never a game, never another container; the first waits
+// for its download instead of playing a game.
+func TestCommercialsOnly(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/"+video.ArchiveItem+"_files.xml"):
+			w.Write([]byte(`<files><file name="NES-Mario.mp4"/><file name="NES-Zelda.mp4"/><file name="NES-Old.avi"/></files>`))
+		case strings.HasSuffix(r.URL.Path, ".mp4"), strings.HasSuffix(r.URL.Path, ".avi"):
+			w.Write([]byte("video"))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	p := &fakePlayer{installed: true, release: make(chan struct{})}
+	r := newRigWith(t, baseIni+`mode="commercialsonly"
+`, nil, func(o *Options) { o.Player, o.ArchiveBase = p, srv.URL })
+	defer r.shutdown(t)
+	r.call(t, "start", "")
+	for i := 1; i <= 4; i++ {
+		r.waitFor(t, "a video", func() bool { return len(p.files()) == i })
+		s := r.status(t)
+		if s.Playing == "game" || s.Playing == "" || s.Mode != "commercialsonly" {
+			t.Fatalf("video %d: playing %q in mode %q", i, s.Playing, s.Mode)
+		}
+		p.release <- struct{}{}
+	}
+	for _, f := range p.files() {
+		if !strings.HasSuffix(f, ".mp4") {
+			t.Fatalf("played %s", f)
+		}
+	}
+	if f := p.files(); f[0] == f[1] {
+		t.Fatalf("the same video twice in a row: %v", f)
 	}
 	r.call(t, "stop", "")
 }

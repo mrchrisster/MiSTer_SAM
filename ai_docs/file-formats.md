@@ -129,9 +129,11 @@ V Galaga (Namco rev. B).mra
 ### Commercials: `<core>_tvc.txt` / `tvc/<core>_tvc.json`
 
 A JSON object: commercial file name to the game title it advertises. Keys are
-matched without their extension, ignoring case (the `.avi` names match the MP4
-collection's `.mp4` files). The title is matched against the core's game list
-(contains, ignoring case, `:` treated as `-`).
+matched without their extension, ignoring case, with "TV Commercial" read as
+"TVC" (the `... TVC.avi` names match the MP4 collection's `... TV Commercial.mp4`
+files). The title is matched against the core's game list (contains, ignoring
+case, `:` treated as `-`); `\|` separates other titles, the first that finds a
+game wins.
 
 ```json
 {

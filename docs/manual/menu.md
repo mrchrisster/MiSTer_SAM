@@ -47,7 +47,7 @@ there returns to Game Modes.
 
 | Entry | Modes |
 |---|---|
-| Commercials > | [All commercials](commercials.md) (a commercial, then its game), or [Saturday Morning](game-modes.md#themed-modes) (cartoon games with commercials between them) |
+| Commercials > | [All commercials](commercials.md) (a commercial, then its game), [Commercials only](commercials.md#commercials-only) (commercials back to back, no games), or [Saturday Morning](game-modes.md#themed-modes) (cartoon games with commercials between them) |
 | Best of > | [Top 100](bestof.md) (each system's top games), [GOAT](goat.md) (only the best attract modes), [Hidden Gems](game-modes.md#themed-modes) |
 | Favorites | [Favorites](games-and-filters.md#neo-geo-romsets-and-your-own-mgl-files): the Favorites script's list (needs saved favorites) |
 | Holidays and seasons > | [Holidays, Christmas, Halloween, Valentine's, Lunar New Year, Summer](game-modes.md#holidays-and-seasons): only the games that fit the season |

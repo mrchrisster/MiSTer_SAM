@@ -374,6 +374,7 @@ var modeNames = map[string]string{
 	"holidays": "Holidays", "timemachine": "Time Machine", "consolewars": "Console Wars", "samegame": "Same Game",
 	"saturday": "Saturday Morning", "arcadenight": "Arcade Night", "sportsbar": "Sports Bar", "hiddengems": "Hidden Gems",
 	"video": "Video", "commercials": "Commercials",
+	"commercialsonly": "Commercials only",
 }
 
 // cornerItem is one line of the top right corner: a label, a value, and

@@ -25,7 +25,7 @@ function menu_presets() {
     dialog --clear --ascii-lines --no-tags --ok-label "Select" --cancel-label "Exit" \
            --backtitle "Super Attract Mode" --title "[ Game Modes ]" \
            --menu "Use the arrow keys or d-pad+A to navigate" 0 0 0 \
-             menu_group_commercials    "Commercials >  all of them, or Saturday Morning" \
+             menu_group_commercials    "Commercials >  with their games, commercials only, Saturday Morning" \
              menu_group_bestof         "Best of >  Top 100, GOAT attract modes, Hidden Gems" \
              menu_preset_favorites_mode "Favorites: only your Favorites (the Favorites script's list)" \
              menu_preset_seasons       "Holidays and seasons >  Christmas, Halloween, Summer..." \
@@ -70,6 +70,7 @@ function menu_group() {
 function menu_group_commercials() {
   menu_group "Commercials" \
     menu_preset_svc     "All commercials: a TV commercial, then the game it advertises" \
+    menu_preset_tvconly "Commercials only: TV commercials back to back, no games" \
     menu_theme_saturday "Saturday Morning: cartoon games, commercials between them"
 }
 
@@ -126,6 +127,20 @@ function menu_preset_svc() {
   samini_mod samvideo_source Archive
   enable_samvideo || return
   samini_mod mode commercials
+  sam_menu_start
+}
+
+# Commercials only (Christoph, 2026-12-17): the commercials of SAM's MP4
+# collection on archive.org, one after another, no game after them.
+function menu_preset_tvconly() {
+  reset_ini
+  dialog --clear --ascii-lines --no-cancel \
+         --backtitle "Super Attract Mode" --title "[ COMMERCIALS ONLY ]" \
+         --msgbox "Commercials only plays old video game TV commercials back to back, no games in between.\n\nThey come from SAM's MP4 collection on archive.org and play on the H264 core, which SAM installs now if it is missing." \
+         0 0
+  samini_mod samvideo_source Archive
+  enable_samvideo || return
+  samini_mod mode commercialsonly
   sam_menu_start
 }
 
@@ -1038,8 +1053,8 @@ function enable_samvideo() {
     get_tvc_lists >/dev/null 2>&1
   fi
   samd_h264_player >/dev/null
-  # The mode decides: video, or commercials if already chosen.
-  if [[ "$(ini_get mode)" != commercials ]]; then
+  # The mode decides: video, or commercials (only) if already chosen.
+  if [[ "$(ini_get mode)" != commercials && "$(ini_get mode)" != commercialsonly ]]; then
     samini_mod mode video
   fi
 }
@@ -1422,7 +1437,7 @@ function menu_rating() {
 # key|kind|choices|label   kind: bool, num, choice (choices space separated),
 # text (choices: the input box's hint)
 SAM_SETTINGS=(
-  "mode|choice|normal goat bestof favorites timemachine consolewars samegame saturday arcadenight sportsbar hiddengems holidays christmas halloween valentine lunarnewyear summer m82 video commercials|Game mode (video: SAM video; commercials: then their game)"
+  "mode|choice|normal goat bestof favorites timemachine consolewars samegame saturday arcadenight sportsbar hiddengems holidays christmas halloween valentine lunarnewyear summer m82 video commercials commercialsonly|Game mode (video: SAM video; commercials: then their game; commercialsonly: no games)"
   "timemachine_years|text|Empty for every year, or 1991, 1985-1995, 1980s|Time Machine years"
   "timemachine_games|num||Time Machine games a year"
   "consolewars_match|text|Empty for every rivalry, or two systems: genesis,snes|Console Wars match"
@@ -1545,7 +1560,7 @@ function edit_setting() { # edit_setting key
              --menu "Now: ${val:-default}" 0 0 0 "${opts[@]}" 2> "${sam_menu_file}" || return
       new=$(<"${sam_menu_file}")
       [[ "$k" == arcadeorient && "$new" == all ]] && new=""
-      if [[ "$k" == mode && ( "$new" == video || "$new" == commercials || "$new" == saturday ) ]]; then
+      if [[ "$k" == mode && ( "$new" == video || "$new" == commercials || "$new" == commercialsonly || "$new" == saturday ) ]]; then
         enable_samvideo || return   # installs the H264 player if needed
       fi
       samini_mod "$k" "$new"
@@ -1931,7 +1946,7 @@ function menu_resetini() {
         music_set No
         ;;
       samvideo)
-        [[ "$(ini_get mode)" == video || "$(ini_get mode)" == commercials ]] && samini_mod mode normal
+        [[ "$(ini_get mode)" == video || "$(ini_get mode)" == commercials || "$(ini_get mode)" == commercialsonly ]] && samini_mod mode normal
         ;;
       m82)
         [[ "$(ini_get mode)" == m82 ]] && samini_mod mode normal

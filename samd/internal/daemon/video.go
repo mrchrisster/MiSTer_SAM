@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"math/rand/v2"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -61,18 +62,19 @@ func (d *Daemon) withVideo(v ini.Values, inner session.Picker, cores []string, p
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		l := video.Listing{CacheDir: d.j(TmpDir), Base: d.o.ArchiveBase}
-		// One file per name: the new MP4 item first, then the older items
-		// for the commercials it does not have yet (2026-12-10: 282 MP4s,
-		// no PSX, N64 or TurboDuo; the 646 AVIs fill those in).
-		var from map[string]int
+		// Only the MP4 collection (Christoph, 2026-12-17: "play only mp4
+		// from the mp4 list"): its 640x480 H.264 files decode on the
+		// core. The older items' XviD AVIs (decoded on the ARM, about
+		// half a CPU core, beside the downloads) were most of what played
+		// and the likely cause of the commercials that stalled.
 		var err error
-		vids, from, err = l.All(ctx, video.ArchiveItem, video.ArchiveOldMP4Item, video.ArchiveFallbackItem)
+		vids, _, err = l.Videos(ctx, video.ArchiveItem)
 		if err != nil {
 			d.o.Log("SAM video: archive.org listing: %v", err)
 		} else {
-			d.o.Log("SAM video: %d from %s, %d from %s, %d from %s", from[video.ArchiveItem], video.ArchiveItem,
-				from[video.ArchiveOldMP4Item], video.ArchiveOldMP4Item, from[video.ArchiveFallbackItem], video.ArchiveFallbackItem)
+			d.o.Log("SAM video: %d from %s", len(vids), video.ArchiveItem)
 		}
+		vids = video.OnlyMP4(vids)
 	}
 	if len(vids) == 0 {
 		d.o.Log("SAM video: no videos found (%s); playing games only", source)
@@ -148,6 +150,11 @@ func (d *Daemon) withVideo(v ini.Values, inner session.Picker, cores []string, p
 		d.o.Log("SAM video: %d videos, %d commercials, %d of them for your cores", len(vids), len(vp.Commercials), mine)
 	}
 	play := func(ctx context.Context, file string) error {
+		// Newest in /tmp while it plays: a download finishing meanwhile
+		// prunes the oldest files, and a commercial picked from the cache
+		// may be one of them.
+		now := time.Now()
+		os.Chtimes(file, now, now)
 		err := p.Play(ctx, file)
 		if err != nil && (strings.Contains(err.Error(), "cannot play") || strings.Contains(err.Error(), "larger than")) {
 			vp.Unplayable(file)

@@ -220,6 +220,7 @@ first time samd starts (or by Update SAM), with a backup at
 | `m82` | The NES M82 kiosk: the M82 menu ROM, then one game from `m82_list.txt`, then the menu ROM again, in order, 21 seconds each. Press a button (Start too) on a game to play it for `m82_game_timer` seconds; Next is the cabinet's Game Select and goes straight to the next game; Start on the M82 menu ROM quits. With `m82_muted="Yes"` the kiosk is silent until you press a button. Needs an NES ROM whose name contains "M82 Game" |
 | `video` | Videos between games (see below) |
 | `commercials` | A TV commercial, then the game it advertises |
+| `commercialsonly` | TV commercials back to back, no games (Game Modes > Commercials > Commercials only) |
 
 Notes:
 
@@ -266,16 +267,16 @@ full-size frame buffer; every other core keeps your settings.
 
 - `archive` (default): the archive.org collection
   `640x480-retro-game-commercials`, every commercial as a 640x480 H.264 MP4
-  that the H264 core decodes itself. The older items fill in the commercials
-  it does not have yet, one file per name, an MP4 always before an AVI
-  (`640x480_videogame_commercials-mp4`, mostly 1280x960 and too large for
-  the core, and the XviD AVIs of `640x480_videogame_commercials`, decoded on
-  the ARM).
+  that the H264 core decodes itself, and only its `.mp4` files (since
+  2026-12-17; 282 of them). The older items (`640x480_videogame_commercials`'s
+  XviD AVIs, decoded on the ARM, and `640x480_videogame_commercials-mp4`,
+  mostly 1280x960) are no longer used: their commercials stalled.
   The file list is cached in `/tmp` for a day. Videos are downloaded in the
   background, two at a time (in commercials mode the next commercial and the
   one after it), into `/tmp/.SAM_tmp/SAMvideos` (RAM; at most 4 videos there,
   downloads included, and videos over 40 MB are left out, since the MiSTer
-  has only 491 MB). SAM never waits for a download: a video turn plays a
+  has only 491 MB). Except in Commercials only, which waits up to 3 minutes
+  for one rather than play a game, SAM never waits for a download: a video turn plays a
   video that is already here, or a game while the next one downloads. So
   right after SAM starts, the first turns are games. A commercial already
   here stands in for one still downloading, but never one of the last 20

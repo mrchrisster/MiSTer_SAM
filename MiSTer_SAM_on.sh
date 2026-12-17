@@ -1216,7 +1216,7 @@ function samd_migrate_mode() {
 	if grep -q '^mode=' "${ini}"; then
 		samini_mod mode "${m}" "${ini}"
 	else
-		printf '\n# Game mode: normal, goat, bestof, favorites, a themed mode, a season, m82, video or commercials (set by the Game Modes menu)\nmode="%s"\n' "${m}" >> "${ini}"
+		printf '\n# Game mode: normal, goat, bestof, favorites, a themed mode, a season, m82, video, commercials or commercialsonly (set by the Game Modes menu)\nmode="%s"\n' "${m}" >> "${ini}"
 	fi
 	sync
 }
@@ -1353,7 +1353,7 @@ function samd_video_setup() {
 	mode=$(sed -n 's/^mode="\{0,1\}\([^"]*\).*/\1/p' "${ini}" 2>/dev/null | head -1)
 	sv=$(sed -n 's/^samvideo="\{0,1\}\([^"]*\).*/\1/p' "${ini}" 2>/dev/null | head -1)
 	case "${mode,,}" in
-		video|commercials|saturday) ;;
+		video|commercials|commercialsonly|saturday) ;;
 		"") [[ "${sv,,}" == yes ]] || return 0 ;;
 		*) return 0 ;;
 	esac
@@ -3795,7 +3795,7 @@ function sam_update() { # sam_update (next command)
 		# by every update, whatever the mode: SAM's player build when it
 		# changed, the commercial lists (small) always.
 		case "${mode,,}" in
-			video|commercials) get_samvideo ;;
+			video|commercials|commercialsonly) get_samvideo ;;
 			*)
 				[ -x "${h264_player}" ] && samd_h264_player
 				[ -f "${mrsampath}/SAM_Gamelists/nes_tvc.txt" ] && get_tvc_lists

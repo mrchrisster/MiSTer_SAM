@@ -762,6 +762,9 @@ func (d *Daemon) build() (*session.Session, error) {
 				if v.Bool("samvideo_tvc", false) {
 					mode = "commercials"
 				}
+				if strings.EqualFold(strings.TrimSpace(v["mode"]), "commercialsonly") {
+					mode = "commercialsonly"
+				}
 			}
 		}
 	}

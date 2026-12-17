@@ -106,6 +106,23 @@ func TestFindGame(t *testing.T) {
 	if FindGame(nil, "Tetris") != "" {
 		t.Error("empty list")
 	}
+	// the lists' grep alternatives: the first title that has a game
+	if got := FindGame(games, `Zelda\|Tetris (U`); got != games[2] {
+		t.Errorf("alternatives: got %q", got)
+	}
+}
+
+// The MP4 collection names "... (1991) TVC.avi" as "... (1991) TV
+// Commercial.mp4": both find the list's entry. Only its .mp4 files play.
+func TestTVCKeyAndOnlyMP4(t *testing.T) {
+	tvc := map[string]map[string]string{"gb": {tvcKey("Kirby's Dream Land for Nintendo Game Boy (1992) TVC.avi"): "Kirby"}}
+	if c, g, ok := Lookup(tvc, "Kirby's Dream Land for Nintendo Game Boy (1992) TV Commercial.mp4"); !ok || c != "gb" || g != "Kirby" {
+		t.Fatalf("got %q %q %v", c, g, ok)
+	}
+	v := OnlyMP4([]Video{{Name: "a.mp4"}, {Name: "b.avi"}, {Name: "c.MP4"}, {Name: "d.mkv"}})
+	if len(v) != 2 || v[0].Name != "a.mp4" || v[1].Name != "c.MP4" {
+		t.Fatalf("got %v", v)
+	}
 }
 
 func TestFetchDownloadsCachesAndPrunes(t *testing.T) {
