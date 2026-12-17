@@ -77,6 +77,8 @@ line in the lists.
 `mode="saturday"`. Cartoon and licensed kids' games (DuckTales, the Turtles, Tiny Toons,
 Animaniacs, the Simpsons, Pokemon...) with an old TV commercial between them, as SAM video
 plays them on the H264 core (the menu installs it). Without the core, just the games.
+Only the systems older than the N64 and the PlayStation play, games and commercials alike:
+Game Boy, SNES, Genesis and before.
 
 ### 🌃 Arcade Night
 

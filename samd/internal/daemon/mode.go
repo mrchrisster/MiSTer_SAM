@@ -36,6 +36,10 @@ var Seasons = []string{"halloween", "christmas", "valentine", "lunarnewyear", "s
 //	hiddengems   the great games few people played: obscure and Japan-only
 var Themes = []string{"timemachine", "consolewars", "samegame", "saturday", "arcadenight", "sportsbar", "hiddengems"}
 
+// saturdayNewer are the systems Saturday Morning leaves out, games and
+// commercials: the N64 / PlayStation generation and after.
+var saturdayNewer = []string{"n64", "psx", "saturn", "gbc", "gba", "jaguar", "3do", "cdi"}
+
 // themeOf is the themed mode the ini turns on, or "".
 func themeOf(v ini.Values) string {
 	s := strings.TrimSpace(v.Lower("sam_theme", ""))

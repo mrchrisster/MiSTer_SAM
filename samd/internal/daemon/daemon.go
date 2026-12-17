@@ -613,6 +613,12 @@ func (d *Daemon) build() (*session.Session, error) {
 	if mode == "goat" || favorites {
 		theme = ""
 	}
+	if theme == "saturday" {
+		// Saturday Morning: the systems older than the N64 and the
+		// PlayStation, Game Boy, SNES, Genesis and before (Christoph,
+		// 2026-12-17); its commercials too (withVideo).
+		corelist = without(corelist, saturdayNewer...)
+	}
 	if theme != "" {
 		// A themed mode (Sports Bar, Time Machine...): each system's list
 		// for the theme, played as Best of plays its lists; Time Machine,

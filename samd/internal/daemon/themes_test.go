@@ -284,3 +284,17 @@ func TestHolidaysSession(t *testing.T) {
 	r.call(t, "stop", "")
 	r.waitFor(t, "stop", func() bool { return !r.status(t).Active })
 }
+
+// Saturday Morning leaves out the N64 / PlayStation generation and after
+// (Christoph, 2026-12-17): a corelist of only those has nothing to play.
+func TestSaturdayOlderSystemsOnly(t *testing.T) {
+	r := newRig(t, themeIni+`corelist="gbc,n64"
+mode="saturday"
+`)
+	defer r.shutdown(t)
+	put(t, r.root, ThemesDir+"/gbc_saturday.txt", "Mario\n")
+	put(t, r.root, ThemesDir+"/n64_saturday.txt", "Mario\n")
+	if rep := r.call(t, "start", ""); rep.OK || !strings.Contains(rep.Error, "Saturday Morning") {
+		t.Fatalf("%+v", rep)
+	}
+}

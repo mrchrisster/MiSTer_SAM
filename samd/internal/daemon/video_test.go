@@ -264,3 +264,44 @@ func TestCommercialsOnly(t *testing.T) {
 	}
 	r.call(t, "stop", "")
 }
+
+// Saturday Morning's commercials: only those the lists name for a system
+// older than the N64 / PlayStation.
+func TestSaturdayCommercials(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/"+video.ArchiveItem+"_files.xml"):
+			w.Write([]byte(`<files><file name="NES-Mario.mp4"/><file name="N64-Mario.mp4"/><file name="Unlisted.mp4"/></files>`))
+		case strings.HasSuffix(r.URL.Path, ".mp4"):
+			w.Write([]byte("video"))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	p := &fakePlayer{installed: true, release: make(chan struct{})}
+	r := newRigWith(t, baseIni+`mode="saturday"
+samvideo_freq="only"
+`, func(root string) {
+		put(t, root, SamDir+"/tvc/nes_tvc.json", `{"NES-Mario.avi": "Mario"}`)
+		put(t, root, SamDir+"/tvc/n64_tvc.json", `{"N64-Mario.avi": "Mario"}`)
+		put(t, root, ThemesDir+"/nes_saturday.txt", "Mario\n")
+		for _, n := range []string{"NES-Mario.mp4", "N64-Mario.mp4", "Unlisted.mp4"} {
+			put(t, root, TmpDir+"/SAMvideos/"+n, "video")
+		}
+	}, func(o *Options) { o.Player, o.ArchiveBase = p, srv.URL })
+	defer r.shutdown(t)
+	if rep := r.call(t, "start", ""); !rep.OK {
+		t.Fatal(rep.Error)
+	}
+	for i := 1; i <= 3; i++ {
+		r.waitFor(t, "a video", func() bool { return len(p.files()) == i })
+		p.release <- struct{}{}
+	}
+	for _, f := range p.files() {
+		if !strings.HasSuffix(f, "/NES-Mario.mp4") {
+			t.Fatalf("played %s", f)
+		}
+	}
+	r.call(t, "stop", "")
+}

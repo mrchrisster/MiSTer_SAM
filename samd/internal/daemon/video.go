@@ -130,6 +130,21 @@ func (d *Daemon) withVideo(v ini.Values, inner session.Picker, cores []string, p
 		}, cores, playable)
 		d.o.Log("SAM video: kids mode, only commercials for kids-rated games")
 	}
+	if themeOf(v) == "saturday" {
+		// Saturday Morning: only commercials the lists name for a system
+		// older than the N64 / PlayStation (an unlisted one could be for
+		// any system).
+		kids := vp.Allow
+		tvc := video.LoadTVC(d.o.Gamelists, d.j(Gamelists), d.j(SamDir+"/tvc"))
+		vp.Allow = func(x video.Video) bool {
+			core, _, ok := video.Lookup(tvc, x.Name)
+			if !ok || isOneOf(core, saturdayNewer) {
+				return false
+			}
+			return kids == nil || kids(x)
+		}
+		d.o.Log("SAM video: Saturday Morning, only commercials for systems older than the N64 and PlayStation")
+	}
 	if v.Bool("samvideo_tvc", false) {
 		vp.TVC = true
 		load := func() []video.Commercial {
