@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"math/rand/v2"
 	"os"
 	"path"
 	"path/filepath"
@@ -46,6 +47,7 @@ const (
 	Rated      = SamDir + "/SAM_Rated"
 	Bestof     = SamDir + "/SAM_Bestof"
 	Seasonal   = SamDir + "/SAM_Seasonal"
+	ThemesDir  = SamDir + "/SAM_Themes"
 	SessionDir = "/tmp/.SAM_List"
 	TmpDir     = "/tmp/.SAM_tmp"
 	ConfigDir  = Mister + "/config"
@@ -607,10 +609,32 @@ func (d *Daemon) build() (*session.Session, error) {
 	}
 	filters := picker.FiltersFromIni(fv, d.o.Gamelists, d.j(Rated))
 	var bestof *bestofLists
-	if season := seasonOf(v); season != "" && mode != "goat" && !favorites {
-		// A seasonal mode (Halloween, Christmas): the season's hand-picked
+	theme := themeOf(v)
+	if mode == "goat" || favorites {
+		theme = ""
+	}
+	if theme != "" {
+		// A themed mode (Sports Bar, Time Machine...): each system's list
+		// for the theme, played as Best of plays its lists; Time Machine,
+		// Same Game and Console Wars pick from them in their own order
+		// (below).
+		bestof = d.themeLists(theme, corelist, filters)
+		if len(bestof.cores) == 0 {
+			return nil, fmt.Errorf("%s mode: no %s list for any core of the corelist (Update SAM fetches them)", themeName[theme], theme)
+		}
+		corelist, mode = bestof.cores, theme
+		fallback = nil
+	} else if season := seasonOf(v); season != "" && mode != "goat" && !favorites {
+		// A seasonal mode (Halloween, Christmas...): the season's hand-picked
 		// games of each system, played as Best of plays its lists.
 		bestof = d.seasonLists(season, corelist, filters)
+		if len(bestof.cores) == 0 && v.Bool("sam_holidays", false) {
+			// Holidays: a season none of the systems has a list for plays
+			// Best of, as between the seasons
+			d.o.Log("holidays mode: no %s list for any core of the corelist; playing Best of", season)
+			bestof = d.bestofLists(corelist, filters)
+			season = "bestof"
+		}
 		if len(bestof.cores) == 0 {
 			return nil, fmt.Errorf("%s mode: no %s list for any core of the corelist (Update SAM fetches them)", season, season)
 		}
@@ -636,7 +660,7 @@ func (d *Daemon) build() (*session.Session, error) {
 	pk := picker.New(picker.Config{
 		Corelist:        corelist,
 		Norepeat:        v.Bool("norepeat", true),
-		CoreWeight:      v.Bool("coreweight", false) || bestof != nil,
+		CoreWeight:      v.Bool("coreweight", false) || bestof != nil && !bestof.passThrough,
 		WeightNoRepeat:  bestof != nil,
 		Sources:         sources,
 		Custom:          custom,
@@ -686,6 +710,27 @@ func (d *Daemon) build() (*session.Session, error) {
 	state := StateFile{Path: d.j("/tmp/SAM_state")}
 	gameTimer := time.Duration(v.Int("gametimer", 120)) * time.Second
 	var sp session.Picker = pk
+	rnd := rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
+	switch theme {
+	case "timemachine":
+		g, err := d.timeMachine(v, pk, bestof, rnd)
+		if err != nil {
+			return nil, err
+		}
+		sp = g
+	case "samegame":
+		g, err := d.sameGame(pk, bestof, rnd)
+		if err != nil {
+			return nil, err
+		}
+		sp = g
+	case "consolewars":
+		w, err := d.consoleWars(v, pk, corelist, rnd)
+		if err != nil {
+			return nil, err
+		}
+		sp = w
+	}
 	var extend func(session.Event, launch.Game) (time.Duration, bool)
 	var skip func(launch.Game)
 	var quit func(session.Event, launch.Game) bool

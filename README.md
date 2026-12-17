@@ -83,11 +83,18 @@ Favorites** in the SAM menu's game modes, or set `mode="favorites"` in `MiSTer_S
 Keep your Favorites somewhere else? List the folders in `favorites_dir`.
 **[Read more](docs/manual/game-modes.md#favorites)**
 
-### 🎃 Halloween and 🎄 Christmas modes
+### 🎃 Holidays and seasons
 
-Only the games that fit the season, hand-picked for each system: spooky games for
-Christmas games for Christmas.
-**[Read more](docs/manual/game-modes.md#halloween-and-christmas)**
+Only the games that fit the season, hand-picked for each system: Christmas, Halloween,
+Valentine's, the Lunar New Year and Summer, or **Holidays**, which follows the calendar.
+**[Read more](docs/manual/game-modes.md#holidays-and-seasons)**
+
+### ⏳ Themed modes
+
+**Time Machine** (one year at a time, then the next), **Console Wars** (Genesis vs SNES,
+game for game), **Same Game, Every System**, **Saturday Morning** (cartoon games and
+commercials), **Arcade Night**, **Sports Bar** and **Hidden Gems**.
+**[Read more](docs/manual/game-modes.md#themed-modes)**
 
 ![The SAM main menu](docs/images/menu_main.png)
 
@@ -176,7 +183,7 @@ whose name contains "M82 Game". **[Read more](docs/manual/m82.md)**
 - **Autoplay**: SAM starts by itself when the MiSTer is idle on the menu, or also
   inside a core you left alone, if you like.
 - **Game modes**: Normal, [TV Commercials](docs/manual/commercials.md),
-  [GOAT](docs/manual/goat.md), [Best of](docs/manual/bestof.md), [Favorites](docs/manual/game-modes.md#favorites), Halloween, Christmas, 80s, [Kids Safe](docs/manual/kids-safe.md), Mature
+  [GOAT](docs/manual/goat.md), [Best of](docs/manual/bestof.md), [Favorites](docs/manual/game-modes.md#favorites), [Time Machine, Console Wars and more themes](docs/manual/game-modes.md#themed-modes), [Holidays and seasons](docs/manual/game-modes.md#holidays-and-seasons), 80s, [Kids Safe](docs/manual/kids-safe.md), Mature
   TurboGrafx-CD, the NES **M82** store kiosk and **Game Roulette**
   ([all modes](docs/manual/game-modes.md)).
 - **Every core plays in turn**: each system gets a turn before any repeats, and no

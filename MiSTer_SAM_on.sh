@@ -1216,7 +1216,7 @@ function samd_migrate_mode() {
 	if grep -q '^mode=' "${ini}"; then
 		samini_mod mode "${m}" "${ini}"
 	else
-		printf '\n# Game mode: normal, goat, bestof, favorites, halloween, christmas, m82, video or commercials (set by the Game Modes menu)\nmode="%s"\n' "${m}" >> "${ini}"
+		printf '\n# Game mode: normal, goat, bestof, favorites, a themed mode, a season, m82, video or commercials (set by the Game Modes menu)\nmode="%s"\n' "${m}" >> "${ini}"
 	fi
 	sync
 }
@@ -1327,7 +1327,15 @@ function samd_mode_lists() {
 		goat) f=sam_goat_list.txt ;;
 		m82)  f=m82_list.txt ;;
 		bestof) [ -s "${mrsampath}/SAM_Bestof/index.txt" ] || get_bestof_lists; return 0 ;;
-		halloween|christmas) [ -s "${mrsampath}/SAM_Seasonal/index.txt" ] || get_seasonal_lists; return 0 ;;
+		halloween|christmas|valentine|lunarnewyear|summer)
+			ls "${mrsampath}/SAM_Seasonal/"*"_${mode,,}.txt" &>/dev/null || get_seasonal_lists; return 0 ;;
+		holidays)
+			ls "${mrsampath}/SAM_Seasonal/"*_summer.txt &>/dev/null || get_seasonal_lists
+			[ -s "${mrsampath}/SAM_Bestof/index.txt" ] || get_bestof_lists; return 0 ;;
+		timemachine|consolewars|samegame|saturday|arcadenight|sportsbar|hiddengems)
+			[ -s "${mrsampath}/SAM_Themes/index.txt" ] || get_theme_lists
+			[ "${mode,,}" == consolewars ] && { [ -s "${mrsampath}/SAM_Bestof/index.txt" ] || get_bestof_lists; }
+			return 0 ;;
 		*) return 0 ;;
 	esac
 	[ -s "${gamelistpath}/${f}" ] && return 0
@@ -1345,7 +1353,7 @@ function samd_video_setup() {
 	mode=$(sed -n 's/^mode="\{0,1\}\([^"]*\).*/\1/p' "${ini}" 2>/dev/null | head -1)
 	sv=$(sed -n 's/^samvideo="\{0,1\}\([^"]*\).*/\1/p' "${ini}" 2>/dev/null | head -1)
 	case "${mode,,}" in
-		video|commercials) ;;
+		video|commercials|saturday) ;;
 		"") [[ "${sv,,}" == yes ]] || return 0 ;;
 		*) return 0 ;;
 	esac
@@ -3616,11 +3624,27 @@ function get_seasonal_lists() {
 	fi
 	while IFS= read -r f; do
 		f=${f%$'\r'}
-		[[ "${f}" =~ ^[a-z0-9]+_(halloween|christmas)\.txt$ ]] || continue
+		[[ "${f}" =~ ^[a-z0-9]+_(halloween|christmas|valentine|lunarnewyear|summer)\.txt$ ]] || continue
 		check_and_update "${raw_base}/.MiSTer_SAM/SAM_Seasonal/${f}" "/tmp/${f}" "${dir}/${f}" "${f}" >/dev/null
 	done < "${dir}/index.txt"
 	kill "${twice}" 2>/dev/null; wait "${twice}" 2>/dev/null
 	return 0
+}
+
+# get_theme_lists fetches the themed modes' lists (Time Machine, Sports
+# Bar...): SAM_Themes/index.txt names them, <core>_<theme>.txt. The user's
+# own <core>_<theme>_custom.txt files are never touched.
+function get_theme_lists() {
+	local dir="${mrsampath}/SAM_Themes" f
+	echo "Checking the themed mode lists..."
+	mkdir -p "${dir}"
+	check_and_update "${raw_base}/.MiSTer_SAM/SAM_Themes/index.txt" /tmp/themes_index.txt "${dir}/index.txt" "themes index" >/dev/null
+	[ -s "${dir}/index.txt" ] || { echo "Error: could not fetch the themed mode lists." >&2; return 1; }
+	while IFS= read -r f; do
+		f=${f%$'\r'}
+		[[ "${f}" =~ ^[a-z0-9]+_(timemachine|samegame|saturday|arcadenight|sportsbar|hiddengems)\.txt$ ]] || continue
+		check_and_update "${raw_base}/.MiSTer_SAM/SAM_Themes/${f}" "/tmp/${f}" "${dir}/${f}" "${f}" >/dev/null
+	done < "${dir}/index.txt"
 }
 
 function get_ratedlist() {
@@ -3793,6 +3817,7 @@ function sam_update() { # sam_update (next command)
 		# fetches them the first time).
 		[ -f "${mrsampath}/SAM_Bestof/index.txt" ] && get_bestof_lists
 		[ -f "${mrsampath}/SAM_Seasonal/index.txt" ] && get_seasonal_lists
+		[ -f "${mrsampath}/SAM_Themes/index.txt" ] && get_theme_lists
 		get_samstuff MiSTer_SAM_off.sh /media/fat/Scripts
 		# Super_Attract_Mode_Setup.sh and _Start.sh replaced MiSTer_SAM_start.sh
 		# (2026-12): names new users find in Scripts. update_all drops the

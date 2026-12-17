@@ -37,7 +37,66 @@ libraries, the top 50, 20 or 10 for smaller ones, the bigger lists coming up mor
 from `/media/fat/_@Favorites` (or the folders in `favorites_dir`). Your core list doesn't
 matter in this mode. **[More](games-and-filters.md#neo-geo-romsets-and-your-own-mgl-files).**
 
-## Halloween and Christmas
+## Themed modes
+
+Under **Game Modes > Themed modes**. Each plays its own list of each system's games, from the
+systems in your core list that have one; your rating and exclusion settings still apply. The
+lists are `.MiSTer_SAM/SAM_Themes/<core>_<mode>.txt`; for your own, write
+`<core>_<mode>_custom.txt` beside them and it wins over SAM's.
+
+### ⏳ Time Machine
+
+`mode="timemachine"`. The games of one year on every system, then on to the next year: 5
+games a year (`timemachine_games`), around again after the last. `timemachine_years` picks
+the years: empty for every year (starting from a random one), a decade (`1980s`), a range
+(`1985-1995`) or one year for a "1991 Night" (`1991`). The years come from
+[libretro-database](https://github.com/libretro/libretro-database) for the cartridge systems
+and the [MiSTer Arcade Database](https://github.com/MiSTer-devel/ArcadeDatabase_MiSTer) for
+the arcade; the CD systems and the Neo Geo have hand-picked years. A game counts in the year
+it first came out anywhere. Each year is a `[1991]` line in the lists.
+
+### ⚔️ Console Wars
+
+`mode="consolewars"`. Two rival systems in turn, game for game: Genesis vs Super Nintendo,
+NES vs Master System, Game Boy vs Game Gear, TurboGrafx-16 vs Genesis, PlayStation vs
+Saturn, Nintendo 64 vs PlayStation and more. Each side plays its [Best of](bestof.md) games
+where SAM has a list for it. 6 games a match (`consolewars_games`), then the next rivalry
+whose two systems are both in your core list. `consolewars_match="genesis,snes"` keeps one.
+
+### 🔁 Same Game, Every System
+
+`mode="samegame"`. One game on every system that had it, back to back: Pac-Man on the
+arcade, the NES, the Atari 2600 and the Game Boy, then Street Fighter II, Prince of Persia,
+OutRun... Only games you have on two systems or more come up. The games are in one
+hand-made file, `tools/theme_lists/samegame.txt` in SAM's repository; each is a `[Pac-Man]`
+line in the lists.
+
+### 📺 Saturday Morning
+
+`mode="saturday"`. Cartoon and licensed kids' games (DuckTales, the Turtles, Tiny Toons,
+Animaniacs, the Simpsons, Pokemon...) with an old TV commercial between them, as SAM video
+plays them on the H264 core (the menu installs it). Without the core, just the games.
+
+### 🌃 Arcade Night
+
+`mode="arcadenight"`. The arcade's fighters, beat'em ups and shooters (from the MiSTer Arcade
+Database's categories) and the Neo Geo's: Street Fighter, Final Fight, 1942, King of
+Fighters, Metal Slug...
+
+### 🏟️ Sports Bar
+
+`mode="sportsbar"`. Sports games on every system, the ones with a US or European release:
+football, basketball, baseball, hockey, soccer, golf, tennis, boxing and wrestling. Good for
+a TV on in the background.
+
+### 💎 Hidden Gems
+
+`mode="hiddengems"`. Great games few people played, many of them Japan-only, hand-picked for
+each system: Little Samson, Wild Guns, Alien Soldier, Mischief Makers, Radiant Silvergun...
+
+## Holidays and seasons
+
+Under **Game Modes > Holidays and seasons**.
 
 `mode="halloween"` or `mode="christmas"`. Only the games that fit the season, hand-picked for
 each system: for Halloween horror, monsters, ghosts, vampires and zombies (Castlevania,
@@ -51,6 +110,21 @@ settings still apply. The lists are `.MiSTer_SAM/SAM_Seasonal/<core>_halloween.t
 `<core>_christmas.txt`; for your own, write `<core>_halloween_custom.txt` (or
 `_christmas_custom.txt`) beside them, one exact title a line, and it wins over SAM's; a `~`
 before a title makes it an extra that comes up about a third as often.
+
+The other seasons play the same way:
+
+- **Valentine's** (`mode="valentine"`): love is in the air: sweethearts to rescue (Donkey
+  Kong, Ms. Pac-Man, Popeye), romance (Tokimeki Memorial, Harvest Moon) and all things pink
+  (Kirby).
+- **Lunar New Year** (`mode="lunarnewyear"`): dragons, kung fu, mahjong and the Three
+  Kingdoms (Kung-Fu Master, Yie Ar Kung-Fu, Shanghai, Dragon Spirit, Dynasty Warriors).
+- **Summer** (`mode="summer"`): beaches and surfing (California Games, Wave Race), dolphins
+  (Ecco) and the Summer Games (Track & Field).
+
+**Holidays** (`mode="holidays"`) follows the calendar: Christmas from Dec 1 to Jan 6, the
+Lunar New Year from three days before it to its Lantern Festival, Valentine's from Feb 8 to
+14, Summer from Jun 21 to Aug 31 and Halloween in October; Best of between them. SAM checks
+the date each time it starts.
 
 ## 80s
 

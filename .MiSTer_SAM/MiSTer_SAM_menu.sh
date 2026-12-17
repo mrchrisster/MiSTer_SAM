@@ -27,8 +27,8 @@ function menu_presets() {
              menu_preset_goat_mode     "Play the Greatest of All Time Attract modes." \
              menu_preset_bestof_mode   "Play the best games of each system." \
              menu_preset_favorites_mode "Play only your Favorites (the Favorites script's list)." \
-             menu_preset_halloween_mode "Halloween: only spooky games (horror, monsters, ghosts)." \
-             menu_preset_christmas_mode "Christmas: only Christmas games (Santa, toys, snowmen)." \
+             menu_preset_themes        "Themed modes: Time Machine, Console Wars, Sports Bar..." \
+             menu_preset_seasons       "Holidays and seasons: Christmas, Halloween, Summer..." \
              menu_preset_80s           "Play 80s Music, no Handhelds and only Horiz. games." \
              menu_preset_maturetgfx    "Play Games rated mature for TurboGrafx-CD." \
              menu_preset_kids          "All-Ages ESRB games only (Kids Safe)" \
@@ -195,6 +195,191 @@ function menu_preset_christmas_mode() {
     "Christmas mode plays only Christmas games: Santa, toys and snowmen (Daze Before Christmas, Home Alone, Christmas NiGHTS, The Grinch, Snow Bros....), hand-picked for each system."
 }
 
+#-------------------------------------------------------------------------------
+# THEMED MODES (Christoph, 2026-12-17: "Let's build all of them")
+#-------------------------------------------------------------------------------
+# Each plays its own list of each system's games (SAM_Themes/<core>_<theme>.txt),
+# from the systems of the corelist that have one; Time Machine, Same Game and
+# Console Wars play them in their own order.
+function menu_preset_themes() {
+  while true; do
+    dialog --clear --ascii-lines --no-tags --ok-label "Select" --cancel-label "Back" \
+           --backtitle "Super Attract Mode" --title "[ Themed Modes ]" \
+           --menu "Use the arrow keys or d-pad+A to navigate" 0 0 0 \
+             menu_theme_timemachine "Time Machine: the games of one year, then the next" \
+             menu_theme_consolewars "Console Wars: Genesis vs SNES, NES vs Master System..." \
+             menu_theme_samegame    "Same Game, Every System: one game on each system" \
+             menu_theme_saturday    "Saturday Morning: cartoon games and commercials" \
+             menu_theme_arcadenight "Arcade Night: fighters, beat'em ups and shooters" \
+             menu_theme_sportsbar   "Sports Bar: sports games on every system" \
+             menu_theme_hiddengems  "Hidden Gems: great games few people played" \
+      2> "${sam_menu_file}"
+    local rc=$? choice=$(<"${sam_menu_file}")
+    clear
+    (( rc != 0 )) && return
+    declare -F "$choice" >/dev/null && { "$choice"; return; }
+  done
+}
+
+# theme_start: the msgbox, the mode, its lists, and start. Callers set the
+# mode's own keys after reset_ini and before this.
+function theme_start() { # theme_start mode title text
+  local mode="$1" title="$2" text="$3"
+  dialog --clear --ascii-lines --no-cancel \
+         --backtitle "Super Attract Mode" --title "[ ${title} ]" \
+         --msgbox "${text}\n\nYour corelist, rating and exclusion settings still apply. Your own list: SAM_Themes/<core>_${mode}_custom.txt." \
+         0 0
+  samini_mod mode "${mode}"
+  # fetched once; Update SAM keeps them current (as the seasons' lists)
+  [[ -s "${mrsampath}/SAM_Themes/index.txt" ]] || get_theme_lists
+  [[ "${mode}" == consolewars && ! -s "${mrsampath}/SAM_Bestof/index.txt" ]] && get_bestof_lists
+  tmp_reset
+  sam_menu_start; return
+}
+
+function menu_theme_timemachine() {
+  local years
+  dialog --clear --ascii-lines --no-tags --ok-label "Select" --cancel-label "Back" \
+         --backtitle "Super Attract Mode" --title "[ TIME MACHINE ]" \
+         --menu "Which years?" 0 0 0 \
+           all   "Every year, from a random one on" \
+           1977-1984 "The golden age (1977-1984)" \
+           1980s "The 80s" \
+           1990s "The 90s" \
+           2000s "The 2000s" \
+           one   "One year only (a \"1991 Night\")" \
+    2> "${sam_menu_file}" || return
+  years=$(<"${sam_menu_file}")
+  clear
+  if [[ "${years}" == one ]]; then
+    dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ TIME MACHINE ]" \
+           --inputbox "Which year? (1972-2008)" 8 40 "1991" 2> "${sam_menu_file}" || return
+    years=$(tr -cd '0-9' < "${sam_menu_file}")
+    clear
+    [[ "${years}" =~ ^(19|20)[0-9][0-9]$ ]] || { dialog --msgbox "Not a year: ${years}" 0 0; return; }
+  fi
+  [[ "${years}" == all ]] && years=""
+  reset_ini
+  samini_mod timemachine_years "${years}"
+  theme_start timemachine "TIME MACHINE" \
+    "Time Machine plays the games of one year on every system, then travels on to the next year: $(v=$(ini_get timemachine_games); echo "${v:-5}") games a year (timemachine_games), around again after the last.${years:+\n\nYears: ${years}.}"
+}
+
+function menu_theme_consolewars() {
+  local match
+  dialog --clear --ascii-lines --no-tags --ok-label "Select" --cancel-label "Back" \
+         --backtitle "Super Attract Mode" --title "[ CONSOLE WARS ]" \
+         --menu "Which rivals?" 0 0 0 \
+           all               "Every rivalry in turn" \
+           genesis,snes      "Genesis vs Super Nintendo" \
+           nes,sms           "NES vs Master System" \
+           gb,gg             "Game Boy vs Game Gear" \
+           tgfx16,genesis    "TurboGrafx-16 vs Genesis" \
+           psx,saturn        "PlayStation vs Saturn" \
+           n64,psx           "Nintendo 64 vs PlayStation" \
+           atari2600,intellivision "Atari 2600 vs Intellivision" \
+           megacd,tgfx16cd   "Sega CD vs TurboGrafx-CD" \
+    2> "${sam_menu_file}" || return
+  match=$(<"${sam_menu_file}")
+  clear
+  [[ "${match}" == all ]] && match=""
+  reset_ini
+  samini_mod consolewars_match "${match}"
+  theme_start consolewars "CONSOLE WARS" \
+    "Console Wars plays two rival systems in turn, their best games where SAM has a Best of list for them: $(v=$(ini_get consolewars_games); echo "${v:-6}") games a match (consolewars_games), then the next rivalry.\n\nBoth systems need to be in your corelist."
+}
+
+function menu_theme_samegame() {
+  reset_ini
+  theme_start samegame "SAME GAME, EVERY SYSTEM" \
+    "Same Game, Every System plays one game on every system that had it, back to back (Pac-Man on the arcade, the NES, the Atari 2600...), then the next game.\n\nOnly the games you have on two systems or more come up."
+}
+
+function menu_theme_saturday() {
+  reset_ini
+  dialog --clear --ascii-lines --no-cancel \
+         --backtitle "Super Attract Mode" --title "[ SATURDAY MORNING ]" \
+         --msgbox "Saturday Morning plays cartoon and licensed kids' games (DuckTales, Turtles, Tiny Toons, Animaniacs, the Simpsons...), with an old TV commercial between them.\n\nThe commercials play on the H264 core, which SAM installs now if it is missing." \
+         0 0
+  enable_samvideo || return
+  samini_mod mode saturday
+  [[ -s "${mrsampath}/SAM_Themes/index.txt" ]] || get_theme_lists
+  tmp_reset
+  sam_menu_start; return
+}
+
+function menu_theme_arcadenight() {
+  reset_ini
+  theme_start arcadenight "ARCADE NIGHT" \
+    "Arcade Night plays the arcade's fighters, beat'em ups and shooters: Street Fighter, Final Fight, 1942, Metal Slug, King of Fighters... (the arcade and Neo Geo)."
+}
+
+function menu_theme_sportsbar() {
+  reset_ini
+  theme_start sportsbar "SPORTS BAR" \
+    "Sports Bar plays sports games on every system: football, basketball, baseball, hockey, soccer, golf, tennis, boxing and wrestling. Good for a TV in the background."
+}
+
+function menu_theme_hiddengems() {
+  reset_ini
+  theme_start hiddengems "HIDDEN GEMS" \
+    "Hidden Gems plays great games few people played, many of them Japan-only (Little Samson, Wild Guns, Alien Soldier, Mischief Makers, Radiant Silvergun...), hand-picked for each system."
+}
+
+#-------------------------------------------------------------------------------
+# HOLIDAYS AND SEASONS
+#-------------------------------------------------------------------------------
+function menu_preset_seasons() {
+  while true; do
+    dialog --clear --ascii-lines --no-tags --ok-label "Select" --cancel-label "Back" \
+           --backtitle "Super Attract Mode" --title "[ Holidays and Seasons ]" \
+           --menu "Use the arrow keys or d-pad+A to navigate" 0 0 0 \
+             menu_preset_holidays_mode    "Holidays: the season of today's date, all year round" \
+             menu_preset_christmas_mode   "Christmas: only Christmas games (Santa, toys, snowmen)." \
+             menu_preset_halloween_mode   "Halloween: only spooky games (horror, monsters, ghosts)." \
+             menu_preset_valentine_mode   "Valentine's: sweethearts, romance and all things pink" \
+             menu_preset_lunarnewyear_mode "Lunar New Year: dragons, kung fu and mahjong" \
+             menu_preset_summer_mode      "Summer: beaches, surfing and the Summer Games" \
+      2> "${sam_menu_file}"
+    local rc=$? choice=$(<"${sam_menu_file}")
+    clear
+    (( rc != 0 )) && return
+    declare -F "$choice" >/dev/null && { "$choice"; return; }
+  done
+}
+
+function menu_preset_valentine_mode() {
+  menu_preset_season valentine "VALENTINE'S MODE" \
+    "Valentine's mode plays games with love in the air: sweethearts to rescue (Donkey Kong, Ms. Pac-Man, Popeye), romance (Tokimeki Memorial, Harvest Moon) and all things pink (Kirby), hand-picked for each system."
+}
+
+function menu_preset_lunarnewyear_mode() {
+  menu_preset_season lunarnewyear "LUNAR NEW YEAR MODE" \
+    "Lunar New Year mode plays dragons, kung fu, mahjong and the Three Kingdoms (Kung-Fu Master, Yie Ar Kung-Fu, Shanghai, Dragon Spirit, Dynasty Warriors...), hand-picked for each system."
+}
+
+function menu_preset_summer_mode() {
+  menu_preset_season summer "SUMMER MODE" \
+    "Summer mode plays sun, sea and summer sports: beaches and surfing (California Games, Wave Race), dolphins (Ecco) and the Summer Games (Track & Field), hand-picked for each system."
+}
+
+# Holidays: the season of today's date (Christmas Dec 1 - Jan 6, the Lunar
+# New Year's fortnight, Valentine's Feb 8-14, Summer Jun 21 - Aug 31,
+# Halloween in October), Best of between them. samd reads the date each
+# time SAM starts.
+function menu_preset_holidays_mode() {
+  reset_ini
+  dialog --clear --ascii-lines --no-cancel \
+         --backtitle "Super Attract Mode" --title "[ HOLIDAYS MODE ]" \
+         --msgbox "Holidays mode follows the calendar: Christmas games in December (to Jan 6), the Lunar New Year's around it, Valentine's in the week to Feb 14, Summer from Jun 21 to Aug 31 and Halloween in October. Between them it plays Best of.\n\nThe season is checked each time SAM starts." \
+         0 0
+  samini_mod mode holidays
+  ls "${mrsampath}/SAM_Seasonal/"*_summer.txt &>/dev/null || get_seasonal_lists
+  [[ -s "${mrsampath}/SAM_Bestof/index.txt" ]] || get_bestof_lists
+  tmp_reset
+  sam_menu_start; return
+}
+
 function menu_preset_season() {
   local season="$1" title="$2" text="$3"
   reset_ini
@@ -204,7 +389,7 @@ function menu_preset_season() {
          0 0
   samini_mod mode "${season}"
   # Fetched once; Update SAM keeps them current.
-  [[ -s "${mrsampath}/SAM_Seasonal/index.txt" ]] || get_seasonal_lists
+  ls "${mrsampath}/SAM_Seasonal/"*"_${season}.txt" &>/dev/null || get_seasonal_lists
   tmp_reset
   sam_menu_start; return
 }
@@ -1201,9 +1386,14 @@ function menu_rating() {
 #-------------------------------------------------------------------------------
 # ALL SETTINGS: one line per ini key, every menu feature as a switch or value
 #-------------------------------------------------------------------------------
-# key|kind|choices|label   kind: bool, num, choice (choices space separated)
+# key|kind|choices|label   kind: bool, num, choice (choices space separated),
+# text (choices: the input box's hint)
 SAM_SETTINGS=(
-  "mode|choice|normal goat bestof favorites halloween christmas m82 video commercials|Game mode (video: SAM video; commercials: then their game)"
+  "mode|choice|normal goat bestof favorites timemachine consolewars samegame saturday arcadenight sportsbar hiddengems holidays christmas halloween valentine lunarnewyear summer m82 video commercials|Game mode (video: SAM video; commercials: then their game)"
+  "timemachine_years|text|Empty for every year, or 1991, 1985-1995, 1980s|Time Machine years"
+  "timemachine_games|num||Time Machine games a year"
+  "consolewars_match|text|Empty for every rivalry, or two systems: genesis,snes|Console Wars match"
+  "consolewars_games|num||Console Wars games a match"
   "samtimeout|num||Idle seconds before SAM starts"
   "gametimer|num||Seconds per game"
   "menuonly|bool||Start SAM only from the menu"
@@ -1322,14 +1512,22 @@ function edit_setting() { # edit_setting key
              --menu "Now: ${val:-default}" 0 0 0 "${opts[@]}" 2> "${sam_menu_file}" || return
       new=$(<"${sam_menu_file}")
       [[ "$k" == arcadeorient && "$new" == all ]] && new=""
-      if [[ "$k" == mode && ( "$new" == video || "$new" == commercials ) ]]; then
+      if [[ "$k" == mode && ( "$new" == video || "$new" == commercials || "$new" == saturday ) ]]; then
         enable_samvideo || return   # installs the H264 player if needed
       fi
       samini_mod "$k" "$new"
       [[ "$k" == rating ]] && samini_mod kids_safe No
       ;;
+    text)
+      dialog --clear --ascii-lines --title "[ $label ]" --inputbox "${ch}\n\nNow: ${val:-(empty)}" 0 50 "$val" \
+        2> "${sam_menu_file}" || return
+      new=$(tr -d '"' < "${sam_menu_file}")
+      samini_mod "$k" "$new"
+      ;;
     num)
-      dialog --clear --ascii-lines --title "[ $label ]" --inputbox "Seconds (now ${val:-default}):" 0 40 "$val" \
+      local unit="Seconds"
+      [[ "$k" == *_games ]] && unit="Games"
+      dialog --clear --ascii-lines --title "[ $label ]" --inputbox "${unit} (now ${val:-default}):" 0 40 "$val" \
         2> "${sam_menu_file}" || return
       new=$(<"${sam_menu_file}")
       if [[ ! "$new" =~ ^[0-9]+$ ]]; then

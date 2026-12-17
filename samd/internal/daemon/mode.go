@@ -9,15 +9,52 @@ import (
 )
 
 // Modes are SAM's ways of playing, chosen by the one mode= key. The older
-// switches (m82, sam_goat_list, sam_bestof, sam_favorites, sam_season, samvideo, samvideo_tvc) are what samd
+// switches (m82, sam_goat_list, sam_bestof, sam_favorites, sam_season, sam_theme, samvideo, samvideo_tvc) are what samd
 // reads underneath; when mode= is set it decides all of them, so two
 // switches can never ask for two modes at once.
-var Modes = []string{"normal", "goat", "bestof", "favorites", "halloween", "christmas", "m82", "video", "commercials"}
+var Modes = []string{"normal", "goat", "bestof", "favorites",
+	"timemachine", "consolewars", "samegame", "saturday", "arcadenight", "sportsbar", "hiddengems",
+	"halloween", "christmas", "valentine", "lunarnewyear", "summer", "holidays",
+	"m82", "video", "commercials"}
 
 // Seasons are the seasonal modes: the hand-picked games of each system
 // that fit the season (SAM_Seasonal/<core>_<season>.txt). sam_season=
 // names the one on.
-var Seasons = []string{"halloween", "christmas"}
+var Seasons = []string{"halloween", "christmas", "valentine", "lunarnewyear", "summer"}
+
+// Themes are the themed modes (Christoph, 2026-12-17: "Let's build all of
+// them"), sam_theme= naming the one on. Their lists are
+// SAM_Themes/<core>_<theme>.txt; Console Wars has none of its own (it
+// plays the best-of lists, two rival systems in turn).
+//
+//	timemachine  one year at a time, a few games each, then the next year
+//	consolewars  two rival systems in turn (Genesis vs SNES...), then the next pair
+//	samegame     one game on every system that has it, then the next game
+//	saturday     cartoon and licensed kids' games, commercials between them
+//	arcadenight  arcade shooters, fighters and beat'em ups
+//	sportsbar    sports games
+//	hiddengems   the great games few people played: obscure and Japan-only
+var Themes = []string{"timemachine", "consolewars", "samegame", "saturday", "arcadenight", "sportsbar", "hiddengems"}
+
+// themeOf is the themed mode the ini turns on, or "".
+func themeOf(v ini.Values) string {
+	s := strings.TrimSpace(v.Lower("sam_theme", ""))
+	for _, x := range Themes {
+		if s == x {
+			return s
+		}
+	}
+	return ""
+}
+
+func isOneOf(s string, l []string) bool {
+	for _, x := range l {
+		if s == x {
+			return true
+		}
+	}
+	return false
+}
 
 // seasonOf is the seasonal mode the ini turns on, or "".
 func seasonOf(v ini.Values) string {
@@ -65,11 +102,25 @@ func applyMode(v ini.Values) {
 	v["sam_bestof"] = yes(mode == "bestof")
 	v["sam_favorites"] = yes(mode == "favorites")
 	v["sam_season"] = ""
-	if mode == "halloween" || mode == "christmas" {
+	v["sam_holidays"] = yes(mode == "holidays")
+	if mode == "holidays" {
+		// the season of today's date, Best of between them
+		v["sam_season"] = SeasonOn(now())
+		v["sam_bestof"] = yes(v["sam_season"] == "")
+	}
+	if isOneOf(mode, Seasons) {
 		v["sam_season"] = mode
 	}
-	v["samvideo"] = yes(mode == "video" || mode == "commercials")
-	if mode == "video" || mode == "commercials" {
+	v["sam_theme"] = ""
+	if isOneOf(mode, Themes) {
+		v["sam_theme"] = mode
+	}
+	// Saturday Morning: the commercials between the cartoons are SAM
+	// video's, one between every two games (samvideo_freq stays the
+	// user's; alternate unless they changed it).
+	video := mode == "video" || mode == "commercials" || mode == "saturday"
+	v["samvideo"] = yes(video)
+	if video {
 		v["samvideo_tvc"] = yes(mode == "commercials")
 	}
 }
@@ -82,12 +133,17 @@ func ModeFromLegacy(v ini.Values) string {
 		return "m82"
 	case v.Bool("sam_goat_list", false):
 		return "goat"
+	case v.Bool("sam_holidays", false):
+		// before Best of, which it plays between the seasons
+		return "holidays"
 	case v.Bool("sam_bestof", false):
 		// Missing until 2026-12-12: the controller showed a stopped
 		// Best of SAM as Normal (iniMode reads the mode back from here).
 		return "bestof"
 	case v.Bool("sam_favorites", false):
 		return "favorites"
+	case themeOf(v) != "":
+		return themeOf(v)
 	case seasonOf(v) != "":
 		return seasonOf(v)
 	case v.Bool("samvideo", false) && v.Bool("samvideo_tvc", false):

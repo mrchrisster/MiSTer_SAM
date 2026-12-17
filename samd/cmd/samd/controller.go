@@ -370,7 +370,9 @@ func cutButton(s string) (string, string) {
 // modeNames are how the controller names SAM's modes.
 var modeNames = map[string]string{
 	"normal": "Normal", "roulette": "Game Roulette", "goat": "GOAT", "bestof": "Best of", "favorites": "Favorites", "m82": "M82",
-	"halloween": "Halloween", "christmas": "Christmas",
+	"halloween": "Halloween", "christmas": "Christmas", "valentine": "Valentine's", "lunarnewyear": "Lunar New Year", "summer": "Summer",
+	"holidays": "Holidays", "timemachine": "Time Machine", "consolewars": "Console Wars", "samegame": "Same Game",
+	"saturday": "Saturday Morning", "arcadenight": "Arcade Night", "sportsbar": "Sports Bar", "hiddengems": "Hidden Gems",
 	"video": "Video", "commercials": "Commercials",
 }
 

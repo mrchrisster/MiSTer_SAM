@@ -51,7 +51,7 @@ jobs:
                    samd mbc sam_controllers.json SAM_splash.gsc; do
             [ -e ".MiSTer_SAM/$f" ] && cp -a ".MiSTer_SAM/$f" "$D/.MiSTer_SAM/"
           done
-          for d in SAM_Gamelists SAM_Rated SAM_Bestof SAM_Seasonal inputs; do
+          for d in SAM_Gamelists SAM_Rated SAM_Bestof SAM_Seasonal SAM_Themes inputs; do
             [ -d ".MiSTer_SAM/$d" ] && cp -a ".MiSTer_SAM/$d" "$D/.MiSTer_SAM/"
           done
           chmod +x "$D/MiSTer_SAM_on.sh" "$D/MiSTer_SAM_off.sh" "$D/Super_Attract_Mode_Setup.sh" "$D/Super_Attract_Mode_Start.sh" "$D/.MiSTer_SAM/samd" "$D/.MiSTer_SAM/mbc" "$D/.MiSTer_SAM/MiSTer_SAM_init"

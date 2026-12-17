@@ -167,18 +167,39 @@ func (p *Picker) NextOn(core string) (Pick, error) {
 	return p.next(core)
 }
 
+// Warm starts the background builds without picking a game, for a mode
+// that picks its own games from Playable (Time Machine, Same Game): its
+// first pick takes a core that is Ready, and the rest build behind it.
+func (p *Picker) Warm() {
+	if p.started {
+		return
+	}
+	p.started = true
+	p.background()
+}
+
+func (p *Picker) background() {
+	if p.cfg.Background {
+		p.building.Store(true)
+		go func() {
+			defer p.building.Store(false)
+			time.Sleep(p.cfg.BackgroundDelay)
+			p.buildMissing()
+		}()
+	}
+}
+
+// Ready reports a core whose games are at hand without a scan: a session
+// source, or a list loaded this session or stored on the card.
+func (p *Picker) Ready(core string) bool {
+	return p.loadedCore(core) || p.ready(core)
+}
+
 func (p *Picker) next(want string) (Pick, error) {
 	if want == "" && !p.started {
 		p.started = true
 		pick, ok := p.first()
-		if p.cfg.Background {
-			p.building.Store(true)
-			go func() {
-				defer p.building.Store(false)
-				time.Sleep(p.cfg.BackgroundDelay)
-				p.buildMissing()
-			}()
-		}
+		p.background()
 		if ok {
 			p.last = pick.Core
 			return pick, nil

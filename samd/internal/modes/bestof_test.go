@@ -87,8 +87,8 @@ func TestShippedBestOfLists(t *testing.T) {
 }
 
 // The shipped seasonal lists: index.txt names every one, each has titles,
-// is named <core>_<season>.txt (the pattern Update SAM fetches) and both
-// seasons are there.
+// is named <core>_<season>.txt (the pattern Update SAM fetches) and every
+// season is there.
 func TestShippedSeasonalLists(t *testing.T) {
 	dir := "../../../.MiSTer_SAM/SAM_Seasonal/"
 	idx, err := os.ReadFile(dir + "index.txt")
@@ -105,14 +105,23 @@ func TestShippedSeasonalLists(t *testing.T) {
 			t.Errorf("%s: no titles", f)
 		}
 		core, season, ok := strings.Cut(strings.TrimSuffix(f, ".txt"), "_")
-		if !ok || core == "" || (season != "halloween" && season != "christmas") {
+		if !ok || core == "" || !isSeason(season) {
 			t.Errorf("%s: not <core>_<season>.txt", f)
 		}
 		seasons[season]++
 	}
-	if seasons["halloween"] < 10 || seasons["christmas"] < 10 {
+	if seasons["halloween"] < 10 || seasons["christmas"] < 10 ||
+		seasons["valentine"] < 5 || seasons["lunarnewyear"] < 5 || seasons["summer"] < 5 {
 		t.Fatalf("lists: %v", seasons)
 	}
+}
+
+func isSeason(s string) bool {
+	switch s {
+	case "halloween", "christmas", "valentine", "lunarnewyear", "summer":
+		return true
+	}
+	return false
 }
 
 func TestSplitExtras(t *testing.T) {

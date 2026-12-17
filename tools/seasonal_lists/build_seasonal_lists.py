@@ -11,6 +11,7 @@ or " ["), " | " before other names of the same game, as the best-of lists.
     a few wintry games (Snow Bros., Ice Climber, winter sports) only as "~"
     lines (Christoph, 2026-12-17: too many snowboard games, feature the
     Christmas ones).
+    Valentine's, Lunar New Year, Summer: see SEASONS (2026-12-17).
 
 A line starting with "~" is an extra: each time a system's games are dealt
 out samd takes about one in three of its extras, so the list's own games
@@ -38,6 +39,9 @@ OUT = os.path.join(REPO, ".MiSTer_SAM", "SAM_Seasonal")
 SEASONS = {
     "halloween": "spooky games: horror, monsters, ghosts, vampires, zombies",
     "christmas": "Christmas games: Christmas, Santa, toys and snowmen",
+    "valentine": "love is in the air: sweethearts to rescue, romance and all things pink",
+    "lunarnewyear": "dragons, kung fu, mahjong and the Three Kingdoms",
+    "summer": "sun, sea and summer sports: beaches, surfing, dolphins and the Summer Games",
 }
 SHARE = {"sgb": "gb"}
 
@@ -50,6 +54,7 @@ def read(path):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dats", help="libretro-database's metadat folder, to check the titles")
+    ap.add_argument("--mad", help="the MiSTer Arcade Database's mad_db.json, to check the arcade titles")
     a = ap.parse_args()
     os.makedirs(OUT, exist_ok=True)
     written, missing = [], 0
@@ -73,6 +78,9 @@ def main():
             written.append(name)
             if a.dats and core not in SHARE and (core in bestof.DATS or core == "arcade"):
                 have = bestof.dat_keys(a.dats, core)
+                if core == "arcade" and a.mad:
+                    import json
+                    have |= {bestof.key(bestof.title(v["file"][:-4])) for v in json.load(open(a.mad)).values() if v.get("file")}
                 bad = [l for l in lines if not any(k in have for k in bestof.entry_keys(l))]
                 if bad:
                     missing += len(bad)

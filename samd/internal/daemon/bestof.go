@@ -17,11 +17,14 @@ import (
 // narrowed to its best-of games when the session first needs it, so the
 // scans stay in the background as in normal mode.
 type bestofLists struct {
-	kind  string            // "bestof", or a season: "halloween", "christmas"
-	cores []string          // the corelist's cores that have a list, in order
-	text  map[string]string // core -> list text
-	mu    sync.Mutex
-	found map[string]int // core -> games matched, once its list is built
+	kind string // "bestof", a season ("halloween") or a theme ("sportsbar")
+	// passThrough keeps a core with no list in play with all its games
+	// (Console Wars: a system with no best-of list still fights).
+	passThrough bool
+	cores       []string          // the corelist's cores that have a list, in order
+	text        map[string]string // core -> list text
+	mu          sync.Mutex
+	found       map[string]int // core -> games matched, once its list is built
 	// filters are the session's (ratings, exclusions, categories,
 	// blacklists): a title whose chosen copy they filter out drops out (no
 	// other region's copy instead), and found counts only games that can
@@ -89,6 +92,9 @@ func (bl *bestofLists) transform() func(string, []string) []string {
 		// keep it: a title whose chosen copy is blacklisted drops out rather
 		// than playing another region's copy, which most likely sits on the
 		// same still screen.
+		if bl.passThrough && bl.text[core] == "" {
+			return games
+		}
 		main, extra := modes.SplitExtras(bl.text[core])
 		out := modes.BestOf(main, games)
 		extras := modes.BestOf(extra, games)
@@ -148,6 +154,9 @@ func (bl *bestofLists) roll(n int) int {
 // user has few of the titles comes up as often as it has games.
 func (bl *bestofLists) weight() func(string) int {
 	if bl == nil {
+		return nil
+	}
+	if bl.passThrough {
 		return nil
 	}
 	return func(core string) int {
