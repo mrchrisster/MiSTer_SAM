@@ -118,7 +118,7 @@ without stopping SAM.
 | *Prev* button (none by default: add `"prev": N` to a pad's `button` in `sam_controllers.custom.json`) | Go back to the game before. Pressed again, one more game back (up to 20). With nothing to go back to, nothing happens |
 | Any other button or stick | SAM stops and the MiSTer menu loads. With `playcurrentgame="Yes"` you keep the game instead |
 | *Ignore* button (none by default, never from MiSTer's definition: add `"ignore": N` in `sam_controllers.custom.json`) | Ignore the game for good and skip it |
-| Keyboard: Enter or P / N / B / I / Space | Play / next / back / ignore and skip / pause the timer, as the SAM controller's keys (only with `listenkeyboard`) |
+| Keyboard: Enter or P / N / B / I | Play / next / back / ignore and skip, as the SAM controller's keys (only with `listenkeyboard`) |
 | Any other key, or MiSTer Remote's keyboard | As "any other button" |
 | Mouse movement or click | As "any other button" (if `listenmouse="Yes"`) |
 | Loading a core yourself (OSD, a script, MiSTer Remote, Zaparoo) | SAM notices that MiSTer restarted into something it did not load, steps aside and leaves it running |

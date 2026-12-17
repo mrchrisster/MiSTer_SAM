@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"strings"
 )
 
 // SetCustom puts one pad's buttons (start, next, prev, ignore) into
@@ -65,4 +66,115 @@ func editCustom(dir string, edit func(map[string]json.RawMessage) error) error {
 	}
 	os.Remove(path)
 	return os.Rename(tmp, path)
+}
+
+// KeyboardID is the custom file's entry for the keyboard's SAM keys
+// ({"keyboard": {"name": "Keyboard", "keys": {"start": "Enter,P", ...}}}).
+// No pad has this id, so the pad maps never use it.
+const KeyboardID = "keyboard"
+
+// DefaultKeys are the keyboard's SAM keys when the user set none: the SAM
+// controller's (Enter or P plays, N skips, B goes back, I ignores).
+func DefaultKeys() map[string]string {
+	return map[string]string{"start": "Enter,P", "next": "N", "prev": "B", "ignore": "I"}
+}
+
+// keyActions turns an action name into the keyboard activity text.
+var keyActions = map[string]string{"start": "Start", "next": "Next", "prev": "Prev", "ignore": "Ignore"}
+
+// LoadKeys returns the keyboard's SAM keys, key name (as NewKey names
+// keys: "Enter", "P", "F1", "Up") -> activity text, from the custom file's
+// keyboard entry, or the defaults.
+func LoadKeys(dir string) map[string]string {
+	set := DefaultKeys()
+	if b, err := os.ReadFile(dir + "/sam_controllers.custom.json"); err == nil {
+		var m map[string]struct {
+			Keys map[string]string `json:"keys"`
+		}
+		if json.Unmarshal(b, &m) == nil {
+			if e, ok := m[KeyboardID]; ok && e.Keys != nil {
+				set = e.Keys
+			}
+		}
+	}
+	out := map[string]string{}
+	for act, list := range set {
+		t := keyActions[act]
+		if t == "" {
+			continue
+		}
+		for _, k := range strings.Split(list, ",") {
+			if k = strings.TrimSpace(k); k != "" {
+				out[k] = t
+			}
+		}
+	}
+	return out
+}
+
+// SetKeys writes the keyboard's SAM keys (action -> "Enter,P"; an empty
+// list leaves the action without a key). Each key must be one NewKey can
+// name, and a key may serve one action only.
+func SetKeys(dir string, keys map[string]string) error {
+	seen := map[string]string{}
+	clean := map[string]string{}
+	for act, list := range keys {
+		if keyActions[act] == "" {
+			return errors.New("unknown action " + act)
+		}
+		var ks []string
+		for _, k := range strings.Split(list, ",") {
+			k = NormKey(k)
+			if k == "" {
+				continue
+			}
+			if !KnownKey(k) {
+				return errors.New("unknown key " + k)
+			}
+			if o, dup := seen[k]; dup && o != act {
+				return errors.New(k + " is used twice")
+			}
+			seen[k] = act
+			ks = append(ks, k)
+		}
+		clean[act] = strings.Join(ks, ",")
+	}
+	return editCustom(dir, func(m map[string]json.RawMessage) error {
+		b, err := json.Marshal(struct {
+			Name string            `json:"name"`
+			Keys map[string]string `json:"keys"`
+		}{"Keyboard", clean})
+		if err != nil {
+			return err
+		}
+		m[KeyboardID] = b
+		return nil
+	})
+}
+
+// NormKey writes a key as NewKey names it: "enter" -> "Enter", "p" -> "P",
+// "pageup" or "page up" -> "Page Up".
+func NormKey(k string) string {
+	k = strings.TrimSpace(k)
+	if k == "" {
+		return ""
+	}
+	low := strings.ReplaceAll(strings.ToLower(k), " ", "")
+	for u := 0x04; u <= 0x52; u++ {
+		n := usageName(byte(u))
+		if strings.ReplaceAll(strings.ToLower(n), " ", "") == low {
+			return n
+		}
+	}
+	return k
+}
+
+// KnownKey says whether NewKey can report this key name.
+func KnownKey(k string) bool {
+	for u := 0x04; u <= 0x52; u++ {
+		if n := usageName(byte(u)); n == k && !strings.HasPrefix(n, "key 0x") {
+			return true
+		}
+	}
+	return false
 }

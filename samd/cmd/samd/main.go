@@ -20,6 +20,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"syscall"
@@ -105,7 +106,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: samd daemon [-v] | start|stop|next|prev|play|ignore|pause|reload|status [core] | find WORDS | launch CORE PATH | controller | watch [-dry-run] [-v] | index [samindex flags] | devices | joy id|button /dev/input/jsN [seconds] | joy pads | joy labels /dev/input/jsN | joy set ID NAME start=N next=N [prev=N] [ignore=N] | joy unset ID | version")
+	fmt.Fprintln(os.Stderr, "usage: samd daemon [-v] | start|stop|next|prev|play|ignore|pause|reload|status [core] | find WORDS | launch CORE PATH | controller | watch [-dry-run] [-v] | index [samindex flags] | devices | joy id|button /dev/input/jsN [seconds] | joy keys [set start=Enter,P next=N prev=B ignore=I | reset] | joy pads | joy labels /dev/input/jsN | joy set ID NAME start=N next=N [prev=N] [ignore=N] | joy unset ID | version")
 	os.Exit(2)
 }
 
@@ -214,6 +215,9 @@ func lock(path string) (func(), error) {
 func cmdJoy(args []string) error {
 	if len(args) >= 1 && (args[0] == "set" || args[0] == "unset") {
 		return cmdJoySet(args)
+	}
+	if len(args) >= 1 && args[0] == "keys" {
+		return cmdJoyKeys(args[1:])
 	}
 	if len(args) == 1 && args[0] == "pads" {
 		return cmdJoyPads()
@@ -415,7 +419,7 @@ func cmdJoyPads() error {
 // separated, in MiSTer's order. The menu's gamepad setup picks from these:
 // a press cannot be read from a script, as Main holds every input device
 // while its menu (the Scripts screen) is open. Exit status 3: the pad has no
-// MiSTer definition SAM can read.
+// MiSTer definition SAM can read and no gamepad buttons the kernel names.
 func cmdJoyLabels(node string) error {
 	devs, err := input.Paths{}.LoadDevices()
 	if err != nil {
@@ -426,9 +430,14 @@ func cmdJoyLabels(node string) error {
 		return fmt.Errorf("%s not found", node)
 	}
 	names := input.ControlNames(node)
-	labels := input.MisterLabels("", d.Vendor, d.Product)
-	if names == nil || labels == nil {
+	if names == nil {
 		os.Exit(3)
+	}
+	labels := input.MisterLabels("", d.Vendor, d.Product)
+	if labels == nil {
+		// Never defined in MiSTer's menu (Main then uses its own default):
+		// the kernel's names.
+		return printKernelLabels(d, names)
 	}
 	byLabel := map[string]int{}
 	for i, code := range names.Buttons {
@@ -448,5 +457,55 @@ func cmdJoyLabels(node string) error {
 	if n == 0 {
 		os.Exit(3)
 	}
+	return nil
+}
+
+// printKernelLabels names a pad's buttons as the kernel does (a PlayStation
+// pad's as on the pad: Cross, Circle, ...), for a pad with no MiSTer
+// definition. Exit status 3 when it has none of the usual gamepad buttons.
+func printKernelLabels(d input.Device, names *input.Names) error {
+	n := 0
+	for i, code := range names.Buttons {
+		if l := input.PadButtonName(d.Vendor, code); l != "" {
+			fmt.Printf("%s\t%d\n", l, i)
+			n++
+		}
+	}
+	if n == 0 {
+		os.Exit(3)
+	}
+	return nil
+}
+
+// cmdJoyKeys prints the keyboard's SAM keys (action, keys, tab separated),
+// sets them, or puts the defaults back (reset). The menu's Controls uses it.
+func cmdJoyKeys(args []string) error {
+	dir := "/media/fat/Scripts/.MiSTer_SAM"
+	switch {
+	case len(args) == 0:
+		byAct := map[string][]string{}
+		for k, t := range input.LoadKeys(dir) {
+			byAct[t] = append(byAct[t], k)
+		}
+		for _, a := range [][2]string{{"start", "Start"}, {"next", "Next"}, {"prev", "Prev"}, {"ignore", "Ignore"}} {
+			ks := byAct[a[1]]
+			sort.Strings(ks)
+			fmt.Printf("%s\t%s\n", a[0], strings.Join(ks, ","))
+		}
+		return nil
+	case args[0] == "reset" && len(args) == 1:
+		return input.UnsetCustom(dir, input.KeyboardID)
+	case args[0] == "set":
+		keys := map[string]string{}
+		for _, kv := range args[1:] {
+			k, v, ok := strings.Cut(kv, "=")
+			if !ok {
+				return fmt.Errorf("bad %q", kv)
+			}
+			keys[k] = v
+		}
+		return input.SetKeys(dir, keys)
+	}
+	usage()
 	return nil
 }

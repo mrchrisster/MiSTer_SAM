@@ -24,7 +24,6 @@ func TestParseActivity(t *testing.T) {
 		{keyboardFile, "Next", InputNext, true},
 		{keyboardFile, "Prev", InputPrev, true},
 		{keyboardFile, "Ignore", CmdIgnore, true},
-		{keyboardFile, "Pause", CmdPause, true},
 		{mouseFile, "x", InputMouse, true},
 		{joyFile, " \n", 0, false},
 		{"other", "Start", 0, false},

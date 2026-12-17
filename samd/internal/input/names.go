@@ -125,6 +125,23 @@ func (n *Names) Of(c Control, v int16) string {
 // controller definition orders them.
 var misterSlots = []string{"Right", "Left", "Down", "Up", "A", "B", "X", "Y", "L", "R", "Select", "Start"}
 
+// PadButtonName names a gamepad button (BTN_A to BTN_THUMBR) for the menu's
+// gamepad setup: as on a PlayStation pad for Sony's (vendor 054c), else
+// the kernel's name. "" for anything else (the d-pad, joystick buttons).
+func PadButtonName(vendor string, code uint16) string {
+	if code < 0x130 || code > 0x13e {
+		return ""
+	}
+	if vendor == "054c" {
+		if s, ok := map[uint16]string{0x130: "Cross", 0x131: "Circle", 0x133: "Triangle", 0x134: "Square",
+			0x136: "L1", 0x137: "R1", 0x138: "L2", 0x139: "R2", 0x13a: "Select (Create/Share)",
+			0x13b: "Start (Options)", 0x13c: "PS", 0x13d: "L3", 0x13e: "R3"}[code]; ok {
+			return s
+		}
+	}
+	return buttonNames[code]
+}
+
 // MisterButtonLabels are the definition's button names (the d-pad left
 // out), in MiSTer's order.
 func MisterButtonLabels() []string { return misterSlots[4:] }

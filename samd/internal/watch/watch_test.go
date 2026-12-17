@@ -315,7 +315,7 @@ func TestKeyboardAndMouse(t *testing.T) {
 	for _, c := range []struct {
 		usage byte
 		want  string
-	}{{0x28, "Start"}, {0x13, "Start"}, {0x11, "Next"}, {0x05, "Prev"}, {0x0c, "Ignore"}, {0x2c, "Pause"}} {
+	}{{0x28, "Start"}, {0x13, "Start"}, {0x11, "Next"}, {0x05, "Prev"}, {0x0c, "Ignore"}} {
 		kbd.Write([]byte{0, 0, 0, 0, 0, 0, 0, 0})
 		time.Sleep(50 * time.Millisecond) // one report a read, as hidraw gives them
 		kbd.Write([]byte{0, 0, c.usage, 0, 0, 0, 0, 0})

@@ -14,8 +14,9 @@
 | **N** on a keyboard | Next game, as Select |
 | **B** on a keyboard | Back to the game before |
 | **I** on a keyboard | Ignore this game for good, and skip it |
-| **Space** on a keyboard | Pause the game timer. Again to resume |
 | Any other key, or MiSTer Remote's keyboard | As any other button |
+
+The keyboard's keys can be changed in the menu (below).
 | Moving or clicking the mouse | As any other button |
 | Loading a core yourself (OSD, MiSTer Remote, Zaparoo) | SAM steps aside and leaves it running |
 
@@ -54,10 +55,13 @@ controller setup. Pads never set up there use SAM's built-in list of controllers
 (`sam_controllers.json`).
 
 To choose other buttons, or add a **Back** or **Ignore** button, open the SAM menu's
-**Controls → Gamepad buttons for SAM** and choose each one from your pad's buttons, named
-as in MiSTer's controller setup (A, B, X, Y, L, R, Select, Start). The pad needs that setup
-first (MiSTer menu → Define joystick buttons). SAM uses them within a few seconds.
-**Use MiSTer's Start and Select again** in the same place undoes it.
+**Controls → Buttons and keys for SAM → Gamepad buttons** and choose each one from your
+pad's buttons, named as in MiSTer's controller setup (A, B, X, Y, L, R, Select, Start), or
+as printed on a PlayStation pad when it was never set up in MiSTer. SAM uses them within a
+few seconds. **Use MiSTer's Start and Select again** in the same place undoes it.
+
+**Keyboard keys**, in the same place, changes the keyboard's keys: type one or more keys
+for each action (`Enter, P`), or leave it empty for none.
 
 The menu writes them to
 `/media/fat/Scripts/.MiSTer_SAM/sam_controllers.custom.json`. It wins over everything

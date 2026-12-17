@@ -105,9 +105,9 @@ See [Cores, filters and sound](games-and-filters.md) for how filters combine.
 ## Controls
 
 - **Exit behavior**: whether any button keeps the game on screen or returns to the menu.
-- **Gamepad buttons for SAM**: choose your pad's buttons for Start, Next, Back and Ignore
-  (Back and Ignore are optional) by their names in MiSTer's controller setup, or go back to
-  MiSTer's own Start and Select.
+- **Buttons and keys for SAM**: your pad's buttons for Start, Next, Back and Ignore (Back
+  and Ignore are optional), chosen by name, or MiSTer's own Start and Select again; and the
+  keyboard's keys for the same four (Enter or P, N, B and I by default).
 - **Which devices stop SAM**: gamepad, keyboard and mouse, each on or off.
 
 More in [Buttons and controllers](controls.md).

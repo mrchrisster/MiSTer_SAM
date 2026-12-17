@@ -49,7 +49,8 @@ type Watcher struct {
 	cfg      Config
 	p        input.Paths
 	mappings input.Mappings
-	custom   bool // sam_controllers.custom.json exists
+	custom   bool              // sam_controllers.custom.json exists
+	keys     map[string]string // keyboard key name -> activity text
 
 	mu       sync.Mutex
 	lastSent map[Kind]time.Time
@@ -144,6 +145,7 @@ func (w *Watcher) loadMappings() {
 	var err error
 	w.mappings, err = input.LoadMappings(w.p.J(w.cfg.SamDir))
 	w.custom = input.HasCustom(w.p.J(w.cfg.SamDir))
+	w.keys = input.LoadKeys(w.p.J(w.cfg.SamDir))
 	if err != nil {
 		w.cfg.Log("controller maps: %v (using defaults)", err)
 	}
@@ -293,14 +295,12 @@ func (w *Watcher) pad(ctx context.Context, pad input.Pad, m input.Mapping, own b
 	}
 }
 
-// keyboardKeys are the keys that do what the SAM controller's keys do,
-// on the MiSTer's own keyboard while SAM shows a game (2026-12, asked by
-// users): Enter or P plays the game, N skips, B goes back, I ignores the
-// game for good and skips, Space pauses the timer. Any other key is "any
-// other button". The text is what the keyboard activity file carries.
-var keyboardKeys = map[string]string{
-	"Enter": "Start", "P": "Start", "N": "Next", "B": "Prev", "I": "Ignore", "Space": "Pause",
-}
+// The keyboard's SAM keys (w.keys, from input.LoadKeys): by default the
+// SAM controller's, on the MiSTer's own keyboard while SAM shows a game
+// (2026-12, asked by users): Enter or P plays the game, N skips, B goes
+// back, I ignores the game for good and skips; the menu's Controls can
+// change them (the custom file's "keyboard" entry). Any other key is "any
+// other button" (Space does not pause: asked 2026-12-17).
 
 // rawReader treats any data from a hidraw node or the mouse as activity.
 // Closing the file on cancel unblocks the read.
@@ -330,7 +330,7 @@ func (w *Watcher) rawReader(ctx context.Context, node string, k Kind, text strin
 				} else {
 					what += " [" + key + "]"
 				}
-				if t := keyboardKeys[key]; t != "" {
+				if t := w.keys[key]; t != "" {
 					// A named key acts at once, whatever came just before.
 					w.report(k, t, what)
 					continue

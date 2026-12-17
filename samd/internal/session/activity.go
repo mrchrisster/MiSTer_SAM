@@ -52,8 +52,6 @@ func ParseActivity(file, text string) (Event, bool) {
 			return Event{Kind: InputPrev, Key: true}, true
 		case "Ignore":
 			return Event{Kind: CmdIgnore, Key: true}, true
-		case "Pause":
-			return Event{Kind: CmdPause, Key: true}, true
 		}
 		return Event{Kind: InputKeyboard}, true
 	case mouseFile:

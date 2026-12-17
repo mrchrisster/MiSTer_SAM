@@ -1259,7 +1259,7 @@ function menu_controls() {
   while true; do
     dialog --clear --ascii-lines --no-tags --backtitle "Super Attract Mode" --title "[ Controls ]" \
            --ok-label "Select" --cancel-label "Back" --menu "How you control SAM" 0 0 0 \
-             menu_padsetup     "Gamepad buttons for SAM (Start, Next, Back, Ignore)" \
+             menu_buttons      "Buttons and keys for SAM (play, next, back, ignore)" \
              menu_exitbehavior "Exit behavior (what a button press does)" \
              menu_listen       "Which devices stop SAM: pad, keyboard, mouse" \
              menu_ignoredevices "Ignore input devices (light guns, ...)" \
@@ -1286,11 +1286,71 @@ function menu_listen() {
   done
 }
 
+# menu_buttons: the gamepad's and the keyboard's SAM buttons, side by side.
+function menu_buttons() {
+  local rc choice
+  while true; do
+    dialog --clear --ascii-lines --no-tags --backtitle "Super Attract Mode" --title "[ Buttons and keys ]" \
+           --ok-label "Select" --cancel-label "Back" --menu "What SAM's buttons do while it shows a game" 0 0 0 \
+             menu_padsetup "Gamepad buttons" \
+             menu_keysetup "Keyboard keys" \
+      2> "${sam_menu_file}"
+    rc=$? choice=$(<"${sam_menu_file}")
+    clear
+    (( rc != 0 )) && return
+    "$choice"
+  done
+}
+
+# menu_keysetup sets the keyboard's SAM keys ("samd joy keys"): by default
+# Enter or P plays the game, N skips, B goes back, I ignores and skips.
+# Several keys for one action are comma separated; empty leaves it unset.
+# They go into sam_controllers.custom.json, read again within seconds.
+function menu_keysetup() {
+  local -A cur=()
+  local act keys rc choice v err
+  local -A label=([start]="Play this game" [next]="Next game" [prev]="Back to the game before" [ignore]="Ignore this game and skip")
+  while true; do
+    cur=()
+    while IFS=$'\t' read -r act keys; do
+      [[ -n "$act" ]] && cur[$act]=$keys
+    done < <("${samd_bin}" joy keys 2>/dev/null)
+    dialog --clear --ascii-lines --no-tags --backtitle "Super Attract Mode" --title "[ Keyboard keys ]" \
+           --ok-label "Change" --cancel-label "Back" \
+           --menu "Keys on the MiSTer's keyboard while SAM shows a game. Any other key stops SAM." 0 0 0 \
+             start  "${label[start]}: ${cur[start]:-none}" \
+             next   "${label[next]}: ${cur[next]:-none}" \
+             prev   "${label[prev]}: ${cur[prev]:-none}" \
+             ignore "${label[ignore]}: ${cur[ignore]:-none}" \
+             reset  "Back to the defaults (Enter or P, N, B, I)" \
+      2> "${sam_menu_file}"
+    rc=$? choice=$(<"${sam_menu_file}")
+    clear
+    (( rc != 0 )) && return
+    if [[ "$choice" == reset ]]; then
+      "${samd_bin}" joy keys reset
+      continue
+    fi
+    dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ ${label[$choice]} ]" \
+           --inputbox "Key or keys, comma separated: a letter, a digit, F1-F12, Enter, Tab, Backspace, Insert, Delete, Home, End, Page Up, Page Down, Up, Down, Left, Right. Empty: no key." \
+           0 0 "${cur[$choice]}" 2> "${sam_menu_file}" || { clear; continue; }
+    v=$(<"${sam_menu_file}")
+    clear
+    cur[$choice]=$v
+    if ! err=$("${samd_bin}" joy keys set "start=${cur[start]}" "next=${cur[next]}" "prev=${cur[prev]}" "ignore=${cur[ignore]}" 2>&1); then
+      dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ Keyboard keys ]" \
+             --msgbox "Not saved: ${err#samd: }" 0 0
+      clear
+    fi
+  done
+}
+
 # menu_padsetup sets a pad's SAM buttons: Start (play the game) and Next
 # (skip) are needed, Back and Ignore are optional. A press cannot be read
 # here (Main holds every input device while its menu, this Scripts screen,
 # is open), so each is picked by its name in the pad's MiSTer definition
-# ("samd joy labels"). They go into sam_controllers.custom.json through
+# ("samd joy labels"), or the kernel's names (Cross, Circle... on a
+# PlayStation pad) for a pad never defined in MiSTer. They go into sam_controllers.custom.json through
 # samd, which reads the file again within seconds. Ignore has no button
 # unless set here, so nobody ignores games by accident. "Use MiSTer's
 # Start and Select" takes the pad out of the file again. Motion sensors
@@ -1339,7 +1399,7 @@ function menu_padsetup() {
   done < <("${samd_bin}" joy labels "$node" 2>/dev/null)
   if (( ${#labels[@]} == 0 )); then
     dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ ${name} ]" \
-           --msgbox "This pad has no button setup in MiSTer yet.\n\nDefine it first: MiSTer menu (F12) > Define joystick buttons. Then open this again." 0 0
+           --msgbox "SAM can't name this pad's buttons.\n\nDefine it in MiSTer first: MiSTer menu (F12) > Define joystick buttons. Then open this again." 0 0
     clear; return
   fi
 
@@ -1357,10 +1417,12 @@ function menu_padsetup() {
     for l in "${labels[@]}"; do
       [[ "$used" == *" $l "* ]] || opts+=("$l" "$l")
     done
-    [[ " ${opts[*]} " == *" ${def} "* ]] || def=${opts[0]}
+    # Start / Select preselected (a PlayStation pad's "Start (Options)" too).
+    local want=$def; def=${opts[0]}
+    for l in "${opts[@]}"; do [[ "$l" == "$want" || "$l" == "$want ("* ]] && { def=$l; break; }; done
     dialog --clear --ascii-lines --no-tags --backtitle "Super Attract Mode" --title "[ ${name} ]" \
            --ok-label "Select" --cancel-label "Cancel" --default-item "$def" \
-           --menu "Which button is\n${text}?\n\n(The names of MiSTer's controller setup.)" 0 0 0 "${opts[@]}" \
+           --menu "Which button is\n${text}?" 0 0 0 "${opts[@]}" \
       2> "${sam_menu_file}" || { clear; return; }
     pick=$(<"${sam_menu_file}")
     [[ "$pick" == none ]] && continue
