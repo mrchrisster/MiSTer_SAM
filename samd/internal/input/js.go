@@ -174,8 +174,20 @@ func (d *Detector) axis(n uint8, old, v int16) Action {
 }
 
 func stronger(a, b Action) Action {
-	rank := map[Action]int{ActNone: 0, ActDefault: 1, ActNext: 2, ActPrev: 2, ActIgnore: 2, ActStart: 3}
-	if rank[b] > rank[a] {
+	// Every SAM function outranks "any other button" (Mute and Favorite
+	// were missing here and their buttons did nothing: 2026-12-18).
+	rank := func(a Action) int {
+		switch a {
+		case ActNone:
+			return 0
+		case ActDefault:
+			return 1
+		case ActStart:
+			return 3
+		}
+		return 2
+	}
+	if rank(b) > rank(a) {
 		return b
 	}
 	return a

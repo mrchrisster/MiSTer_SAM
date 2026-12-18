@@ -240,7 +240,20 @@ func summary(log []string) (games []played, event string, inputs []string) {
 			event = at + "  " + name + ": ignored - won't be shown again"
 			continue
 		}
+		if name, ok := strings.CutSuffix(msg, " added to Favorites"); ok {
+			// The favorite button (or F) saved the game in Favorites.
+			for i := len(games) - 1; i >= 0; i-- {
+				if games[i].game == name {
+					games[i].tag = "[favorite]"
+					break
+				}
+			}
+			event = at + "  " + name + ": added to Favorites"
+			continue
+		}
 		switch {
+		case strings.HasPrefix(msg, "Favorites: "):
+			event = at + "  " + msg // already a favorite, or it could not be saved
 		case strings.HasPrefix(msg, "ignoring "):
 			event = at + "  " + msg // the exclude list could not be written
 		case strings.HasPrefix(msg, "playing video "):
@@ -802,7 +815,9 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 				// The tag goes before the title: a long CD-i name pushed it
 				// off an 80-column console.
 				l := "     " + col("2", g.at) + "  "
-				if g.tag != "" {
+				if g.tag == "[favorite]" {
+					l += col("1;32", g.tag) + " "
+				} else if g.tag != "" {
 					l += col("1;31", g.tag) + " "
 				}
 				l += g.system + " - " + g.game

@@ -570,3 +570,20 @@ func TestWaitStarted(t *testing.T) {
 		t.Fatal("an older failure, then the wait ran out:", n)
 	}
 }
+
+func TestControllerFavoriteTag(t *testing.T) {
+	games, event, _ := summary([]string{
+		"11:00:00 playing Nintendo NES: Zelda",
+		"11:00:09 Zelda added to Favorites",
+		"11:00:30 playing Sega Genesis: Sonic",
+	})
+	if len(games) != 2 || games[0].tag != "[favorite]" || games[1].tag != "" {
+		t.Fatalf("tags: %+v", games)
+	}
+	if event != "11:00:09  Zelda: added to Favorites" {
+		t.Fatalf("event %q", event)
+	}
+	if _, event, _ = summary([]string{"11:00:00 playing Nintendo NES: Zelda", "11:00:05 Favorites: Zelda: already in Favorites"}); event != "11:00:05  Favorites: Zelda: already in Favorites" {
+		t.Fatalf("event %q", event)
+	}
+}

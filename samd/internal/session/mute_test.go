@@ -1,7 +1,9 @@
 package session
 
 import (
+	"context"
 	"testing"
+	"time"
 
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/launch"
 )
@@ -55,4 +57,31 @@ func TestFavoriteButton(t *testing.T) {
 	if len(saved) != 1 || saved[0] != "Contra" {
 		t.Fatal(saved)
 	}
+}
+
+// F on the keyboard during a game: the game is saved and keeps playing.
+func TestFavoriteKeyDuringAGame(t *testing.T) {
+	r := newRig("nes")
+	saved := make(chan string, 1)
+	r.s.cfg.ListenKeyboard = true
+	r.s.cfg.Favorite = func(g launch.Game) error { saved <- g.Core; return nil }
+	done := r.start(context.Background(), "")
+	r.waitLaunch(t)
+	ev, _ := ParseActivity(keyboardFile, "Favorite")
+	r.events <- ev
+	select {
+	case c := <-saved:
+		if c != "nes" {
+			t.Fatal(c)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("F saved nothing")
+	}
+	select {
+	case <-done:
+		t.Fatal("F ended the session")
+	case <-time.After(50 * time.Millisecond):
+	}
+	r.events <- Event{Kind: CmdPlay}
+	r.finish(t, done)
 }

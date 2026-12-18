@@ -102,3 +102,23 @@ func TestFavoriteKey(t *testing.T) {
 		t.Errorf("old keys: %v", k)
 	}
 }
+
+// A pad's Mute and Favorite buttons act; they were dropped as weaker than
+// no press at all (2026-12-18, MW's test).
+func TestDetectorMuteFavorite(t *testing.T) {
+	m := Mapping{Button: map[Action]int{ActStart: 7, ActNext: 6, ActMute: 2, ActFavorite: 3}}
+	d := &Detector{Mapping: m}
+	up := Snapshot{{Number: 2}: 0, {Number: 3}: 0, {Number: 4}: 0}
+	d.Feed(up)
+	if a := d.Feed(Snapshot{{Number: 2}: 1, {Number: 3}: 0, {Number: 4}: 0}); a != ActMute || a.ActivityText() != "Mute" {
+		t.Errorf("mute button: %q", a)
+	}
+	d.Feed(up)
+	if a := d.Feed(Snapshot{{Number: 2}: 0, {Number: 3}: 1, {Number: 4}: 0}); a != ActFavorite || a.ActivityText() != "Favorite" {
+		t.Errorf("favorite button: %q", a)
+	}
+	d.Feed(up)
+	if a := d.Feed(Snapshot{{Number: 2}: 0, {Number: 3}: 1, {Number: 4}: 1}); a != ActFavorite {
+		t.Errorf("favorite with another button: %q", a)
+	}
+}
