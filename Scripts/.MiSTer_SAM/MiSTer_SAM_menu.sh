@@ -1259,7 +1259,7 @@ function menu_controls() {
   while true; do
     dialog --clear --ascii-lines --no-tags --backtitle "Super Attract Mode" --title "[ Controls ]" \
            --ok-label "Select" --cancel-label "Back" --menu "How you control SAM" 0 0 0 \
-             menu_buttons      "Buttons and keys for SAM (play, next, back, ignore)" \
+             menu_buttons      "Buttons and keys for SAM (play, next, back, ignore, mute, favorite)" \
              menu_exitbehavior "Exit behavior (what a button press does)" \
              menu_listen       "Which devices stop SAM: pad, keyboard, mouse" \
              menu_ignoredevices "Ignore input devices (light guns, ...)" \
@@ -1303,13 +1303,14 @@ function menu_buttons() {
 }
 
 # menu_keysetup sets the keyboard's SAM keys ("samd joy keys"): by default
-# Enter or P plays the game, N skips, B goes back, I ignores and skips.
+# Enter or P plays the game, N skips, B goes back, I ignores and skips,
+# M mutes or unmutes, F adds the game to Favorites.
 # Several keys for one action are comma separated; empty leaves it unset.
 # They go into sam_controllers.custom.json, read again within seconds.
 function menu_keysetup() {
   local -A cur=()
   local act keys rc choice v err
-  local -A label=([start]="Play this game" [next]="Next game" [prev]="Back to the game before" [ignore]="Ignore this game and skip")
+  local -A label=([start]="Play this game" [next]="Next game" [prev]="Back to the game before" [ignore]="Ignore this game and skip" [mute]="Mute / unmute" [favorite]="Add this game to Favorites")
   while true; do
     cur=()
     while IFS=$'\t' read -r act keys; do
@@ -1322,7 +1323,9 @@ function menu_keysetup() {
              next   "${label[next]}: ${cur[next]:-none}" \
              prev   "${label[prev]}: ${cur[prev]:-none}" \
              ignore "${label[ignore]}: ${cur[ignore]:-none}" \
-             reset  "Back to the defaults (Enter or P, N, B, I)" \
+             mute   "${label[mute]}: ${cur[mute]:-none}" \
+             favorite "${label[favorite]}: ${cur[favorite]:-none}" \
+             reset  "Back to the defaults (Enter or P, N, B, I, M, F)" \
       2> "${sam_menu_file}"
     rc=$? choice=$(<"${sam_menu_file}")
     clear
@@ -1337,7 +1340,7 @@ function menu_keysetup() {
     v=$(<"${sam_menu_file}")
     clear
     cur[$choice]=$v
-    if ! err=$("${samd_bin}" joy keys set "start=${cur[start]}" "next=${cur[next]}" "prev=${cur[prev]}" "ignore=${cur[ignore]}" 2>&1); then
+    if ! err=$("${samd_bin}" joy keys set "start=${cur[start]}" "next=${cur[next]}" "prev=${cur[prev]}" "ignore=${cur[ignore]}" "mute=${cur[mute]}" "favorite=${cur[favorite]}" 2>&1); then
       dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ Keyboard keys ]" \
              --msgbox "Not saved: ${err#samd: }" 0 0
       clear
@@ -1345,103 +1348,200 @@ function menu_keysetup() {
   done
 }
 
-# menu_padsetup sets a pad's SAM buttons: Start (play the game) and Next
-# (skip) are needed, Back and Ignore are optional. A press cannot be read
-# here (Main holds every input device while its menu, this Scripts screen,
-# is open), so each is picked by its name in the pad's MiSTer definition
-# ("samd joy labels"), or the kernel's names (Cross, Circle... on a
-# PlayStation pad) for a pad never defined in MiSTer. They go into sam_controllers.custom.json through
-# samd, which reads the file again within seconds. Ignore has no button
-# unless set here, so nobody ignores games by accident. "Use MiSTer's
-# Start and Select" takes the pad out of the file again. Motion sensors
-# and touchpads are not listed ("samd joy pads" lists what SAM reads).
+# Gamepad buttons (asked 2026-12-17): one setup for every gamepad, by the
+# buttons' names in MiSTer's definition (A, B, X, Y, L, R, Select, Start),
+# so it fits any pad ("samd joy all"); a pad can still have its own
+# ("samd joy set", by its button numbers), which wins over the setup for
+# all; functions a pad's own setup has no button for (Mute, Favorite on a
+# pad set up before they existed) come from the setup for all. Both screens list SAM's functions with their button: pick a function,
+# then its button, and it is saved at once. A button already used by
+# another function swaps with it. Start (play) and Next are needed; Back,
+# Ignore, Mute and Favorites have no button unless set here, so nobody ignores a game
+# by accident. A press cannot be read here (Main holds every input device
+# while its menu, this Scripts screen, is open), so buttons are picked by
+# name: the pad's MiSTer definition ("samd joy labels"), or the kernel's
+# names (Cross, Circle... on a PlayStation pad) for a pad never defined in
+# MiSTer. samd reads the file again within seconds. Motion sensors and
+# touchpads are not listed ("samd joy pads" lists what SAM reads).
+declare -gA pad_fn_label=([start]="Play this game" [next]="Next game" [prev]="Back to the game before"
+  [ignore]="Ignore this game and skip" [mute]="Mute / unmute" [favorite]="Add this game to Favorites")
+pad_fns=(start next prev ignore mute favorite)
+
 function menu_padsetup() {
-  local -a items labels
-  local node id name l
+  local -a items=(all "All gamepads (one setup for every pad)")
+  local node id name own
   while IFS=$'\t' read -r node id name; do
-    [[ -n "$node" ]] && items+=("$node" "${name:-Gamepad} (${id/_/:})")
+    [[ -z "$node" ]] && continue
+    own=""
+    "${samd_bin}" joy get "$id" >/dev/null 2>&1 && own=", its own buttons"
+    items+=("$node" "${name:-Gamepad} (${id/_/:}${own})")
   done < <("${samd_bin}" joy pads 2>/dev/null)
-  if (( ${#items[@]} == 0 )); then
-    dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ Gamepad buttons ]" \
-           --msgbox "No gamepad found. Connect it and open this again." 0 0
-    clear; return
-  fi
-  if (( ${#items[@]} == 2 )); then
-    node=${items[0]}
-  else
+  while true; do
     dialog --clear --ascii-lines --no-tags --backtitle "Super Attract Mode" --title "[ Gamepad buttons ]" \
-           --ok-label "Select" --cancel-label "Back" --menu "Which gamepad?" 0 0 0 "${items[@]}" \
+           --ok-label "Select" --cancel-label "Back" \
+           --menu "Set SAM's buttons once for every gamepad, or give one pad its own." 0 0 0 "${items[@]}" \
       2> "${sam_menu_file}" || { clear; return; }
     node=$(<"${sam_menu_file}")
+    clear
+    if [[ "$node" == all ]]; then
+      pad_setup_all
+    else
+      pad_setup_one "$node"
+    fi
+  done
+}
+
+# pad_pick_button FUNCTION CURRENT BUTTONS...: the button list for one
+# function; the choice in pad_pick ("none" for no button). Returns 1 on Cancel.
+function pad_pick_button() {
+  local fn=$1 cur=$2; shift 2
+  local -a opts=()
+  local l
+  [[ $fn != start && $fn != next ]] && opts+=(none "No button")
+  for l in "$@"; do opts+=("$l" "$l"); done
+  dialog --clear --ascii-lines --no-tags --backtitle "Super Attract Mode" --title "[ ${pad_fn_label[$fn]} ]" \
+         --ok-label "Select" --cancel-label "Cancel" --default-item "${cur:-none}" \
+         --menu "Which button is \"${pad_fn_label[$fn]}\"?" 0 0 0 "${opts[@]}" \
+    2> "${sam_menu_file}" || { clear; return 1; }
+  pad_pick=$(<"${sam_menu_file}")
+  clear
+}
+
+# pad_assign FUNCTION BUTTON: puts BUTTON on FUNCTION in pad_cur (a
+# function -> button array of the caller), swapping with the function that
+# had it. Returns 1 (with a message) when that would leave Start or Next
+# without a button.
+function pad_assign() {
+  local fn=$1 b=$2 f old=${pad_cur[$1]}
+  [[ "$b" == none ]] && b=""
+  if [[ -n "$b" ]]; then
+    for f in "${pad_fns[@]}"; do
+      if [[ "$f" != "$fn" && "${pad_cur[$f]}" == "$b" ]]; then
+        if [[ -z "$old" && ( $f == start || $f == next ) ]]; then
+          dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ Gamepad buttons ]" \
+                 --msgbox "${b} is \"${pad_fn_label[$f]}\", which needs a button. Give that one another button first." 0 0
+          clear; return 1
+        fi
+        pad_cur[$f]=$old
+      fi
+    done
   fi
+  pad_cur[$fn]=$b
+}
+
+# pad_fn_items: the function list's items from pad_cur.
+function pad_fn_items() {
+  local f
+  pad_items=()
+  for f in "${pad_fns[@]}"; do
+    pad_items+=("$f" "${pad_fn_label[$f]}: ${pad_cur[$f]:-no button}")
+  done
+}
+
+function pad_setup_all() {
+  local -A pad_cur
+  local -a labels pad_items
+  local act l rc choice err pad_pick
+  mapfile -t labels < <("${samd_bin}" joy all labels 2>/dev/null)
+  while true; do
+    # MiSTer's Start and Select until a setup is saved.
+    pad_cur=([start]=Start [next]=Select)
+    while IFS=$'\t' read -r act l; do
+      [[ -n "$act" ]] && pad_cur[$act]=$l
+    done < <("${samd_bin}" joy all 2>/dev/null)
+    pad_fn_items
+    dialog --clear --ascii-lines --no-tags --backtitle "Super Attract Mode" --title "[ All gamepads ]" \
+           --ok-label "Change" --cancel-label "Back" \
+           --menu "SAM's buttons on every gamepad, by their names in MiSTer's controller setup. A pad with its own buttons keeps them, and takes from here the functions it has no button for." 0 0 0 \
+             "${pad_items[@]}" \
+             reset "Back to the defaults (Start plays, Select skips)" \
+      2> "${sam_menu_file}"
+    rc=$? choice=$(<"${sam_menu_file}")
+    clear
+    (( rc != 0 )) && return
+    if [[ "$choice" == reset ]]; then
+      "${samd_bin}" joy all reset
+      continue
+    fi
+    pad_pick_button "$choice" "${pad_cur[$choice]}" "${labels[@]}" || continue
+    pad_assign "$choice" "$pad_pick" || continue
+    local -a args=()
+    for act in "${pad_fns[@]}"; do args+=("${act}=${pad_cur[$act]}"); done
+    if ! err=$("${samd_bin}" joy all set "${args[@]}" 2>&1); then
+      dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ All gamepads ]" \
+             --msgbox "Not saved: ${err#samd: }" 0 0
+      clear
+    fi
+  done
+}
+
+function pad_setup_one() {
+  local node=$1 l id name n act rc choice err pad_pick
+  local -A pad_cur num lab
+  local -a labels pad_items
   while IFS=$'\t' read -r l id name; do
     [[ "$l" == "$node" ]] && break
   done < <("${samd_bin}" joy pads 2>/dev/null)
   name=${name:-Gamepad}; name=${name//\"/}
-
-  dialog --clear --ascii-lines --no-tags --backtitle "Super Attract Mode" --title "[ ${name} ]" \
-         --ok-label "Select" --cancel-label "Back" --menu "SAM's buttons on this pad:" 0 0 0 \
-           set    "Choose the buttons for Start, Next, Back and Ignore" \
-           mister "Use MiSTer's Start and Select again (no Back, no Ignore)" \
-    2> "${sam_menu_file}" || { clear; return; }
-  if [[ "$(<"${sam_menu_file}")" == mister ]]; then
-    "${samd_bin}" joy unset "$id"
-    dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ ${name} ]" \
-           --msgbox "Start and Select from MiSTer's controller setup." 0 0
-    clear; return
-  fi
-
   # name<TAB>number per button of the pad's MiSTer definition.
-  local -A num=()
-  local n
   while IFS=$'\t' read -r l n; do
-    [[ -n "$l" ]] && { labels+=("$l"); num[$l]=$n; }
+    [[ -n "$l" ]] && { labels+=("$l"); num[$l]=$n; lab[$n]=$l; }
   done < <("${samd_bin}" joy labels "$node" 2>/dev/null)
   if (( ${#labels[@]} == 0 )); then
     dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ ${name} ]" \
            --msgbox "SAM can't name this pad's buttons.\n\nDefine it in MiSTer first: MiSTer menu (F12) > Define joystick buttons. Then open this again." 0 0
     clear; return
   fi
-
-  local -a args=() opts
-  local act text def pick summary="" used=" "
-  for act in start next prev ignore; do
-    case $act in
-      start)  text="START: play the game on screen";            def=Start  ;;
-      next)   text="NEXT: skip to the next game";                def=Select ;;
-      prev)   text="BACK: the game before (optional)";           def=none   ;;
-      ignore) text="IGNORE: never show this game again, and skip (optional)"; def=none ;;
-    esac
-    opts=()
-    [[ $act == prev || $act == ignore ]] && opts+=(none "No button")
-    for l in "${labels[@]}"; do
-      [[ "$used" == *" $l "* ]] || opts+=("$l" "$l")
-    done
-    # Start / Select preselected (a PlayStation pad's "Start (Options)" too).
-    local want=$def; def=${opts[0]}
-    for l in "${opts[@]}"; do [[ "$l" == "$want" || "$l" == "$want ("* ]] && { def=$l; break; }; done
-    dialog --clear --ascii-lines --no-tags --backtitle "Super Attract Mode" --title "[ ${name} ]" \
-           --ok-label "Select" --cancel-label "Cancel" --default-item "$def" \
-           --menu "Which button is\n${text}?" 0 0 0 "${opts[@]}" \
-      2> "${sam_menu_file}" || { clear; return; }
-    pick=$(<"${sam_menu_file}")
-    [[ "$pick" == none ]] && continue
-    used+="${pick} "
-    args+=("${act}=${num[$pick]}")
-    summary+="${act^}: ${pick}\n"
-  done
-  if dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ ${name} ]" \
-            --yesno "${summary}\nSave these buttons?" 0 0; then
-    if "${samd_bin}" joy set "$id" "$name" "${args[@]}" 2> /tmp/.sam_padsetup.err; then
-      dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ ${name} ]" \
-             --msgbox "Saved. SAM uses them within a few seconds." 0 0
-    else
-      dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ ${name} ]" \
-             --msgbox "Could not save: $(cat /tmp/.sam_padsetup.err)" 0 0
+  while true; do
+    pad_cur=()
+    local mine=0
+    while IFS=$'\t' read -r act n; do
+      [[ -n "$act" ]] && { pad_cur[$act]=${lab[$n]:-button $n}; mine=1; }
+    done < <("${samd_bin}" joy get "$id" 2>/dev/null)
+    if (( ! mine )); then
+      # No buttons of its own: start from the setup for all gamepads.
+      pad_cur=([start]=Start [next]=Select)
+      while IFS=$'\t' read -r act l; do
+        [[ -n "$act" ]] && pad_cur[$act]=$l
+      done < <("${samd_bin}" joy all 2>/dev/null)
+      for act in "${pad_fns[@]}"; do
+        [[ -n "${pad_cur[$act]}" && -z "${num[${pad_cur[$act]}]}" ]] && pad_cur[$act]=""
+      done
+      [[ -z "${pad_cur[start]}" ]] && for l in "${labels[@]}"; do [[ "$l" == Start* ]] && { pad_cur[start]=$l; break; }; done
+      [[ -z "${pad_cur[next]}" ]] && for l in "${labels[@]}"; do [[ "$l" == Select* ]] && { pad_cur[next]=$l; break; }; done
     fi
-    rm -f /tmp/.sam_padsetup.err
-  fi
-  clear
+    pad_fn_items
+    local -a extra=()
+    (( mine )) && extra=(shared "Use the setup for all gamepads again")
+    dialog --clear --ascii-lines --no-tags --backtitle "Super Attract Mode" --title "[ ${name} ]" \
+           --ok-label "Change" --cancel-label "Back" \
+           --menu "$( (( mine )) && echo "This pad's own buttons." || echo "This pad uses the setup for all gamepads. Changing a button here gives it its own.")" 0 0 0 \
+             "${pad_items[@]}" "${extra[@]}" \
+      2> "${sam_menu_file}"
+    rc=$? choice=$(<"${sam_menu_file}")
+    clear
+    (( rc != 0 )) && return
+    if [[ "$choice" == shared ]]; then
+      "${samd_bin}" joy unset "$id"
+      continue
+    fi
+    pad_pick_button "$choice" "${pad_cur[$choice]}" "${labels[@]}" || continue
+    pad_assign "$choice" "$pad_pick" || continue
+    if [[ -z "${pad_cur[start]}" || -z "${pad_cur[next]}" ]]; then
+      dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ ${name} ]" \
+             --msgbox "Play this game and Next game need a button each." 0 0
+      clear; continue
+    fi
+    local -a args=()
+    for act in "${pad_fns[@]}"; do
+      [[ -n "${pad_cur[$act]}" && -n "${num[${pad_cur[$act]}]}" ]] && args+=("${act}=${num[${pad_cur[$act]}]}")
+    done
+    if ! err=$("${samd_bin}" joy set "$id" "$name" "${args[@]}" 2>&1); then
+      dialog --clear --ascii-lines --backtitle "Super Attract Mode" --title "[ ${name} ]" \
+             --msgbox "Not saved: ${err#samd: }" 0 0
+      clear
+    fi
+  done
 }
 
 # menu_ignoredevices picks connected devices whose input SAM never reads
