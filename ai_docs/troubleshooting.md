@@ -112,6 +112,10 @@ settings change).
   installed", "archive.org listing: ...", "no videos found (local)".
 - The player is `/media/fat/h264player/h264player`; the core is under
   `/media/fat/_Other/`. Re-select a video mode to download them again.
+  SAM puts its own builds over the release's (`.MiSTer_SAM/h264player.SOURCE.txt`):
+  the player draws nothing on `/dev/fb0` in `play FILE`, and the core
+  (`_Other/H264_20261218.rbf`, picked over the release's `H264_20261014.rbf` by
+  name) shows black instead of colour bars while a commercial starts.
 - `samd diag tls https://archive.org` checks certificates and network.
 - "ui: the framebuffer: too small" means MiSTer.ini's `fb_terminal=2` is
   shrinking the frame buffer; SAM adds an `[H264]` section with `fb_terminal=1`

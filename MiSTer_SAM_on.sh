@@ -1323,21 +1323,37 @@ function samindex() {
 # samd_h264_player puts SAM's build of the player over the release's
 # (github.com/mrchrisster/MiSTer_h264_decoder, branch sam/small-framebuffer):
 # it plays on a small framebuffer, so fb_terminal=2 (a CRT-sized console)
-# needs no MiSTer.ini change. sam_build.txt beside it says which build is
-# in place; a newer SAM replaces it once.
-declare -g h264_sam_build="fc93e9a"
+# needs no MiSTer.ini change, and `play FILE` draws nothing on /dev/fb0 (no
+# panel, no menu flashing between commercials). With it comes SAM's build of
+# the core, black instead of the colour bars while a commercial starts: it
+# goes to _Other/ as H264_<date>.rbf, named above the release's so the
+# player's `_Other/H264` loads it. sam_build.txt beside the player says which
+# build is in place; a newer SAM replaces both once.
+declare -g h264_sam_build="4931128"
+declare -g h264_sam_core="H264_20261218.rbf"
 function samd_h264_player() {
 	local dir="${h264_player%/*}"
 	[ -x "${h264_player}" ] || return 0
-	[ "$(cat "${dir}/sam_build.txt" 2>/dev/null)" == "${h264_sam_build}" ] && return 0
-	echo "Installing SAM's H264 player build ${h264_sam_build}..."
+	[ "$(cat "${dir}/sam_build.txt" 2>/dev/null)" == "${h264_sam_build}" ] && [ -f "/media/fat/_Other/${h264_sam_core}" ] && return 0
+	echo "Installing SAM's H264 player and core build ${h264_sam_build}..."
 	if ! curl_download "/tmp/h264player.sam" "${raw_base}/.MiSTer_SAM/h264player"; then
 		echo "Download failed: ${raw_base}/.MiSTer_SAM/h264player" >&2
 		rm -f /tmp/h264player.sam
 		return 1
 	fi
+	if ! curl_download "/tmp/H264_sam.rbf" "${raw_base}/.MiSTer_SAM/H264_sam.rbf"; then
+		echo "Download failed: ${raw_base}/.MiSTer_SAM/H264_sam.rbf" >&2
+		rm -f /tmp/h264player.sam /tmp/H264_sam.rbf
+		return 1
+	fi
 	chmod +x /tmp/h264player.sam
 	mv -f /tmp/h264player.sam "${h264_player}"
+	# an earlier SAM core build goes; the release's (H264_20261014.rbf) stays
+	local old; old="$(cat "${dir}/sam_core.txt" 2>/dev/null)"
+	[ -n "${old}" ] && [ "${old}" != "${h264_sam_core}" ] && rm -f "/media/fat/_Other/${old}"
+	mkdir -p /media/fat/_Other
+	mv -f /tmp/H264_sam.rbf "/media/fat/_Other/${h264_sam_core}"
+	echo "${h264_sam_core}" > "${dir}/sam_core.txt"
 	echo "${h264_sam_build}" > "${dir}/sam_build.txt"
 	sync
 }

@@ -24,7 +24,8 @@ without asking.
   the FPGA decodes them, with sound, **on HDMI and on a 15 kHz CRT alike**. No mplayer,
   no video modes to configure.
 - SAM installs the H264 core and its player into `_Other/` and `h264player/` if they
-  aren't there yet, and fetches the lists that match each commercial to its game.
+  aren't there yet (its own builds: a commercial opens on black, with no menu or test
+  pattern over it), and fetches the lists that match each commercial to its game.
 - The commercials come from archive.org, as 640x480 videos the H264 core decodes
   itself, matched to their games by SAM's commercial lists.
 
