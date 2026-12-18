@@ -7,8 +7,27 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+	"time"
 )
+
+func TestNoAnswer(t *testing.T) {
+	l, _ := net.Listen("tcp", "127.0.0.1:0")
+	defer l.Close()
+	go func() {
+		c, err := l.Accept()
+		if err == nil {
+			defer c.Close()
+			time.Sleep(2 * time.Second) // hung, as Zaparoo was on the office MiSTer
+		}
+	}()
+	c := &Client{Addr: l.Addr().String(), Timeout: 300 * time.Millisecond}
+	t0 := time.Now()
+	if _, err := c.Favorite(context.Background(), "NES", "/x.nes"); err == nil || time.Since(t0) > time.Second {
+		t.Fatalf("got %v after %v", err, time.Since(t0))
+	}
+}
 
 type call struct {
 	Method string          `json:"method"`
@@ -25,7 +44,8 @@ func fake(t *testing.T, active string, calls *[]call) *Client {
 		*calls = append(*calls, c)
 		switch c.Method {
 		case "media.active":
-			w.Write([]byte(`{"jsonrpc":"2.0","id":"1","result":` + active + `}`))
+			// a large answer goes out chunked
+			w.Write([]byte(`{"jsonrpc":"2.0","id":"1","result":` + active + `,"pad":"` + strings.Repeat("x", 9000) + `"}`))
 		case "media.tags.update":
 			w.Write([]byte(`{"jsonrpc":"2.0","id":"1","result":{"tags":[]}}`))
 		default:
@@ -33,7 +53,7 @@ func fake(t *testing.T, active string, calls *[]call) *Client {
 		}
 	}))
 	t.Cleanup(srv.Close)
-	return &Client{URL: srv.URL}
+	return &Client{Addr: strings.TrimPrefix(srv.URL, "http://")}
 }
 
 func TestFavoriteUsesZaparoosActiveMedia(t *testing.T) {
@@ -79,7 +99,7 @@ func TestNotRunning(t *testing.T) {
 	l, _ := net.Listen("tcp", "127.0.0.1:0")
 	addr := l.Addr().String()
 	l.Close()
-	c := &Client{URL: "http://" + addr + "/api"}
+	c := &Client{Addr: addr}
 	if _, err := c.Favorite(context.Background(), "NES", "/x.nes"); !errors.Is(err, ErrNotRunning) {
 		t.Fatalf("got %v", err)
 	}
