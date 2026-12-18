@@ -74,8 +74,12 @@ type Config struct {
 	Fallback    []string
 	FallbackWhy string
 	Exists      func(path string) bool
-	Rand        *rand.Rand
-	Log         func(format string, args ...any)
+	// Played is what played lately, over this session and the ones
+	// before: with Norepeat, a new session's shuffle lists leave those
+	// games for later and its first cores are ones not on lately.
+	Played *Played
+	Rand   *rand.Rand
+	Log    func(format string, args ...any)
 }
 
 // Pick is one game to launch.
@@ -102,6 +106,7 @@ type Picker struct {
 	missing  map[string]error  // ErrNotInstalled from a core's build
 	gone     map[string]bool   // cores dropped this session
 	fellBack bool              // Fallback taken
+	rounds   bool              // a rotation was filled this session
 
 	building atomic.Bool // the background builds have not finished
 	loaded   sync.Map    // core -> true: master returned its games this session
@@ -271,6 +276,12 @@ func (p *Picker) pickCore() string {
 	}
 	if len(p.rotation) == 0 {
 		p.rotation = append([]string(nil), p.active...)
+		if !p.rounds && p.cfg.Norepeat {
+			// The session's first round: the cores played lately, in
+			// the sessions before, wait for the next.
+			p.rotation = p.cfg.Played.freshCores(p.rotation)
+		}
+		p.rounds = true
 		// Unlike main, a new round never opens with the core that just
 		// played, so a core never shows twice in a row.
 		if len(p.rotation) > 1 && !p.cfg.DisableCoreDel {
@@ -419,6 +430,19 @@ func (p *Picker) first() (Pick, bool) {
 			ready = append(ready, c)
 		}
 	}
+	if p.cfg.Norepeat {
+		// A core that wasn't on lately first: every start is a new
+		// session, so without this the first game of each came from any
+		// core, the one that just played too.
+		fresh := p.cfg.Played.freshCores(ready)
+		for len(fresh) > 0 && len(fresh) < len(ready) {
+			c := fresh[p.cfg.Rand.IntN(len(fresh))]
+			if pick, err := p.pickGame(c); err == nil {
+				return pick, true
+			}
+			ready, fresh = remove(ready, c), remove(fresh, c)
+		}
+	}
 	for len(ready) > 0 {
 		i := p.cfg.Rand.IntN(len(ready))
 		if pick, err := p.pickGame(ready[i]); err == nil {
@@ -517,9 +541,18 @@ func (p *Picker) sessionList(core string) []string {
 	for _, n := range r.Notes {
 		p.cfg.Log("%s: %s", core, n)
 	}
-	p.session[core] = r.Games
-	p.cfg.Log("%s: %d games in the shuffle list", core, len(r.Games))
-	return r.Games
+	games := r.Games
+	if p.cfg.Norepeat {
+		var left int
+		if games, left = p.cfg.Played.withoutRecent(core, games); left > 0 {
+			p.cfg.Log("%s: %d games in the shuffle list (%d played lately wait for the next round)", core, len(games), left)
+			p.session[core] = games
+			return games
+		}
+	}
+	p.session[core] = games
+	p.cfg.Log("%s: %d games in the shuffle list", core, len(games))
+	return games
 }
 
 func (p *Picker) pickGame(core string) (Pick, error) {

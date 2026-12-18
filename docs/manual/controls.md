@@ -61,6 +61,10 @@ after it, an arcade game as a link to its MRA. SAM keeps showing games. Pressing
 for the same game does nothing. Amiga games picked by title (MegaAGS / AmigaVision) have
 no file to keep and are left out. The SSH monitor's **f** does the same.
 
+If [Zaparoo](https://zaparoo.org) runs on your MiSTer, the game is also marked a favorite in
+Zaparoo's own Favorites (the Zaparoo app and launcher), so you find it there too. SAM's log
+(`/tmp/samd.log`) says whether Zaparoo took it.
+
 ## Mapping Start, Next, Prev, Ignore, Mute and Favorite
 
 Start and Next are your pad's **Start** and **Select**, as defined in MiSTer's own

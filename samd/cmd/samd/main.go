@@ -33,6 +33,7 @@ import (
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/input"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/search"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/watch"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/zaparoo"
 )
 
 var version = "dev"
@@ -287,7 +288,7 @@ func cmdDaemon(args []string) error {
 	}
 	ctx, cancel := signalContext()
 	defer cancel()
-	d := daemon.New(daemon.Options{Version: version, Log: logf, Gamelists: *lists})
+	d := daemon.New(daemon.Options{Version: version, Log: logf, Gamelists: *lists, Zaparoo: &zaparoo.Client{}})
 	return d.Run(ctx, func() { logf("samd %s ready on %s", version, daemon.Socket) })
 }
 

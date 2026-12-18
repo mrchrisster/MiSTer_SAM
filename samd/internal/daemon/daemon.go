@@ -14,6 +14,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -36,6 +37,7 @@ import (
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/session"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/video"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/watch"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/zaparoo"
 )
 
 // On-device paths. Options.Root is prepended to each for tests.
@@ -50,6 +52,9 @@ const (
 	ThemesDir  = SamDir + "/SAM_Themes"
 	SessionDir = "/tmp/.SAM_List"
 	TmpDir     = "/tmp/.SAM_tmp"
+	// PlayedPath keeps what played lately over a samd restart; outside
+	// TmpDir, which the bash side clears.
+	PlayedPath = "/tmp/.SAM_played.json"
 	ConfigDir  = Mister + "/config"
 	Socket     = TmpDir + "/samd.sock"
 )
@@ -66,10 +71,12 @@ type Options struct {
 	Mount   mounts.Mounter   // default real bind mounts
 	// MusicCommand, when set, replaces the music players (tests).
 	MusicCommand func(track string) []string
-	Keys         launch.Keys // default mbc
-	NoWatcher    bool        // tests: no input devices
-	MenuWait     time.Duration
-	Gamelists    string // game list folder; default SAM_Gamelists (tests on a live MiSTer use /tmp)
+	// Zaparoo, when set, gets a favorite added in SAM too (nil in tests).
+	Zaparoo   *zaparoo.Client
+	Keys      launch.Keys // default mbc
+	NoWatcher bool        // tests: no input devices
+	MenuWait  time.Duration
+	Gamelists string // game list folder; default SAM_Gamelists (tests on a live MiSTer use /tmp)
 	// LaunchVerify is how long a launch waits for Main to restart into the
 	// core; default 15s with the real command FIFO, off with a test Cmd.
 	LaunchVerify time.Duration
@@ -117,6 +124,7 @@ type Daemon struct {
 	preparedFP string
 
 	history session.History // games launched, for "prev"; outlives sessions
+	played  *picker.Played  // games and cores played lately, for norepeat across sessions
 
 	wmu       sync.Mutex // the idle watcher, restarted when its settings change
 	watcher   *watch.Watcher
@@ -160,10 +168,62 @@ func New(o Options) *Daemon {
 	if o.Main == nil {
 		o.Main = mister.Proc{Root: o.Root}.State
 	}
-	return &Daemon{o: o, catalog: &search.Catalog{Dir: o.Gamelists}}
+	return &Daemon{o: o, catalog: &search.Catalog{Dir: o.Gamelists}, played: picker.LoadPlayed(o.Root + PlayedPath)}
 }
 
 func (d *Daemon) j(p string) string { return d.o.Root + p }
+
+// guarded runs a session, turning a panic in it into an error that ends
+// the session, with the stack in the log: samd and its idle watcher carry
+// on and start SAM again, where a panic used to end samd and attract mode
+// with it until the next boot.
+func (d *Daemon) guarded(run func() (session.Ending, error)) (end session.Ending, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			d.o.Log("internal error, SAM stops: %v\n%s", r, debug.Stack())
+			d.repair()
+			end, err = session.EndMenu, fmt.Errorf("internal error: %v", r)
+		}
+	}()
+	return run()
+}
+
+// zaparooFavorite marks the game a favorite in Zaparoo Core's library,
+// where Zaparoo's Favorites list reads them, and says in the log how it
+// went. Without Zaparoo it says so once a favorite and does nothing else.
+func (d *Daemon) zaparooFavorite(g launch.Game) {
+	if d.o.Zaparoo == nil {
+		return
+	}
+	core, file := g.Core, g.Path
+	if g.System != "" && g.File != "" {
+		core, file = g.System, g.File
+	}
+	if file == "" {
+		return // an Amiga title: no file to name
+	}
+	system := index.SystemID(core)
+	if core == "ao486" {
+		system = "DOS"
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			d.o.Log("Zaparoo favorites: internal error: %v\n%s", r, debug.Stack())
+		}
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	p, err := d.o.Zaparoo.Favorite(ctx, system, file)
+	if errors.Is(err, zaparoo.ErrNotRunning) {
+		d.o.Log("Zaparoo favorites: Zaparoo isn't running; kept in %s only", FavoritesDir)
+		return
+	}
+	if err != nil {
+		d.o.Log("Zaparoo favorites: %s: %v", g.Name, err)
+		return
+	}
+	d.o.Log("Zaparoo favorites: %s added (%s)", g.Name, p)
+}
 
 // Run serves until ctx ends, then stops any session and cleans up. ready,
 // if set, is called once the socket accepts commands.
@@ -391,7 +451,7 @@ func (d *Daemon) startGame(core, path string, idle bool) error {
 		default:
 			d.o.Log("SAM started (start command)")
 		}
-		end, err := s.RunGame(d.ctx, events, core, path)
+		end, err := d.guarded(func() (session.Ending, error) { return s.RunGame(d.ctx, events, core, path) })
 		// Settings changed while SAM ran: carry on with the new ones from
 		// the game that is showing, without a trip to the menu.
 		for end == session.EndReload && err == nil && d.ctx.Err() == nil {
@@ -410,7 +470,7 @@ func (d *Daemon) startGame(core, path string, idle bool) error {
 			d.o.Log("settings changed; SAM continues with the new ones")
 			core, path := s.Carried()
 			s = next
-			end, err = s.RunGame(d.ctx, events, core, path)
+			end, err = d.guarded(func() (session.Ending, error) { return s.RunGame(d.ctx, events, core, path) })
 		}
 		// The idle clock starts again now, as the old MCP's did: without
 		// this the watcher saw the input from before the session and
@@ -681,6 +741,7 @@ func (d *Daemon) build() (*session.Session, error) {
 		Exists:          func(p string) bool { _, err := os.Stat(root + p); return err == nil },
 		Transform:       bestof.transform(),
 		Weight:          bestof.weight(),
+		Played:          d.played,
 		Log:             d.o.Log,
 	})
 
@@ -839,9 +900,14 @@ func (d *Daemon) build() (*session.Session, error) {
 			if err == nil {
 				d.o.Log("favorite saved: %s", p)
 			}
+			// Zaparoo's Favorites too (MW, 2026-12-17: the favorites he
+			// looked for were Zaparoo's), in the background: Zaparoo may
+			// be slow or missing, and the game plays on meanwhile.
+			go d.zaparooFavorite(g)
 			return err
 		},
 		OnLaunch: func(g launch.Game) {
+			d.played.Add(g.Core, g.LaunchPath())
 			d.mu.Lock()
 			d.failed = ""
 			d.mu.Unlock()

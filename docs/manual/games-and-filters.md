@@ -6,7 +6,10 @@
 
 SAM picks a system, then a game on it, then the next system: **every system plays once
 before any repeats**, and never the same one twice in a row. With **No repeats**
-(`norepeat`, on by default) no game repeats until that system's list is used up. Prefer
+(`norepeat`, on by default) no game repeats until that system's list is used up, and SAM
+remembers what played when it stops and starts again (a button press, a settings change):
+a game that played lately waits until most of its system's list has had a turn, and a new
+start opens with a system that hasn't been on for a while. Prefer
 systems with big libraries to come up more often? Turn on **Weight cores by number of
 games** (`coreweight`).
 

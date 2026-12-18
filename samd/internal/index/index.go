@@ -479,3 +479,21 @@ func WriteFileAtomic(p string, data []byte) error {
 	}
 	return nil
 }
+
+// SystemID is the Zaparoo system ID of a SAM core ("nes" -> "NES",
+// "neogeo" -> "NeoGeo"), as Zaparoo Core names it in its library; "" when
+// the catalog has none.
+func SystemID(samID string) string {
+	lower := strings.ToLower(samID)
+	catID := samID
+	if alias, ok := sam.Aliases[lower]; ok {
+		if alias == nil {
+			return ""
+		}
+		catID = *alias
+	}
+	if c, err := catalog.Lookup(catID); err == nil {
+		return c.ID
+	}
+	return ""
+}

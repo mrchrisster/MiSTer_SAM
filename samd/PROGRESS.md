@@ -114,6 +114,9 @@ Build the ARM binary:
       are read. Static grace 60 s (disc load). MRA setname read with attributes (`<setname same_dir="1">`) for
       the mute target. In the default corelist; existing users switch it on under Cores.
       Tests: picker/laserdisc_test.go, launch TestLaunchLaserdisc. Hardware check pending (Christoph's MiSTer)
+- [x] MW's test (Dec 17): norepeat across sessions (picker.Played, /tmp/.SAM_played.json; every start was a fresh
+      picker, so a game came back a pick or two later); favorites also go to Zaparoo's Favorites (media.tags.update
+      user:favorite through its local API); a panic in a session is logged and ends that session, not samd
 
 ## In progress / next
 - [ ] Hardware: real attract run with samd daemon (sent to the device Dec 8 07:00 UTC)
