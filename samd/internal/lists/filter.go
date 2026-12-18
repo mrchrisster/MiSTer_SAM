@@ -27,6 +27,12 @@ type Filters struct {
 	Orientation     func(game string) string // horizontal, vertical or "" (unknown)
 	Arcade          bool
 	Amiga           bool // amiga: a ratings mode leaves out the demos, as main does
+	// AltTitle, when set, is a game's title where its file name is not
+	// one: a Neo Geo romset zupapa.zip is "Zupapa!" in romsets.xml. The
+	// ratings lists name titles, so without it kids mode kept only the
+	// romsets whose short name happened to be the title: one Neo Geo game,
+	// Zupapa, over and over (MW, 2026-12-18).
+	AltTitle func(game string) string
 }
 
 // Result says what the filters did, for the log.
@@ -106,14 +112,14 @@ func Apply(games []string, f Filters) Result {
 		if f.Amiga {
 			r.Games = withoutDemos(r.Games)
 		}
-		r.Games = kidsFilter(r.Games, f.Rated)
+		r.Games = kidsFilter(r.Games, f.Rated, f.AltTitle)
 		note("kids-safe ratings")
 	case "mature":
 		if f.Rated != nil {
 			if f.Amiga {
 				r.Games = withoutDemos(r.Games)
 			}
-			r.Games = matureFilter(r.Games, f.Rated)
+			r.Games = matureFilter(r.Games, f.Rated, f.AltTitle)
 			note("mature ratings")
 		}
 	}
@@ -241,22 +247,72 @@ func withoutDemos(in []string) []string {
 // exact titles (tools/kids_lists builds them): main matched a line anywhere
 // in the path, so "Legend" approved Final Fantasy Legend III and a word in
 // a folder name approved the whole folder.
-func kidsFilter(in, rated []string) []string {
+func kidsFilter(in, rated []string, alt func(string) string) []string {
 	ok := map[string]bool{}
 	for _, r := range nonBlank(rated) {
 		if !strings.HasPrefix(strings.TrimSpace(r), "#") {
 			ok[normTitle(r)] = true
+			if l := looseTitle(r); l != "~" {
+				ok[l] = true
+			}
 		}
 	}
 	seen := map[string]bool{}
 	return keep(in, func(g string) bool {
-		t := normTitle(Title(g))
-		if !ok[t] || seen[t] {
-			return false
+		for _, t := range titleKeys(g, alt) {
+			if ok[t] {
+				if seen[t] {
+					return false
+				}
+				seen[t] = true
+				return true
+			}
 		}
-		seen[t] = true
-		return true
+		return false
 	})
+}
+
+// titleKeys are the forms of a game's title a ratings list may name it by:
+// its file name's title, and with alt (a Neo Geo romset's title from
+// romsets.xml) that title, its parts around a colon ("Far East of Eden:
+// Kabuki Klash", "Top Hunter: Roddy & Cathy"), each also loosely (no
+// punctuation, "&" as "and": "Neo Mr. Do!", "Pochi and Nyaa").
+func titleKeys(g string, alt func(string) string) []string {
+	t := Title(g)
+	keys := []string{normTitle(t)}
+	var titles []string
+	if alt != nil {
+		if a := strings.TrimSpace(alt(g)); a != "" {
+			if i := strings.Index(a, " ("); i > 0 {
+				a = a[:i]
+			}
+			titles = append(titles, a)
+			if before, after, ok := strings.Cut(a, ":"); ok {
+				titles = append(titles, before, after)
+			}
+		}
+	}
+	for _, x := range titles {
+		keys = append(keys, normTitle(x))
+	}
+	keys = append(keys, looseTitle(t))
+	for _, x := range titles {
+		keys = append(keys, looseTitle(x))
+	}
+	return keys
+}
+
+// looseTitle is a title's letters and digits only, in lower case, with "&"
+// read as "and".
+func looseTitle(s string) string {
+	s = strings.ToLower(strings.ReplaceAll(s, "&", " and "))
+	var b strings.Builder
+	for _, c := range s {
+		if c >= 'a' && c <= 'z' || c >= '0' && c <= '9' {
+			b.WriteRune(c)
+		}
+	}
+	return "~" + b.String() // apart from the exact keys
 }
 
 // Title is a game's title: its file name (Stem) before " (" or " [".
@@ -279,7 +335,7 @@ func normTitle(s string) string {
 
 // matureFilter keeps games whose name contains a mature-list entry, ignoring
 // case, one per name.
-func matureFilter(in, rated []string) []string {
+func matureFilter(in, rated []string, alt func(string) string) []string {
 	var lower []string
 	for _, r := range nonBlank(rated) {
 		lower = append(lower, strings.ToLower(r))
@@ -287,6 +343,11 @@ func matureFilter(in, rated []string) []string {
 	seen := map[string]bool{}
 	return keep(in, func(g string) bool {
 		n := strings.ToLower(stem(g))
+		if alt != nil {
+			if a := alt(g); a != "" {
+				n = strings.ToLower(a)
+			}
+		}
 		for _, r := range lower {
 			if strings.Contains(n, r) {
 				if seen[n] {

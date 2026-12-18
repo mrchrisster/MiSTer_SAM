@@ -9,6 +9,7 @@ import (
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/cores"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/ini"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/lists"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/neogeo"
 )
 
 // Rating is the ratings mode: "no", "kids" or "mature". kids_safe=yes
@@ -59,6 +60,9 @@ func FiltersFromIni(v ini.Values, gamelistDir, ratedDir string) func(core string
 		if f.Arcade && f.ArcadeOrient != "" {
 			f.Orientation = lists.Orientations(gamelistDir).Lookup
 		}
+		if core == "neogeo" && rating != "no" {
+			f.AltTitle = neoTitles("")
+		}
 		if tagsErr == nil {
 			f.ExcludeCats = cats
 		} else {
@@ -79,6 +83,28 @@ func FiltersFromIni(v ini.Values, gamelistDir, ratedDir string) func(core string
 				lists.ReadLines(filepath.Join(gamelistDir, core+"_blacklist_custom.txt"))...)
 		}
 		return f
+	}
+}
+
+// neoTitles gives a Neo Geo romset (zupapa.zip, a Darksoft folder) its
+// title from romsets.xml ("Zupapa!"), as Main's browser shows it; the
+// ratings lists name titles. Each folder's xml is read once.
+func neoTitles(root string) func(game string) string {
+	byDir := map[string]neogeo.Sets{}
+	return func(game string) string {
+		if !neogeo.IsSetPath(game) {
+			return ""
+		}
+		dir := path.Dir(game)
+		sets, ok := byDir[dir]
+		if !ok {
+			sets = neogeo.For(root, game)
+			byDir[dir] = sets
+		}
+		if set, ok := sets.Lookup(neogeo.SetName(game)); ok {
+			return set.Title
+		}
+		return ""
 	}
 }
 
