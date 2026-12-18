@@ -855,6 +855,12 @@ func (d *Daemon) build() (*session.Session, error) {
 			}
 			return pk.Active()
 		},
+		Pool: func(core string) (int, int, bool) {
+			if mode == "m82" {
+				return 0, 0, false
+			}
+			return pk.Pool(core)
+		},
 		BeforeMenu: func() {
 			// A stop while a game still loads: wait for it a little, not the
 			// whole load, so quitting stays quick.
@@ -1141,6 +1147,12 @@ type StatusData struct {
 	NextCore     string `json:"next_core,omitempty"`
 	NextSystem   string `json:"next_system,omitempty"`
 	NextGame     string `json:"next_game,omitempty"`
+	// Pool / PoolTotal: while a game plays, how many games of its core
+	// the session's filters leave in play, of how many on its list
+	// (picker.Pool). Absent when unknown (M82, a video, the first arcade
+	// game before its list is built).
+	Pool      int `json:"pool,omitempty"`
+	PoolTotal int `json:"pool_total,omitempty"`
 }
 
 func (d *Daemon) status() StatusData {
@@ -1197,6 +1209,11 @@ func (d *Daemon) status() StatusData {
 		}
 		if st.Paused {
 			out.Paused, out.Remaining = true, int(st.Left.Seconds())
+		}
+		if st.Playing == "game" {
+			if n, of, ok := s.Pool(out.Core); ok {
+				out.Pool, out.PoolTotal = n, of
+			}
 		}
 		if p, ok := d.history.Previous(); ok {
 			out.PrevGame, out.PrevCore = p.Name, p.Core

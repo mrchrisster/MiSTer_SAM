@@ -27,6 +27,10 @@ It starts samd if it isn't running. Leaving the controller (`q`) leaves SAM runn
 - **Middle**: the game **Now playing**, its **System**, and when the **Next game**
   comes. While a commercial plays, a **Commercial** line above it says so, with the game
   it advertises.
+- After the system, how many of its games SAM can play: `1 of 273 games in play` when
+  filters (Kids Safe, a path filter, exclusions, the blacklist) leave out some of the
+  list, `273 games in play` when they leave out none. It turns yellow under 10 games and
+  red at 1, so a filter that leaves a system almost empty shows up right away.
 - **Input**: the last controllers connected or disconnected, and the last presses.
 - The last start or stop of SAM, and why.
 - **Earlier**: the last three games, newest first. A game skipped by

@@ -608,3 +608,44 @@ func TestControllerCommercialLabel(t *testing.T) {
 		t.Fatalf("no commercial label above Now playing:\n%s", out)
 	}
 }
+
+// The System line says how many games of the core are in play, of its
+// list, in yellow when few and red for one.
+func TestControllerPool(t *testing.T) {
+	for _, tc := range []struct {
+		n, of     int
+		want, esc string
+	}{
+		{1, 273, "Nintendo NES   1 of 273 games in play", "\x1b[1;31m1 of 273"},
+		{6, 273, "6 of 273 games in play", "\x1b[1;33m6 of 273"},
+		{250, 273, "250 of 273 games in play", "\x1b[33mNintendo NES\x1b[0m   250 of"},
+		{812, 812, "Nintendo NES   812 games in play", ""},
+		{1, 1, "1 game in play", "\x1b[1;31m1 game"},
+	} {
+		var sent []control.Request
+		c := &ctrl{call: fakeDaemon(&sent)}
+		c.refresh()
+		c.status.System, c.status.Playing = "Nintendo NES", "game"
+		c.status.Pool, c.status.PoolTotal = tc.n, tc.of
+		var b strings.Builder
+		c.render(&b, 24, 100, nil)
+		if out := b.String(); !strings.Contains(out, tc.want) {
+			t.Errorf("%d of %d: missing %q in\n%s", tc.n, tc.of, tc.want, out)
+		}
+		c.color = true
+		b.Reset()
+		c.render(&b, 24, 100, nil)
+		if out := b.String(); tc.esc != "" && !strings.Contains(out, tc.esc) {
+			t.Errorf("%d of %d: colour %q missing in %q", tc.n, tc.of, tc.esc, out)
+		}
+	}
+	// unknown: no count
+	var sent []control.Request
+	c := &ctrl{call: fakeDaemon(&sent)}
+	c.refresh()
+	var b strings.Builder
+	c.render(&b, 24, 100, nil)
+	if strings.Contains(b.String(), "in play") {
+		t.Errorf("a pool shown while unknown:\n%s", b.String())
+	}
+}

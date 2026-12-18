@@ -755,7 +755,15 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 				}
 				mid = append(mid, ad)
 			}
-			mid = append(mid, label("Now playing")+col("1", c.status.Game), label("System")+col("33", sys))
+			sysLine := label("System") + col("33", sys)
+			if t, code := poolText(c.status.Pool, c.status.PoolTotal); t != "" {
+				// ASCII only: the monitor also runs on consoles without UTF-8.
+				if code != "" {
+					t = col(code, t)
+				}
+				sysLine += "   " + t
+			}
+			mid = append(mid, label("Now playing")+col("1", c.status.Game), sysLine)
 			if c.status.Paused {
 				mid = append(mid, label("Paused")+col("33", clock(c.status.Remaining))+" left")
 			} else {
@@ -1022,4 +1030,34 @@ func cmdController() error {
 		}
 	}
 	return nil
+}
+
+// smallPool: a game pool this small shows in yellow on the System line
+// (one game in red), so a filter that leaves a system next to nothing
+// stands out (MW's kids mode played one Neo Geo game, 2026-12-18).
+const smallPool = 10
+
+// poolText is the System line's game pool, "1 of 273 games in play", or
+// "273 games in play" when the filters leave every game, with its colour
+// ("" for none); "" when samd does not know it.
+func poolText(n, of int) (text, code string) {
+	if of <= 0 {
+		return "", ""
+	}
+	games := "games"
+	if of == 1 {
+		games = "game"
+	}
+	if n >= of {
+		text = fmt.Sprintf("%d %s in play", of, games)
+	} else {
+		text = fmt.Sprintf("%d of %d %s in play", n, of, games)
+	}
+	switch {
+	case n <= 1:
+		code = "1;31"
+	case n < smallPool:
+		code = "1;33"
+	}
+	return text, code
 }

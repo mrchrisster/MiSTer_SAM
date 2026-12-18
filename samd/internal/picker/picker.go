@@ -115,6 +115,9 @@ type Picker struct {
 	playable map[string][]string // Playable's lists, built once a session
 
 	shown atomic.Pointer[[]string] // active, for readers on other goroutines
+
+	poolMu sync.Mutex
+	pools  map[string][2]int // core -> {in play, on the list}, for Pool
 }
 
 // ErrNoGames means no core in the corelist has a playable game.
@@ -560,7 +563,9 @@ func (p *Picker) Playable(core string) []string {
 	if l, ok := p.playable[core]; ok {
 		return l
 	}
-	l := lists.Apply(p.source(core), p.cfg.Filters(core)).Games
+	src := p.source(core)
+	l := lists.Apply(src, p.cfg.Filters(core)).Games
+	p.notePool(core, len(l), src)
 	if len(l) > 0 {
 		// An empty list may be a scan that has not finished: try again.
 		if p.playable == nil {
@@ -576,7 +581,9 @@ func (p *Picker) sessionList(core string) []string {
 	if l := p.session[core]; len(l) > 0 {
 		return l
 	}
-	r := lists.Apply(p.source(core), p.cfg.Filters(core))
+	src := p.source(core)
+	r := lists.Apply(src, p.cfg.Filters(core))
+	p.notePool(core, len(r.Games), src)
 	for _, n := range r.Notes {
 		p.cfg.Log("%s: %s", core, n)
 	}
@@ -592,6 +599,39 @@ func (p *Picker) sessionList(core string) []string {
 	p.session[core] = games
 	p.cfg.Log("%s: %d games in the shuffle list", core, len(games))
 	return games
+}
+
+// notePool keeps a core's pool for Pool: the games the filters left of
+// its source list. An empty source (a scan not finished) says nothing.
+func (p *Picker) notePool(core string, inPlay int, src []string) {
+	total := 0
+	for _, g := range src {
+		if strings.TrimSpace(g) != "" {
+			total++
+		}
+	}
+	if total == 0 {
+		return
+	}
+	p.poolMu.Lock()
+	defer p.poolMu.Unlock()
+	if p.pools == nil {
+		p.pools = map[string][2]int{}
+	}
+	p.pools[core] = [2]int{inPlay, total}
+}
+
+// Pool is a core's game pool this session: the games its filters (rating,
+// path filter, exclusions, blacklist) leave in play, and the games on its
+// list before them (the full list, or the session's source: a category,
+// best-of). Games norepeat has used up still count as in play. ok is false
+// until the core's list has been filtered this session. Safe to call while
+// the session picks.
+func (p *Picker) Pool(core string) (inPlay, total int, ok bool) {
+	p.poolMu.Lock()
+	defer p.poolMu.Unlock()
+	v, ok := p.pools[core]
+	return v[0], v[1], ok
 }
 
 func (p *Picker) pickGame(core string) (Pick, error) {

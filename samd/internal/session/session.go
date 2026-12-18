@@ -112,6 +112,10 @@ type Config struct {
 	// the controller.
 	Corelist []string
 	Cores    func() []string
+	// Pool, when set, is a core's game pool: the games the filters leave
+	// in play and the games on its list before them; ok false until the
+	// core's list has been filtered this session.
+	Pool func(core string) (inPlay, total int, ok bool)
 	// Music, when set, is the background music's state for the controller:
 	// what plays, or "on" when the player names nothing.
 	Music func() string
@@ -361,6 +365,14 @@ func (s *Session) Cores() (corelist, active []string) {
 		active = s.cfg.Cores()
 	}
 	return s.cfg.Corelist, active
+}
+
+// Pool is a core's game pool (Config.Pool); ok false when unknown.
+func (s *Session) Pool(core string) (inPlay, total int, ok bool) {
+	if s.cfg.Pool == nil || core == "" {
+		return 0, 0, false
+	}
+	return s.cfg.Pool(core)
 }
 
 func (s *Session) setStatus(st Status) {

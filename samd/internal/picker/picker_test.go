@@ -692,3 +692,23 @@ func TestNorepeatAcrossRefill(t *testing.T) {
 		prev = pk.Path
 	}
 }
+
+// Pool says how many of a core's games the filters leave, of its list, once
+// the list is filtered; norepeat's used-up games still count.
+func TestPool(t *testing.T) {
+	store := MemStore{"nes": {"/g/USA/a.nes", "/g/EU/b.nes", "/g/USA/c.nes", ""}}
+	p := testPicker(Config{Corelist: []string{"nes"}, Store: store, Norepeat: true,
+		Filters: func(string) lists.Filters { return lists.Filters{PathFilter: "/USA/"} }})
+	if _, _, ok := p.Pool("nes"); ok {
+		t.Fatal("a pool before any list was filtered")
+	}
+	if _, err := p.Next(); err != nil {
+		t.Fatal(err)
+	}
+	if n, of, ok := p.Pool("nes"); !ok || n != 2 || of != 3 {
+		t.Fatalf("pool %d of %d (%v), want 2 of 3", n, of, ok)
+	}
+	if _, _, ok := p.Pool("snes"); ok {
+		t.Fatal("a pool for a core not in play")
+	}
+}
