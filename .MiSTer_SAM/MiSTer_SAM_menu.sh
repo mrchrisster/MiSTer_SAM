@@ -1362,7 +1362,7 @@ function menu_keysetup() {
 # names (Cross, Circle... on a PlayStation pad) for a pad never defined in
 # MiSTer. samd reads the file again within seconds. Motion sensors and
 # touchpads are not listed ("samd joy pads" lists what SAM reads).
-declare -A pad_fn_label=([start]="Play this game" [next]="Next game" [prev]="Back to the game before"
+declare -gA pad_fn_label=([start]="Play this game" [next]="Next game" [prev]="Back to the game before"
   [ignore]="Ignore this game and skip" [mute]="Mute / unmute" [favorite]="Add this game to Favorites")
 pad_fns=(start next prev ignore mute favorite)
 
