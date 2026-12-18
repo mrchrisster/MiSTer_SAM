@@ -587,3 +587,24 @@ func TestControllerFavoriteTag(t *testing.T) {
 		t.Fatalf("event %q", event)
 	}
 }
+
+// A commercial is labelled as one above Now playing, with the game it
+// advertises; a game is not.
+func TestControllerCommercialLabel(t *testing.T) {
+	var sent []control.Request
+	c := &ctrl{call: fakeDaemon(&sent)}
+	c.refresh()
+	var b strings.Builder
+	c.render(&b, 24, 80, nil)
+	if strings.Contains(b.String(), "Commercial") {
+		t.Fatalf("a game labelled a commercial:\n%s", b.String())
+	}
+	c.status.Playing, c.status.AdGame, c.status.Game = "commercial", "Metroid", "Metroid TV spot"
+	b.Reset()
+	c.render(&b, 24, 80, nil)
+	out := b.String()
+	ad, now := strings.Index(out, "Commercial"), strings.Index(out, "Now playing")
+	if ad < 0 || now < 0 || ad > now || !strings.Contains(out[ad:now], "for ") || !strings.Contains(out[ad:now], "Metroid") {
+		t.Fatalf("no commercial label above Now playing:\n%s", out)
+	}
+}

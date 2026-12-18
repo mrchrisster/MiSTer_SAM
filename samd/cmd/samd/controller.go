@@ -746,6 +746,15 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 				sys = strings.ToUpper(c.status.Core)
 			}
 			label := func(l string) string { return col("36", fmt.Sprintf("%-14s", l)) }
+			if c.status.Playing == "commercial" {
+				// A commercial says so above its title, with the game it
+				// advertises when samd knows it.
+				ad := col("1;35", fmt.Sprintf("%-14s", "Commercial"))
+				if c.status.AdGame != "" {
+					ad += "for " + col("1", c.status.AdGame)
+				}
+				mid = append(mid, ad)
+			}
 			mid = append(mid, label("Now playing")+col("1", c.status.Game), label("System")+col("33", sys))
 			if c.status.Paused {
 				mid = append(mid, label("Paused")+col("33", clock(c.status.Remaining))+" left")
