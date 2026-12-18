@@ -220,6 +220,26 @@ func (p *Picker) next(want string) (Pick, error) {
 				return Pick{}, p.noGames()
 			}
 			core = p.pickCore()
+			if p.onlyRecentTitles(core) {
+				// Every game this system has left was just on from another
+				// system (Home Alone, on seven Christmas lists): another
+				// system first, if one has something else; this one keeps
+				// its turn.
+				var other []string
+				for _, from := range [][]string{p.rotation, p.active} {
+					for _, c := range from {
+						if c != core && c != p.last && !p.onlyRecentTitles(c) {
+							other = append(other, c)
+						}
+					}
+					if len(other) > 0 {
+						break
+					}
+				}
+				if len(other) > 0 {
+					core = other[p.cfg.Rand.IntN(len(other))]
+				}
+			}
 			if p.building.Load() && !p.loadedCore(core) {
 				// While the background builds run, a core whose list
 				// isn't built yet would wait for its scan (on the office
@@ -243,6 +263,25 @@ func (p *Picker) next(want string) (Pick, error) {
 		}
 	}
 	return Pick{}, p.noGames()
+}
+
+// onlyRecentTitles reports a core whose shuffle list, already filled, holds
+// only titles played lately on any system.
+func (p *Picker) onlyRecentTitles(core string) bool {
+	if !p.cfg.Norepeat || p.cfg.Played == nil {
+		return false
+	}
+	l := p.session[core]
+	if len(l) == 0 {
+		return false
+	}
+	recent := p.cfg.Played.recentTitles(TitleGap, core)
+	for _, g := range l {
+		if !recent[Title(g)] {
+			return false
+		}
+	}
+	return true
 }
 
 // noGames is ErrNoGames with why each core dropped out, in corelist
@@ -558,6 +597,15 @@ func (p *Picker) sessionList(core string) []string {
 func (p *Picker) pickGame(core string) (Pick, error) {
 	c, _ := cores.Get(core)
 	for try := 0; try < p.cfg.Retries; try++ {
+		if p.onlyRecentTitles(core) {
+			// What's left was just on from other systems: a new round,
+			// those wait for the one after.
+			left := p.session[core]
+			delete(p.session, core)
+			if l := p.sessionList(core); len(l) == 0 || p.onlyRecentTitles(core) {
+				p.session[core] = left
+			}
+		}
 		l := p.sessionList(core)
 		if len(l) == 0 {
 			if _, own := p.cfg.Sources[core]; !own && len(p.master(core)) == 0 {
@@ -573,6 +621,15 @@ func (p *Picker) pickGame(core string) (Pick, error) {
 			// The list was just refilled and drew the game that played
 			// last: a short list (two Favorites) showed it twice in a row.
 			i = (i + 1 + p.cfg.Rand.IntN(len(l)-1)) % len(l)
+		}
+		if p.cfg.Norepeat && p.cfg.Played != nil && len(l) > 1 {
+			// A title another system showed lately (Home Alone on seven
+			// Christmas lists) waits, while this system has other games.
+			recent := p.cfg.Played.recentTitles(TitleGap, core)
+			for n := 0; n < len(l) && recent[Title(l[i])]; n++ {
+				i = (i + 1) % len(l)
+			}
+			// all recent: the loop came round to the first draw
 		}
 		game := l[i]
 		if p.cfg.Norepeat {

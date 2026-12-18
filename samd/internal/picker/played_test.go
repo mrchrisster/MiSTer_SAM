@@ -80,3 +80,49 @@ func TestPlayedFile(t *testing.T) {
 		t.Fatal("a one-game list must keep its game")
 	}
 }
+
+// Christoph, 2026-12-18: Home Alone kept coming back from one Christmas
+// list after another; each system's norepeat can't see the others.
+func TestTitleWaitsAcrossSystems(t *testing.T) {
+	store := MemStore{}
+	cl := []string{"nes", "snes", "gb", "genesis"}
+	ext := map[string]string{"nes": ".nes", "snes": ".sfc", "gb": ".gb", "genesis": ".md"}
+	for _, c := range cl {
+		e := ext[c]
+		store[c] = []string{"/g/" + c + "/Home Alone (USA)" + e}
+		for _, o := range "ABCDEFG" {
+			store[c] = append(store[c], "/g/"+c+"/Other "+string(o)+" "+c+e)
+		}
+	}
+	for _, withPlayed := range []bool{true, false} {
+		played := LoadPlayed("")
+		cfg := Config{Corelist: cl, Store: store, Norepeat: true, Exists: func(string) bool { return true }, Rand: rand.New(rand.NewPCG(3, 4))}
+		if withPlayed {
+			cfg.Played = played
+		}
+		p := New(cfg)
+		last, minGap := -100, 1000
+		for i := 0; i < 128; i++ {
+			pk, err := p.Next()
+			if err != nil {
+				t.Fatal(err)
+			}
+			played.Add(pk.Core, pk.Path)
+			if Title(pk.Path) == "home alone" {
+				if i-last < minGap {
+					minGap = i - last
+				}
+				last = i
+			}
+		}
+		t.Logf("played=%v: Home Alone at least %d games apart", withPlayed, minGap)
+		// 32 games in all, 4 of them Home Alone: with the title rule they
+		// spread out; each system still plays its whole list
+		if withPlayed && minGap < 5 {
+			t.Errorf("Home Alone %d games apart", minGap)
+		}
+	}
+	if Title("/media/fat/games/GBA/Polar Express, The (USA) [!].gba") != "polar express, the" {
+		t.Fatal(Title("/media/fat/games/GBA/Polar Express, The (USA) [!].gba"))
+	}
+}

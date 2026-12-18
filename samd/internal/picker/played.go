@@ -3,7 +3,9 @@ package picker
 import (
 	"encoding/json"
 	"os"
+	"path"
 	"path/filepath"
+	"strings"
 	"sync"
 )
 
@@ -21,7 +23,15 @@ type Played struct {
 	path  string
 	Games map[string][]string `json:"games"`
 	Cores []string            `json:"cores"`
+	// Titles are "core<tab>title" of the games in order: Home
+	// Alone is on seven systems' Christmas lists, and each system's own
+	// norepeat let it come back from the next one (Christoph, 2026-12-18).
+	Titles []string `json:"titles"`
 }
+
+// TitleGap is how many games play before a title comes back from another
+// system, when a system has another game to show instead.
+const TitleGap = 25
 
 // PlayedGames is how many games of a core Played keeps; PlayedCores how
 // many cores.
@@ -44,6 +54,7 @@ func LoadPlayed(path string) *Played {
 				h.Games = f.Games
 			}
 			h.Cores = f.Cores
+			h.Titles = f.Titles
 		}
 	}
 	return h
@@ -66,6 +77,12 @@ func (h *Played) Add(core, game string) {
 	h.Cores = append(h.Cores, core)
 	if len(h.Cores) > PlayedCores {
 		h.Cores = append([]string(nil), h.Cores[len(h.Cores)-PlayedCores:]...)
+	}
+	if t := Title(game); t != "" {
+		h.Titles = append(h.Titles, core+"\t"+t)
+		if len(h.Titles) > PlayedCores {
+			h.Titles = append([]string(nil), h.Titles[len(h.Titles)-PlayedCores:]...)
+		}
 	}
 	h.save()
 }
@@ -98,6 +115,41 @@ func (h *Played) recentGames(core string, n int) map[string]bool {
 		out[g[i]] = true
 	}
 	return out
+}
+
+// recentTitles is the titles of the last n games played on systems other
+// than core (its own repeats are norepeat's).
+func (h *Played) recentTitles(n int, core string) map[string]bool {
+	out := map[string]bool{}
+	if h == nil {
+		return out
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for i := len(h.Titles) - 1; i >= 0 && i >= len(h.Titles)-n; i-- {
+		if c, t, ok := strings.Cut(h.Titles[i], "\t"); ok && c != core {
+			out[t] = true
+		}
+	}
+	return out
+}
+
+// Title is a game's title for telling the same game on two systems apart
+// from two games: the file name without its folder, extension and the
+// tags in brackets, in lower case. "/games/NES/Home Alone (USA).nes" and
+// "/games/GB/Home Alone (USA, Europe).gb" are both "home alone".
+func Title(game string) string {
+	if game == "" {
+		return ""
+	}
+	base := path.Base(game)
+	if i := strings.LastIndex(base, "."); i > 0 {
+		base = base[:i]
+	}
+	if i := strings.IndexAny(base, "(["); i > 0 {
+		base = base[:i]
+	}
+	return strings.ToLower(strings.Join(strings.Fields(base), " "))
 }
 
 // recentCores is the last n different cores played, newest first.
