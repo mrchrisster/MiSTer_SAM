@@ -567,6 +567,8 @@ func TestVideoTitle(t *testing.T) {
 		{"/x/Nintendo Power Pad for NES (1988) TV Commercial.mp4", "Nintendo Power Pad for NES (1988)", "Commercial"},
 		{"/x/my holiday.mkv", "my holiday", "Video"},
 		{"/x/TurboDuo-Promotional Video - SimEarth.avi", "Promotional Video - SimEarth", "TurboDuo commercial"},
+		{"/x/7-UP, Spot Promotion commercial.mp4", "7-UP, Spot Promotion", "Commercial"},
+		{"/x/32X-Doom.mp4", "Doom", "32X commercial"},
 	} {
 		if title, label := VideoTitle(c[0]); title != c[1] || label != c[2] {
 			t.Errorf("%s: %q %q", c[0], title, label)

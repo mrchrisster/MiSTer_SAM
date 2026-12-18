@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/cores"
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/launch"
@@ -1200,7 +1201,9 @@ func VideoTitle(file string) (title, label string) {
 	label = "Video"
 	if pre, rest, ok := strings.Cut(name, "-"); ok {
 		pre, rest = strings.TrimSpace(pre), strings.TrimSpace(rest)
-		if pre != "" && rest != "" && len(pre) <= 12 && !strings.Contains(pre, " ") {
+		// A system name has a letter ("N64", "32X"); "7-UP, Spot..." has
+		// no system prefix (the office MiSTer's test, 2026-12-18).
+		if pre != "" && rest != "" && len(pre) <= 12 && !strings.Contains(pre, " ") && strings.IndexFunc(pre, unicode.IsLetter) >= 0 {
 			label, name = pre+" commercial", rest
 		}
 	}
