@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// SetCustom puts one pad's buttons (start, next, prev, ignore, mute) into
+// SetCustom puts one pad's buttons (start, next, prev, ignore, mute, favorite) into
 // dir/sam_controllers.custom.json, keeping every other entry as it is.
 // An entry there wins over MiSTer's definition for that pad, so the menu
 // always writes Start and Next with it.
@@ -74,13 +74,14 @@ func editCustom(dir string, edit func(map[string]json.RawMessage) error) error {
 const KeyboardID = "keyboard"
 
 // DefaultKeys are the keyboard's SAM keys when the user set none: the SAM
-// controller's (Enter or P plays, N skips, B goes back, I ignores, M mutes).
+// controller's (Enter or P plays, N skips, B goes back, I ignores, M mutes,
+// F adds the game to Favorites).
 func DefaultKeys() map[string]string {
-	return map[string]string{"start": "Enter,P", "next": "N", "prev": "B", "ignore": "I", "mute": "M"}
+	return map[string]string{"start": "Enter,P", "next": "N", "prev": "B", "ignore": "I", "mute": "M", "favorite": "F"}
 }
 
 // keyActions turns an action name into the keyboard activity text.
-var keyActions = map[string]string{"start": "Start", "next": "Next", "prev": "Prev", "ignore": "Ignore", "mute": "Mute"}
+var keyActions = map[string]string{"start": "Start", "next": "Next", "prev": "Prev", "ignore": "Ignore", "mute": "Mute", "favorite": "Favorite"}
 
 // LoadKeys returns the keyboard's SAM keys, key name (as NewKey names
 // keys: "Enter", "P", "F1", "Up") -> activity text, from the custom file's
@@ -94,17 +95,20 @@ func LoadKeys(dir string) map[string]string {
 		if json.Unmarshal(b, &m) == nil {
 			if e, ok := m[KeyboardID]; ok && e.Keys != nil {
 				set = e.Keys
-				// Keys saved before Mute existed: M mutes, unless it
-				// already does something else.
-				if _, has := set["mute"]; !has {
+				// Keys saved before Mute and Favorites existed: M mutes
+				// and F favorites, unless the key already does something.
+				for act, key := range map[string]string{"mute": "M", "favorite": "F"} {
+					if _, has := set[act]; has {
+						continue
+					}
 					free := true
 					for _, list := range set {
 						for _, k := range strings.Split(list, ",") {
-							free = free && strings.TrimSpace(k) != "M"
+							free = free && strings.TrimSpace(k) != key
 						}
 					}
 					if free {
-						set["mute"] = "M"
+						set[act] = key
 					}
 				}
 			}

@@ -91,3 +91,14 @@ func TestMuteKey(t *testing.T) {
 		t.Error("mute set to no key still mutes")
 	}
 }
+
+func TestFavoriteKey(t *testing.T) {
+	dir := t.TempDir()
+	if LoadKeys(dir)["F"] != "Favorite" {
+		t.Error("F does not favorite by default")
+	}
+	os.WriteFile(dir+"/sam_controllers.custom.json", []byte(`{"keyboard":{"name":"Keyboard","keys":{"start":"Enter","next":"F"}}}`), 0o644)
+	if k := LoadKeys(dir); k["F"] != "Next" || k["M"] != "Mute" {
+		t.Errorf("old keys: %v", k)
+	}
+}

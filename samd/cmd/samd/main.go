@@ -58,7 +58,7 @@ func main() {
 	switch os.Args[1] {
 	case "daemon":
 		err = cmdDaemon(os.Args[2:])
-	case "start", "stop", "next", "skip", "prev", "previous", "back", "play", "playcurrent", "ignore", "pause", "status", "ping", "reload":
+	case "start", "stop", "next", "skip", "prev", "previous", "back", "play", "playcurrent", "ignore", "pause", "favorite", "status", "ping", "reload":
 		os.Exit(cmdClient(os.Args[1], os.Args[2:]))
 	case "find":
 		os.Exit(cmdFind(strings.Join(os.Args[2:], " ")))
@@ -106,7 +106,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: samd daemon [-v] | start|stop|next|prev|play|ignore|pause|reload|status [core] | find WORDS | launch CORE PATH | controller | watch [-dry-run] [-v] | index [samindex flags] | devices | joy id|button /dev/input/jsN [seconds] | joy keys [set start=Enter,P next=N prev=B ignore=I mute=M | reset] | joy all [labels | set start=Start next=Select [prev=L] [ignore=R] [mute=Y] | reset] | joy pads | joy labels /dev/input/jsN | joy get ID | joy set ID NAME start=N next=N [prev=N] [ignore=N] [mute=N] | joy unset ID | version")
+	fmt.Fprintln(os.Stderr, "usage: samd daemon [-v] | start|stop|next|prev|play|ignore|pause|reload|status [core] | find WORDS | launch CORE PATH | controller | watch [-dry-run] [-v] | index [samindex flags] | devices | joy id|button /dev/input/jsN [seconds] | joy keys [set start=Enter,P next=N prev=B ignore=I mute=M favorite=F | reset] | joy all [labels | set start=Start next=Select [prev=L] [ignore=R] [mute=Y] [favorite=X] | reset] | joy pads | joy labels /dev/input/jsN | joy get ID | joy set ID NAME start=N next=N [prev=N] [ignore=N] [mute=N] [favorite=N] | joy unset ID | version")
 	os.Exit(2)
 }
 
@@ -398,7 +398,7 @@ func cmdJoySet(args []string) error {
 			return fmt.Errorf("bad button %q", kv)
 		}
 		switch k {
-		case "start", "next", "prev", "ignore", "mute":
+		case "start", "next", "prev", "ignore", "mute", "favorite":
 			buttons[k] = n
 		default:
 			return fmt.Errorf("unknown action %q", k)
@@ -551,7 +551,7 @@ func cmdJoyKeys(args []string) error {
 		for k, t := range input.LoadKeys(dir) {
 			byAct[t] = append(byAct[t], k)
 		}
-		for _, a := range [][2]string{{"start", "Start"}, {"next", "Next"}, {"prev", "Prev"}, {"ignore", "Ignore"}, {"mute", "Mute"}} {
+		for _, a := range [][2]string{{"start", "Start"}, {"next", "Next"}, {"prev", "Prev"}, {"ignore", "Ignore"}, {"mute", "Mute"}, {"favorite", "Favorite"}} {
 			ks := byAct[a[1]]
 			sort.Strings(ks)
 			fmt.Printf("%s\t%s\n", a[0], strings.Join(ks, ","))

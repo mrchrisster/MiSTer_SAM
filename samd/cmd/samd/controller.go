@@ -148,6 +148,8 @@ func (c *ctrl) key(k string) {
 		c.do("ignore")
 	case "m":
 		c.do("sound")
+	case "f":
+		c.do("favorite")
 	case "+", "=":
 		c.doArg("volume", "up")
 	case "-", "_":
@@ -876,7 +878,7 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 		if c.status.Muted {
 			mute = "unmute"
 		}
-		help := keys("n", "next", "b", "back", "p", "play", "space", "pause", "i", "ignore", "s", "search", "m", mute, "+/-", "volume", "x", startStop, "d", "debug", "q", "quit")
+		help := keys("n", "next", "b", "back", "p", "play", "space", "pause", "i", "ignore", "s", "search", "m", mute, "f", "favorite", "+/-", "volume", "x", startStop, "d", "debug", "q", "quit")
 		if c.note != "" && c.debug {
 			// Outside debug the result shows under the state at the top.
 			help += "  " + col("33", "["+c.note+"]")
