@@ -101,5 +101,10 @@
   "Genesis-X-Men 2 Clone Wars Magneto.avi": "X-Men 2",
   "Genesis-Zero Tolerance Don't Forget To Ketchup.avi": "Zero Tolerance",
   "Genesis-Zombies Ate My Neighbors Pizza Guy.avi": "Zombies Ate My",
-  "Genesis-ZOOP Killer Of Time.avi": "ZOOP"
+  "Genesis-ZOOP Killer Of Time.avi": "ZOOP",
+	"Disney's Aladdin for SEGA Genesis (1993) TV Commercial.mp4": "Aladdin",
+	"Genesis-MTV's Beavis and Butt-Head.mp4": "Beavis and Butt-Head",
+	"SEGA Genesis and Streets of Rage 2 (1993) TV Commercial.mp4": "Streets of Rage 2",
+	"SEGA Genesis (1989) TV Commercial 1.mp4": "Altered Beast",
+	"SEGA Genesis (1989) TV Commercial 2.mp4": "Altered Beast"
 }

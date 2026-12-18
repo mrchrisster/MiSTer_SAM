@@ -3,5 +3,9 @@
 	"TurboDuo-Promotional Video - Bonk's Adventure.avi": "Bonk's Adventure",
 	"TurboDuo-Promotional Video - Super System Card.avi": "(USA",
 	"TurboGrafx-16 (1992) TVC.avi": "New Adventure Island",
-	"TurboGrafx-16 and Keith Courage in Alpha Zones (1989) TVC.avi": "Keith Courage in Alpha Zones (USA"
+	"TurboGrafx-16 and Keith Courage in Alpha Zones (1989) TVC.avi": "Keith Courage in Alpha Zones (USA",
+	"PC Genjin for PC Engine (1989) TV Commercial 1.mp4": "Bonk's Adventure\\|PC Genjin (",
+	"PC Genjin for PC Engine (1989) TV Commercial 2.mp4": "Bonk's Adventure\\|PC Genjin (",
+	"PC Gengin 2 for PC Engine (1990) TV Commercial.mp4": "Bonk's Revenge\\|PC Genjin 2",
+	"New Adventure Island for PC Engine (1992) TV Commercial (1992).mp4": "New Adventure Island"
 }

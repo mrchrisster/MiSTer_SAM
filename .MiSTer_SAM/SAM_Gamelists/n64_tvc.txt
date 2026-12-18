@@ -99,5 +99,10 @@
 	"N64-Waialae Country Club True Golf Classics  1.avi": "Waialae Country Club - True Golf Classics",
 	"N64-Waialae Country Club True Golf Classics.avi": "Waialae Country Club - True Golf Classics",
 	"N64-Wayne Gretzky's 3D Hockey '98.avi": "Wayne Gretzky's 3D Hockey '98",
-	"N64-Yoshi's Story.avi": "Yoshi's Story"
+	"N64-Yoshi's Story.avi": "Yoshi's Story",
+	"N64-Banjo-Kazooie & Keebler Magic Puzzle Piece.mp4": "Banjo-Kazooie",
+	"Paper Mario for Nintendo 64 (2001) TV Commercial.mp4": "Paper Mario",
+	"Super Mario 64 (1996) \"got milk?\" TV Commercial.mp4": "Super Mario 64",
+	"Super Mario 64 and Nintendo 64 (1996) TV Commercial.mp4": "Super Mario 64",
+	"Taco Bell, Promotion for Nintendo 64 (1997) TV Commercial.mp4": "Super Mario 64"
 }

@@ -46,5 +46,10 @@
 	"Nintendo Game Boy Camera (1998) TVC.avi": "Camera (USA\\|Camera Gold (USA",
 	"Nintendo Game Boy and Tetris (1989) TVC.avi": "Tetris (Wor",
 	"Super Mario Land for Game Boy (1989) TVC.avi": "Super Mario Land",
-	"Walmart, Nintendo Game Boy (1991) TVC.avi": "Radar Mission (US\\|Foot Clan (US"
+	"Walmart, Nintendo Game Boy (1991) TVC.avi": "Radar Mission (US\\|Foot Clan (US",
+	"GB-7 up, Toys R Us & Game Boy Spot The Video Game.mp4": "The Cool Adventure (USA)\\|Spot - The Video Game (USA)",
+	"GB-Children's Palace & Game Boy.mp4": "(World\\|(USA",
+	"GB-F-1 Race & Game Boy Four Player Adapter Your Power To Go!.mp4": "F-1 Race (World)",
+	"GB-Game Boy Games & Game Boy in Wal-Mart.mp4": "Radar Mission (US\\|Foot Clan (US",
+	"GB-Pokémon Red and Blue Game Link Cable.mp4": "Pokemon - Red Version (USA,\\|Pokemon - Blue Version (US"
 }
