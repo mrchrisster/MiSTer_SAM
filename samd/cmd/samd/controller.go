@@ -161,8 +161,6 @@ func (c *ctrl) key(k string) {
 		} else {
 			c.do("start")
 		}
-	case " ":
-		c.do("pause")
 	case "s", "/":
 		c.searching, c.query, c.results, c.sel, c.searched, c.findErr = true, "", nil, 0, "", ""
 		if c.warm != nil {
@@ -693,7 +691,7 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 	case !c.running:
 		line(" SAM  samd is not running")
 	case c.status.Active && c.status.Paused:
-		line(fmt.Sprintf(" SAM  paused   %s  %s    %d s left (space resumes)", strings.ToUpper(c.status.Core), c.status.Game, c.status.Remaining))
+		line(fmt.Sprintf(" SAM  paused   %s  %s    %d s left", strings.ToUpper(c.status.Core), c.status.Game, c.status.Remaining))
 	case c.status.Active:
 		line(fmt.Sprintf(" SAM  playing  %s  %s    next in %d s", strings.ToUpper(c.status.Core), c.status.Game, c.status.Remaining))
 	default:
@@ -750,7 +748,7 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 			label := func(l string) string { return col("36", fmt.Sprintf("%-14s", l)) }
 			mid = append(mid, label("Now playing")+col("1", c.status.Game), label("System")+col("33", sys))
 			if c.status.Paused {
-				mid = append(mid, label("Paused")+col("33", clock(c.status.Remaining))+" left (space resumes)")
+				mid = append(mid, label("Paused")+col("33", clock(c.status.Remaining))+" left")
 			} else {
 				mid = append(mid, label("Next game in")+col("32", clock(c.status.Remaining)))
 			}
@@ -893,7 +891,7 @@ func (c *ctrl) render(w io.Writer, rows, cols int, logLines []string) {
 		if c.status.Muted {
 			mute = "unmute"
 		}
-		help := keys("n", "next", "b", "back", "p", "play", "space", "pause", "i", "ignore", "s", "search", "m", mute, "f", "favorite", "+/-", "volume", "x", startStop, "d", "debug", "q", "quit")
+		help := keys("n", "next", "b", "back", "p", "play", "i", "ignore", "s", "search", "m", mute, "f", "favorite", "+/-", "volume", "x", startStop, "d", "debug", "q", "quit")
 		if c.note != "" && c.debug {
 			// Outside debug the result shows under the state at the top.
 			help += "  " + col("33", "["+c.note+"]")

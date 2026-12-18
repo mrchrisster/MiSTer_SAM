@@ -41,21 +41,14 @@ It starts samd if it isn't running. Leaving the controller (`q`) leaves SAM runn
 | `n` | **Next** game |
 | `b` | **Back** to the previous game. Again for one more, up to 20 games |
 | `p` | **Play** this game: SAM ends and the game stays on, with sound |
-| `space` | **Pause** the game timer, so the game stays on screen. Again to resume |
 | `i` | **Ignore** this game for good, and skip it |
 | `s` or `/` | **Search** your games (below) |
 | `m` | **Mute** or **unmute** the games, until SAM stops (your settings stay as they are) |
+| `f` | Add this game to **Favorites**; SAM keeps going |
 | `+` / `-` | The MiSTer's **volume** up or down |
 | `x` | **Stop** SAM (the MiSTer menu loads), or **start** it when it isn't running |
 | `d` | **Debug**: switch between this view and SAM's full log |
 | `q` | **Quit** the controller. SAM keeps running |
-
-## Paused
-
-Press `space` and the timer stops: the game keeps running its attract mode as long as
-you like. The middle of the screen says how much time was left.
-
-![SAM paused](../images/ctl_paused.png)
 
 ## Searching your games
 

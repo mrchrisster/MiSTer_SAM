@@ -110,7 +110,7 @@ bash, Python and tmux helpers. You get the same SAM, with a lot more polish:
 - **Faster and lighter**: one process, a fraction of a percent of the ARM CPU,
   nothing written to the SD card while SAM plays.
 - **The SAM controller**: a full-screen view of what is playing, with keys to skip,
-  go back, pause, ignore and search your whole library ([more](docs/manual/controller.md)).
+  go back, ignore, favorite and search your whole library ([more](docs/manual/controller.md)).
 - **Previous game**: went past something good? Go back to it, up to 20 games.
 - **Music, built in**: your own files, soundtrack folders or internet radio over the
   games, with volume and mute keys in the controller ([more](docs/manual/music.md)).

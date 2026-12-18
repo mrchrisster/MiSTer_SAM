@@ -59,7 +59,7 @@ first one takes a moment to download; after that, the next is always ready.
 | **Start** | Play the advertised game now: SAM ends and the game is yours |
 | Anything else | SAM stops and the MiSTer menu comes back |
 
-Pause and Previous game wait until the game is on. Commercials follow your **mute**
+Previous game waits until the game is on. Commercials follow your **mute**
 setting, like games (muted by default; set Mute to *No* to hear the jingles).
 Background music pauses during a commercial and resumes after.
 

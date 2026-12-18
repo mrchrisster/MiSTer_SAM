@@ -14,7 +14,7 @@ from your phone.
 |---|---|---|
 | 🚀 | [Install and first run](getting-started.md) | Install, what happens next, starting and stopping, updating, resetting |
 | 🧭 | [The SAM menu](menu.md) | Every part of the menu, with screenshots; the menu on a CRT |
-| 🎮 | [The SAM controller](controller.md) | The full-screen "now playing" view: skip, go back, pause, ignore, search |
+| 🎮 | [The SAM controller](controller.md) | The full-screen "now playing" view: skip, go back, ignore, favorite, search |
 | 📺 | [TV Commercials](commercials.md) | Commercials, then the game they advertise. Video settings, downloads, the SD card |
 | 🐐 | [GOAT mode](goat.md) | The Greatest Of All Time attract modes, and your own list |
 | 🏆 | [Best of mode](bestof.md) | Only the top games of each system: top 100, 50, 20 or 10 by library size |
