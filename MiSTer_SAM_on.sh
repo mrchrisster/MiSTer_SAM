@@ -1335,27 +1335,35 @@ function samd_h264_player() {
 	local dir="${h264_player%/*}"
 	[ -x "${h264_player}" ] || return 0
 	[ "$(cat "${dir}/sam_build.txt" 2>/dev/null)" == "${h264_sam_build}" ] && [ -f "/media/fat/_Other/${h264_sam_core}" ] && return 0
+	# One install at a time: an update and the daemon's background video setup
+	# both call this, and two copies writing the same files could corrupt them.
+	# Whoever waited re-checks: the other may have installed it already.
+	exec 8>/tmp/.sam_h264_install.lock
+	flock 8 2>/dev/null
+	if [ "$(cat "${dir}/sam_build.txt" 2>/dev/null)" == "${h264_sam_build}" ] && [ -f "/media/fat/_Other/${h264_sam_core}" ]; then
+		exec 8>&-
+		return 0
+	fi
 	echo "Installing SAM's H264 player and core build ${h264_sam_build}..."
-	if ! curl_download "/tmp/h264player.sam" "${raw_base}/.MiSTer_SAM/h264player"; then
-		echo "Download failed: ${raw_base}/.MiSTer_SAM/h264player" >&2
-		rm -f /tmp/h264player.sam
+	local tp tc
+	tp="$(mktemp /tmp/h264player.sam.XXXXXX)" && tc="$(mktemp /tmp/H264_sam.rbf.XXXXXX)" || { exec 8>&-; return 1; }
+	if ! curl_download "${tp}" "${raw_base}/.MiSTer_SAM/h264player" || ! curl_download "${tc}" "${raw_base}/.MiSTer_SAM/H264_sam.rbf"; then
+		echo "Download failed: ${raw_base}/.MiSTer_SAM/h264player or H264_sam.rbf" >&2
+		rm -f "${tp}" "${tc}"
+		exec 8>&-
 		return 1
 	fi
-	if ! curl_download "/tmp/H264_sam.rbf" "${raw_base}/.MiSTer_SAM/H264_sam.rbf"; then
-		echo "Download failed: ${raw_base}/.MiSTer_SAM/H264_sam.rbf" >&2
-		rm -f /tmp/h264player.sam /tmp/H264_sam.rbf
-		return 1
-	fi
-	chmod +x /tmp/h264player.sam
-	mv -f /tmp/h264player.sam "${h264_player}"
+	chmod +x "${tp}"
+	mv -f "${tp}" "${h264_player}"
 	# an earlier SAM core build goes; the release's (H264_20261014.rbf) stays
 	local old; old="$(cat "${dir}/sam_core.txt" 2>/dev/null)"
 	[ -n "${old}" ] && [ "${old}" != "${h264_sam_core}" ] && rm -f "/media/fat/_Other/${old}"
 	mkdir -p /media/fat/_Other
-	mv -f /tmp/H264_sam.rbf "/media/fat/_Other/${h264_sam_core}"
+	mv -f "${tc}" "/media/fat/_Other/${h264_sam_core}"
 	echo "${h264_sam_core}" > "${dir}/sam_core.txt"
 	echo "${h264_sam_build}" > "${dir}/sam_build.txt"
 	sync
+	exec 8>&-
 }
 
 # samd_mode_lists fetches the lists a game mode needs (GOAT, M82, Best of,
