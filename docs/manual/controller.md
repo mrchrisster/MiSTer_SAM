@@ -25,7 +25,8 @@ It starts samd if it isn't running. Leaving the controller (`q`) leaves SAM runn
 - **Under "\* running"**: the result of the last key you pressed, such as
   `[volume: ok]`.
 - **Middle**: the game **Now playing**, its **System**, and when the **Next game**
-  comes.
+  comes. While a commercial plays, a **Commercial** line above it says so, with the game
+  it advertises.
 - **Input**: the last controllers connected or disconnected, and the last presses.
 - The last start or stop of SAM, and why.
 - **Earlier**: the last three games, newest first. A game skipped by
