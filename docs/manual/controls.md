@@ -77,8 +77,9 @@ menu's **Controls → Buttons and keys for SAM → Gamepad buttons**:
   for play and next. **Back to the defaults** undoes it.
 - Pick **one pad** to give it its own buttons, chosen the same way from that pad's
   buttons (as printed on a PlayStation pad when it was never set up in MiSTer). Its own
-  buttons win over the setup for all gamepads; **Use the setup for all gamepads again**
-  undoes it.
+  buttons win over the setup for all gamepads; a function it has no button for (Mute or
+  Favorite on a pad set up before they existed) comes from the setup for all gamepads.
+  **Use the setup for all gamepads again** undoes it.
 
 SAM uses them within a few seconds.
 

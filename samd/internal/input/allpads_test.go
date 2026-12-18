@@ -122,3 +122,40 @@ func TestDetectorMuteFavorite(t *testing.T) {
 		t.Errorf("favorite with another button: %q", a)
 	}
 }
+
+// A pad with its own entry gets Mute and Favorite from the all-pads setup
+// when its entry has none, never on a button the entry uses (MW, 2026-12-18:
+// those buttons stopped SAM on pads set up on their own).
+func TestFillLabelsOwnEntry(t *testing.T) {
+	names := &Names{
+		Buttons: []uint16{0x130, 0x131, 0x133, 0x134, 0x136, 0x137, 0x13a, 0x13b},
+		MiSTer:  map[uint32]string{0x130: "B", 0x131: "A", 0x133: "Y", 0x134: "X", 0x136: "L", 0x137: "R", 0x13a: "Select", 0x13b: "Start"},
+	}
+	own := Mapping{Name: "mine", Button: map[Action]int{ActStart: 7, ActNext: 6, ActPrev: 2}, Axis: map[Action]AxisRule{}}
+	all := map[Action]string{ActStart: "Start", ActNext: "Select", ActMute: "Y", ActFavorite: "X", ActIgnore: "R"}
+	m, ok := FillLabels(own, names, all)
+	if !ok {
+		t.Fatal("nothing added")
+	}
+	if m.Button[ActStart] != 7 || m.Button[ActNext] != 6 || m.Button[ActPrev] != 2 {
+		t.Fatalf("own buttons changed: %v", m.Button)
+	}
+	if _, has := m.Button[ActMute]; has {
+		t.Error("mute put on the pad's own Back button (Y)")
+	}
+	if m.Button[ActFavorite] != 3 || m.Button[ActIgnore] != 5 {
+		t.Fatalf("favorite / ignore not added: %v", m.Button)
+	}
+	d := &Detector{Mapping: m}
+	up := Snapshot{{Number: 3}: 0}
+	d.Feed(up)
+	if a := d.Feed(Snapshot{{Number: 3}: 1}); a != ActFavorite {
+		t.Errorf("favorite button: %q", a)
+	}
+	if own.Button[ActFavorite] != 0 || len(own.Button) != 3 {
+		t.Error("the pad's own mapping was changed in place")
+	}
+	if _, ok := FillLabels(m, names, map[Action]string{ActStart: "Start"}); ok {
+		t.Error("added with nothing missing")
+	}
+}

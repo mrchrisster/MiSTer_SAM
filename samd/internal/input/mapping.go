@@ -211,6 +211,50 @@ func WithMiSTer(m Mapping, n *Names) (Mapping, bool) {
 	return out, true
 }
 
+// FillLabels adds to a pad's own entry (sam_controllers.custom.json) the
+// functions it has no button or axis for, from the all-pads setup, on
+// buttons the entry does not use. A pad set up on its own before Mute and
+// Favorite existed (or without them) otherwise had no button for them, and
+// their buttons, set under All gamepads, stopped SAM as "any other button"
+// (MW's test, 2026-12-18). ok is false when nothing was added.
+func FillLabels(m Mapping, n *Names, labels map[Action]string) (Mapping, bool) {
+	missing := map[Action]string{}
+	for a, l := range labels {
+		_, b := m.Button[a]
+		_, x := m.Axis[a]
+		if !b && !x {
+			missing[a] = l
+		}
+	}
+	if len(missing) == 0 {
+		return m, false
+	}
+	wl, ok := WithLabels(Mapping{}, n, missing)
+	if !ok {
+		return m, false
+	}
+	used := map[int]bool{}
+	for _, b := range m.Button {
+		used[b] = true
+	}
+	out := Mapping{Name: m.Name, Button: map[Action]int{}, Axis: map[Action]AxisRule{}}
+	for a, b := range m.Button {
+		out.Button[a] = b
+	}
+	for a, r := range m.Axis {
+		out.Axis[a] = r
+	}
+	added := false
+	for _, a := range Actions {
+		if b, ok := wl.Button[a]; ok && !used[b] {
+			out.Button[a] = b
+			used[b] = true
+			added = true
+		}
+	}
+	return out, added
+}
+
 // WithLabels puts the all-pads setup (LoadAllPads: action -> button name)
 // on a pad: each name is found in the pad's MiSTer definition, or, for a
 // pad never defined in MiSTer, among the kernel's names (A, B, X, Y, L, R,

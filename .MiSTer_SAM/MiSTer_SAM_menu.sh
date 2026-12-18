@@ -1352,7 +1352,8 @@ function menu_keysetup() {
 # buttons' names in MiSTer's definition (A, B, X, Y, L, R, Select, Start),
 # so it fits any pad ("samd joy all"); a pad can still have its own
 # ("samd joy set", by its button numbers), which wins over the setup for
-# all. Both screens list SAM's functions with their button: pick a function,
+# all; functions a pad's own setup has no button for (Mute, Favorite on a
+# pad set up before they existed) come from the setup for all. Both screens list SAM's functions with their button: pick a function,
 # then its button, and it is saved at once. A button already used by
 # another function swaps with it. Start (play) and Next are needed; Back,
 # Ignore, Mute and Favorites have no button unless set here, so nobody ignores a game
@@ -1451,7 +1452,7 @@ function pad_setup_all() {
     pad_fn_items
     dialog --clear --ascii-lines --no-tags --backtitle "Super Attract Mode" --title "[ All gamepads ]" \
            --ok-label "Change" --cancel-label "Back" \
-           --menu "SAM's buttons on every gamepad, by their names in MiSTer's controller setup. A pad with its own buttons keeps them." 0 0 0 \
+           --menu "SAM's buttons on every gamepad, by their names in MiSTer's controller setup. A pad with its own buttons keeps them, and takes from here the functions it has no button for." 0 0 0 \
              "${pad_items[@]}" \
              reset "Back to the defaults (Start plays, Select skips)" \
       2> "${sam_menu_file}"

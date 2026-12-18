@@ -278,6 +278,10 @@ func (w *Watcher) pad(ctx context.Context, pad input.Pad, m input.Mapping, own b
 		if mm, ok := input.WithLabels(m, names, w.allPads); ok {
 			m = mm
 		}
+	} else if mm, ok := input.FillLabels(m, names, w.allPads); ok {
+		// A pad's own entry keeps its buttons, and gets the functions it
+		// has none for (Mute, Favorite...) from the setup for all gamepads.
+		m = mm
 	}
 	w.cfg.Log("watching controller %s %q (%s, map %q)", pad.Node, pad.Device.Name, pad.Device.ID(), m.Name)
 	det := &input.Detector{Mapping: m, Names: names}
