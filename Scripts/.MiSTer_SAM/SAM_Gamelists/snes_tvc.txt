@@ -71,5 +71,14 @@
     "SNES-Uniracers Part 1.avi": "Uniracers",
     "SNES-Uniracers Part 2 .avi": "Uniracers",
     "SNES-Wario's Woods.avi": "Wario's Woods",
-    "SNES-X-Men- Mutant Apocalypse Merry Xmas.avi": "X-Men - Mutant Apocalypse"
+    "SNES-X-Men- Mutant Apocalypse Merry Xmas.avi": "X-Men - Mutant Apocalypse",
+	"Kmart, Super Nintendo (1991) TV Commercial.mp4": "Super Mario World (",
+	"SNES-Super Mario World 2 Yoshi's Island Still The Big One.mp4": "Super Mario World 2",
+	"SNES-Turbo Touch 360 vs Original Controller I Can't.mp4": "(USA",
+	"Super Mario Kart for Super Nintendo (1992) TV Commercial.mp4": "Super Mario Kart",
+	"Super Mario World for Super Nintendo (1991) TV Commercial 1.mp4": "Super Mario World (",
+	"Super Mario World for Super Nintendo, (1991) TV Commercial 2.mp4": "Super Mario World (",
+	"Super Mario World for Super Nintendo (1991) TV Commercial 3.mp4": "Super Mario World (",
+	"Super Scope 6 for Super Nintendo (1992) TV Commercial.mp4": "Super Scope 6",
+	"Tiger Electronics, Street Fighter II (1992) TV commercial.mp4": "Street Fighter II - The World Warrior\\|Street Fighter II Turbo"
 }

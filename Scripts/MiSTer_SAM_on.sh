@@ -287,6 +287,7 @@ function init_data() {
 	)
 
 	declare -glA SV_TVC=(
+		["3do"]="3do"
 		["arcade"]="arcade"
 		["atari2600"]="atari vcs"
 		["atari5200"]="atari 5200"
@@ -296,6 +297,7 @@ function init_data() {
 		["gbc"]="gb\|game boy"
 		["genesis"]="genesis"
 		["gg"]="sega game"
+		["jaguar"]="jaguar"
 		["megacd"]="megacd"
 		["n64"]="n64-\|n64"
 		["nes"]="^nes-\| nes"

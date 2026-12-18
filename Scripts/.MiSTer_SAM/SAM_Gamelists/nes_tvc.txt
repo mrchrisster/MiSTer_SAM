@@ -26,5 +26,9 @@
 	"Nintendo Power Pad for NES (1988) TV Commercial.avi": "Track & Field",
 	"Power Glove \"Everything Else Is Child's To Play\" NES.avi": "Bad Street Brawler",
 	"Super Mario Bros. \"It's Fantastic\" NES.avi": "Super Mario Bros. (",
-	"Super Mario Bros. 2 \"He's Back!\" NES.avi": "Super Mario Bros. 2"
+	"Super Mario Bros. 2 \"He's Back!\" NES.avi": "Super Mario Bros. 2",
+	"NES-U-Force_Don't_Touch.mp4": "(USA",
+	"Domino's $25,000,000 Nintendo Instant Win Game (1992) TV Commercial.mp4": "Yo! Noid",
+	"PEPSI, Nintendo Holiday Game (1989) TV Commercial.mp4": "(USA",
+	"Super Mario Bros. 3 for Nintendo (1990) TV Commercial.mp4": "Super Mario Bros. 3"
 }

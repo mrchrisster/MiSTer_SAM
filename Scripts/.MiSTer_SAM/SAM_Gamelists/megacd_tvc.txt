@@ -11,5 +11,6 @@
     "MegaCD-Plug The future into your Mega Drive.avi": "Night Trap (",
     "MegaCD-Prize Fighter.avi": "Prize Fighter",
     "MegaCD-Real Interactive Video.avi": "Lethal Enforcers ",
-    "MegaCD-You Want To See More.avi": "Rebel Assault "
+    "MegaCD-You Want To See More.avi": "Rebel Assault ",
+	"SEGA CD (1993) TV Commercial.mp4": "Sewer Shark\\|Sonic CD\\|(USA"
 }
