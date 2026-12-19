@@ -338,6 +338,7 @@ function init_data() {
 
 	BLACKLIST_FILES=(
 		amiga_blacklist.txt
+		ao486_blacklist.txt
 		arcade_blacklist.txt
 		fds_blacklist.txt
 		gb_blacklist.txt
