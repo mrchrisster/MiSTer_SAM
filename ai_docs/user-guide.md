@@ -270,22 +270,26 @@ full-size frame buffer; every other core keeps your settings.
 - `archive` (default): the archive.org collection
   `640x480-retro-game-commercials`, every commercial as a 640x480 H.264 MP4
   that the H264 core decodes itself, and only its `.mp4` files (since
-  2026-12-17; 282 of them). The older items (`640x480_videogame_commercials`'s
+  2026-12-17). The older items (`640x480_videogame_commercials`'s
   XviD AVIs, decoded on the ARM, and `640x480_videogame_commercials-mp4`,
   mostly 1280x960) are no longer used: their commercials stalled.
   The file list is cached in `/tmp` for a day. Videos are downloaded in the
   background, two at a time (in commercials mode the next commercial and the
-  one after it), into `/tmp/.SAM_tmp/SAMvideos` (RAM; at most 4 videos there,
-  downloads included, and videos over 40 MB are left out, since the MiSTer
-  has only 491 MB). Except in Commercials only, which waits up to 3 minutes
-  for one rather than play a game, SAM never waits for a download: a video turn plays a
-  video that is already here, or a game while the next one downloads. So
-  right after SAM starts, the first turns are games. A commercial already
-  here stands in for one still downloading, but never one of the last 20
-  shown: then a game plays. A dropped download resumes where it stopped; one
-  slower than 50 KB/s for a minute, or over 30 minutes, is given up, and so is
-  a commercial waited for over three turns (its download stops, freeing the
-  slot for the next).
+  one after it), into `/tmp/.SAM_tmp/SAMvideos` (RAM, kept across SAM
+  stop/start resets; at most 4 videos there, downloads included, and videos over
+  40 MB are left out, since the MiSTer has only 491 MB). Already-saved files in
+  `samvideo_path` (`/media/fat/video`) are also reused read-only before
+  downloading, even when `keep_local_copy="No"`. On startup, **Commercials** and
+  **Commercials only** modes start with a commercial: if a matching unplayed
+  commercial is already available locally (in `samvideo_path` or
+  `/tmp/.SAM_tmp/SAMvideos`), playback starts right away without downloading;
+  otherwise SAM waits up to 3 minutes for the first commercial to download
+  (while the menu shows *"Downloading first commercial..."*). On subsequent
+  turns in Commercials mode, SAM never blocks on a download: an unplayed local
+  commercial stands in while the queued one finishes, or a game plays if none is
+  ready. A dropped download resumes where it stopped; one slower than 50 KB/s
+  for a minute, or over 30 minutes, is given up, and so is a commercial waited
+  for over three turns (its download stops, freeing the slot for the next).
 - `local`: your own `.mp4`, `.m4v`, `.mov`, `.mkv` or `.avi` files in `samvideo_path`
   (default `/media/fat/video`).
 - With `keep_local_copy="Yes"`, archive.org downloads are saved to
@@ -303,16 +307,27 @@ full-size frame buffer; every other core keeps your settings.
 | `core` | Videos take a turn like one more core in the rotation |
 | `only` | Videos only, no games |
 
-**Commercials mode** (`mode=commercials`): each video
-turn picks a commercial whose game you own on an enabled core, plays it, then
-launches that game. The last 20 commercials played (across sessions) wait
-until the others have had a turn. The commercial-to-game lists are
-`SAM_Gamelists/<core>_tvc.txt`. If no commercial matches a game you have, a plain
-video plays.
+**Commercials mode** (`mode=commercials`): each video turn picks a commercial
+whose game you own on an enabled core, plays it, then launches that game. Game
+lists are matched lazily one system at a time (preferring locally saved unplayed
+commercials first) so startup stays fast even with all 23 TVC systems enabled
+(the *TV commercials* menu preset sets `corelist` to all 23 TVC systems,
+including `3do`, `atari2600`, `atari5200`, `atari7800`, `cdi`, and `jaguar`).
+With `norepeat="Yes"` (default), played commercials are remembered across
+sessions and `samd` restarts in `/tmp/.SAM_played_videos.json` (up to 2,000
+entries), and systems whose commercials have all played step aside until every
+other system's matching commercials have had a turn before the pool wraps
+around; with `norepeat="No"`, only the last 20 played commercials wait. The
+commercial-to-game lists are `SAM_Gamelists/<core>_tvc.txt`. If no commercial
+matches a game you have, a plain video plays.
 
 **During a video:** the *Next* button skips to the advertised game (or the next
 pick); *Start* plays the advertised game and ends SAM; any other input ends SAM.
-Videos follow `mute` like games (muted on the H264 core unless `mute="No"`); background music pauses and resumes after.
+`h264player` always plays with sound and SAM applies the session's mute state
+using MiSTer's global mute, so live mute / unmute (SAM controller `m`, Mr.
+Monitor, or `samd mute` / `unmute`) takes effect immediately during a commercial
+for the rest of the session (temporary; resets on the next SAM run). Background
+music pauses during videos and resumes after.
 
 **Limits:** the player plays up to 720p; larger files are skipped. A file the
 player refuses (codec, size) is skipped for the rest of the session. With no
@@ -398,7 +413,10 @@ The mute never writes the SD card: SAM puts a muted copy of the volume file in
 RAM over the real one. If the MiSTer loses power or samd is killed mid-session,
 the next samd start (at boot, or any command) puts your sound back. Background
 music forces `Core` (games silent, music audible). Game Roulette plays with
-sound. Videos follow `mute` like games (the H264 core's `H264_volume.cfg` with `Core`).
+sound. Videos follow the session's live mute state through MiSTer's global mute
+(even when games use `Core` mute, e.g. with background music, since music pauses
+during videos), so live mute / unmute works immediately during commercials
+without reloading the H264 core.
 
 ## Static screen detection
 

@@ -141,8 +141,10 @@ game wins.
 }
 ```
 
-`SAM_Gamelists/<core>_tvc.txt` (installed by the updater) wins over
-`.MiSTer_SAM/tvc/<core>_tvc.json`. `*_tvc_vcd.json` files are the old engine's.
+`SAM_Gamelists/<core>_tvc.txt` (installed by the updater; 23 systems including
+`3do`, `arcade`, `atari2600`, `atari5200`, `atari7800`, `cdi`, and `jaguar`)
+wins over `.MiSTer_SAM/tvc/<core>_tvc.json`. `*_tvc_vcd.json` files are the old
+engine's.
 
 ## Controller maps: `sam_controllers.json`
 
@@ -241,6 +243,7 @@ if the user kept playing it.
 | `/tmp/SAM_Game.mgl` | the MGL sent to Main (previous one in `SAM_game.previous.mgl`) |
 | `/tmp/.SAM_tmp/SAM_*_Activity` | the last input's text; emptied after it is read. The file's mtime is the idle clock |
 | `/tmp/.SAM_tmp/volume-restore` | `path=<file>` and `byte=<hex>`: what to put back |
+| `/tmp/.SAM_played_videos.json` | `{"names": [...]}` JSON list of played commercial file names (newest last, max 2,000) used by `norepeat` across sessions and restarts |
 
 ## The MGL SAM writes
 

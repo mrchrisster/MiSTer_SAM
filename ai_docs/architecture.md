@@ -356,10 +356,27 @@ updater refreshes the shipped list.
 `/media/fat/h264player/h264player` exists. The H264 core's player
 (`h264player play FILE`) loads the H264 core itself, plays the file through the
 FPGA decoder with sound, and exits when it ends; SAM stops it with SIGTERM (kill
-after 3 s). Before a video SAM lifts its mute and pauses the music; static detection is
-off. A refused file ("cannot play", "larger than") is dropped for the session.
-The archive.org listing (`_files.xml`) is cached in `/tmp/.SAM_tmp` for 24 h;
-files wider than 1280 or taller than 720 are left out.
+after 3 s). During video playback SAM pauses background music, disables static
+detection, and controls video sound via MiSTer's global mute
+(`session.VideoSound` / `daemon.applyVideoSound`) according to the session's live
+mute state (`l.MuteMode()`), restoring the session's mute mode (`l.Settle`) when
+the video ends. Because `h264player` plays with sound and mute goes through
+global mute, live `mute` / `unmute` commands toggle commercial audio immediately
+for the current session without reloading the core or editing `MiSTer_SAM.ini`.
+
+A refused file ("cannot play", "larger than") is dropped for the session. The
+archive.org listing (`_files.xml`) is cached in `/tmp/.SAM_tmp` for 24 h; files
+wider than 1280 or taller than 720 are left out. `Fetcher.ExtraDir` checks
+`samvideo_path` (`/media/fat/video`) read-only for already-saved files before
+downloading to `/tmp/.SAM_tmp/SAMvideos`. In commercials mode, `video.Picker`
+matches game lists lazily one system at a time (and `picker.Picker.Playable`
+caches empty core results per session so cores without ROMs are not rescanned),
+prefers locally cached unplayed commercials first, and starts with a commercial
+(waiting up to `OnlyWait` = 3 min on `FirstWait` only when no local commercial
+is available). With `norepeat`, played commercials persist across sessions and
+restarts in `/tmp/.SAM_played_videos.json` (up to 2,000 entries), and systems
+whose commercials have all played step aside until the full matching pool has
+cycled once.
 
 ## Static screen detection
 
@@ -389,11 +406,15 @@ power users (the maintainer).
 | `samindex ...` | `samd index ...` |
 | `disable` | `samd stop; killall samd`, remove the boot line |
 
-`tmp_reset` keeps `samd.sock` and `volume-restore` in `/tmp/.SAM_tmp` so the
-running engine and its sound record survive a reset (the bridge test caught
-main's version wiping them mid-stop). Settings changed through `samini_mod` call
-`samd_reload`. The menu stays open after start / stop / skip because those are
-instant socket commands.
+`tmp_reset` keeps `samd.sock`, `volume-restore`, and `SAMvideos/` in
+`/tmp/.SAM_tmp` so the running engine, its sound record, and already-downloaded
+commercials survive a reset (the bridge test caught main's version wiping
+`samd.sock` / `volume-restore` mid-stop). Settings changed through `samini_mod`
+call `samd_reload`. While a start is waiting on its first pick,
+`samd_building_box` displays *"Downloading first commercial..."* in
+`commercials` / `commercialsonly` modes and *"Building game lists..."* otherwise.
+The menu stays open after start / stop / skip because those are instant socket
+commands.
 
 ## Updates
 
@@ -417,7 +438,8 @@ All in RAM unless marked SD.
 | `/tmp/.SAM_tmp/Volume.dat`, `volume-restore`, `SAM_config/` | audio | mute copies and restore record |
 | `/tmp/.SAM_tmp/Bootrom/`, `brfake` | mounts | boot ROM blockers |
 | `/tmp/.SAM_tmp/gameroulette.ini` | menu | one-session overlay |
-| `/tmp/.SAM_tmp/SAMvideos/` | video | downloads (newest 3) |
+| `/tmp/.SAM_tmp/SAMvideos/` | video | downloads (newest 4; kept across `tmp_reset`) |
+| `/tmp/.SAM_played_videos.json` | video | played commercials history for `norepeat` (up to 2,000) |
 | `/tmp/.SAM_tmp/sv_<item>_files.xml` | video | archive.org listing cache |
 | `/tmp/.SAM_tmp/tty_currentinfo`, `TTY_cmd_pipe` | extras | tty2oled |
 | `/tmp/.SAM_List/` | menu | session corelist and lists |

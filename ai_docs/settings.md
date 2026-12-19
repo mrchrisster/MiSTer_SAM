@@ -59,7 +59,7 @@ Gamepad Start / Next buttons are not ini keys: they are in
 |---|---|---|---|---|
 | `corelist` | every core | | samd | Comma-separated cores SAM picks from (names in [user-guide.md](user-guide.md#choosing-cores-and-filtering-games)). Unknown names are skipped with a log line |
 | `coreweight` | `No` | no | samd | Pick cores weighted by their number of games instead of round robin |
-| `norepeat` | `Yes` | yes | samd | No game repeats until the core's shuffle list is used up |
+| `norepeat` | `Yes` | yes | samd | No game repeats until the core's shuffle list is used up. In commercials mode, also remembers played commercials in `/tmp/.SAM_played_videos.json` (up to 2,000) and skips exhausted systems until all matching commercials have played once |
 | `dupe_mode` | `normal` | normal | samd | `normal`: one file per file name. `strict`: also drop hacks, betas, prototypes; one file per title |
 | `rating` | `no` | no | samd | `kids` (ESRB all-ages lists) or `mature`. Limits the corelist to cores with a list in `SAM_Rated/`; Amiga is never rated |
 | `kids_safe` | `no` | no | samd | Deprecated: `yes` means `rating=kids`. The menu clears it when you set `rating` |
@@ -80,6 +80,8 @@ Gamepad Start / Next buttons are not ini keys: they are in
 | `skipmessage` | `Yes` | yes | samd | Press keys after load to skip BIOS / warning screens on cores that need it (FDS, Saturn, Intellivision, ...) |
 | `skiptime` | `10` | 10 | samd | Seconds after load before those key presses (ao486 always uses it; CD32 uses 10) |
 | `disablebootrom` | `Yes` | yes | samd | Hide `Bootrom` and the boot ROMs that start a game (NES `boot1`/`boot2.rom`, Game Boy `boot2.rom`; BIOSes and the NES palette `boot3.rom` stay) on the SD card, USB drives (usb0-5) and the network share (where Main looks) for the session (RAM binds, nothing written) so a boot game doesn't flash before SAM's |
+| `<core>pathrbf`, `pathrbf_<core>` | (empty) | core default | samd | Override the folder under `/media/fat` where a core's RBF lives (e.g. `snespathrbf="_Console"` or `_Console/Alt`) |
+| `<core>rbf`, `rbf_<core>` | (empty) | core default | samd | Override a core's RBF base name (without `.rbf` or date suffix, e.g. `snesrbf="SNES_20250101"` or `saturnrbf="Saturn"`), also updating the core's launch/mute target name |
 
 ## Sound
 
@@ -103,7 +105,7 @@ Gamepad Start / Next buttons are not ini keys: they are in
 | `samvideo`, `samvideo_tvc` | (removed) | no | samd | Old switches for video and commercials, read only to fill in an empty `mode=`. Update SAM drops them from the ini |
 | `samvideo_freq` | `alternate` | alternate | samd | `alternate`, `core` or `only` |
 | `samvideo_source` | `archive` | archive | samd | `archive` or `local`. Anything else (`youtube`) falls back to archive.org with a log line |
-| `samvideo_path` | `/media/fat/video` | /media/fat/video | samd | Local videos, and where `keep_local_copy` saves downloads |
+| `samvideo_path` | `/media/fat/video` | /media/fat/video | samd | Local videos, where `keep_local_copy` saves downloads, and checked read-only for already-saved commercials before downloading to `/tmp` |
 | `keep_local_copy` | `no` | no | samd | Save archive.org downloads to `samvideo_path` instead of `/tmp` (no download leaves under 1 GB free; nothing is deleted) |
 | `samvideo_output`, `samvideo_displaywait`, `download_manager`, `sv_aspectfix_vmode`, `sv_inimod`, `sv_inibackup`, `samvideo_crtmode640`, `samvideo_crtmode320`, `sv_archive_hdmilist`, `sv_archive_crtlist`, `sv_youtube_hdmilist`, `sv_youtube_crtlist` | (removed) | | | mplayer-era settings, gone from the shipped ini (Update SAM drops them). The H264 core handles HDMI and CRT itself |
 
