@@ -52,6 +52,10 @@ type Picker struct {
 	// rotation until all matching commercials have played once, and skips
 	// systems whose commercials are exhausted rather than replaying them.
 	Norepeat bool
+	// FirstWait is how long commercials mode waits on its very first pick
+	// for the first commercial to finish downloading (when none is cached
+	// yet) so a commercials session starts with a commercial, not a game.
+	FirstWait time.Duration
 
 	// ReloadTVC reads the commercial lists again. With TVC and no
 	// commercials (the lists were still downloading when the session
@@ -71,11 +75,12 @@ type Picker struct {
 	// until each with a commercial has had one (Christoph, 2026-12-10: a
 	// pick over all commercials played mostly N64, the system with the
 	// most commercials for his games).
-	round  []string          // systems that had a commercial this round
-	queued *Commercial       // the next commercial, downloading in the background
-	after  *Commercial       // the one after it, downloading too
-	waits  int               // turns the queued one has been waited for
-	games  map[string]string // commercial name -> its game ("" none), per session
+	round   []string          // systems that had a commercial this round
+	queued  *Commercial       // the next commercial, downloading in the background
+	after   *Commercial       // the one after it, downloading too
+	waits   int               // turns the queued one has been waited for
+	waited1 bool              // already waited once at session start for the first commercial
+	games   map[string]string // commercial name -> its game ("" none), per session
 }
 
 // Recent is the commercials played, newest last, kept across sessions
@@ -557,28 +562,50 @@ func (p *Picker) commercial() (picker.Pick, tvcState) {
 		f, ok := p.Cached(q.Video)
 		if !ok {
 			p.Prefetch(q.Video)
-			p.mu.Lock()
-			p.waits++
-			p.mu.Unlock()
 			// Not here yet (next pressed early, or the session just
 			// started): one already downloaded plays instead of a game
 			// (Christoph, 2026-12-10: next after a commercial's game played
 			// another game). The queued one still comes next.
 			alt := p.cachedOther(tvc, q.Video.Name)
 			if alt == nil {
-				p.Log("SAM video: %s is still downloading; a game first", q.Video.Name)
-				return picker.Pick{}, tvcWaiting
+				p.mu.Lock()
+				firstWait := p.FirstWait
+				doWait := !p.waited1 && firstWait > 0
+				if doWait {
+					p.waited1 = true
+				}
+				p.mu.Unlock()
+				if doWait {
+					p.Log("SAM video: waiting up to %v for first commercial %s", firstWait.Round(time.Second), q.Video.Name)
+					deadline := time.Now().Add(firstWait)
+					for time.Now().Before(deadline) {
+						time.Sleep(200 * time.Millisecond)
+						if f, ok = p.Cached(q.Video); ok {
+							break
+						}
+					}
+				}
 			}
-			p.Log("SAM video: %s is still downloading; %s (already here) instead", q.Video.Name, alt.Video.Name)
-			af, _ := p.Cached(alt.Video)
-			p.remember(alt.Video.Name)
-			p.mu.Lock()
-			p.round = append(p.round, alt.Core)
-			if p.after != nil && p.after.Video.Name == alt.Video.Name {
-				p.after = nil
+			if !ok {
+				p.mu.Lock()
+				p.waits++
+				p.mu.Unlock()
+				if alt == nil {
+					p.Log("SAM video: %s is still downloading; a game first", q.Video.Name)
+					return picker.Pick{}, tvcWaiting
+				}
+				p.Log("SAM video: %s is still downloading; %s (already here) instead", q.Video.Name, alt.Video.Name)
+				af, _ := p.Cached(alt.Video)
+				p.remember(alt.Video.Name)
+				p.mu.Lock()
+				p.waited1 = true
+				p.round = append(p.round, alt.Core)
+				if p.after != nil && p.after.Video.Name == alt.Video.Name {
+					p.after = nil
+				}
+				p.mu.Unlock()
+				return picker.Pick{Core: alt.Core, Path: p.gameFor(*alt), Video: af}, tvcPicked
 			}
-			p.mu.Unlock()
-			return picker.Pick{Core: alt.Core, Path: p.gameFor(*alt), Video: af}, tvcPicked
 		}
 		file = f
 	} else {
@@ -594,6 +621,7 @@ func (p *Picker) commercial() (picker.Pick, tvcState) {
 	}
 	p.remember(q.Video.Name)
 	p.mu.Lock()
+	p.waited1 = true
 	p.queued = nil
 	p.mu.Unlock()
 	if p.Cached != nil {
