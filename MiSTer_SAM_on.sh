@@ -2558,6 +2558,13 @@ function samd_start_from_menu() {
 }
 
 function samd_building_box() {
+	local st
+	st=$(samd_cmd status 2>/dev/null)
+	if [[ "${st}" == *'"mode":"commercials"'* || "${st}" == *'"mode":"commercialsonly"'* || "${mode,,}" == "commercials" || "${mode,,}" == "commercialsonly" ]]; then
+		dialog --ascii-lines --backtitle "Super Attract Mode" --title "[ Starting SAM ]" \
+		       --infobox "\nDownloading first commercial...\n\nSAM is downloading a TV commercial from archive.org. Playback starts as soon as it is ready.\n" 9 52
+		return
+	fi
 	dialog --ascii-lines --backtitle "Super Attract Mode" --title "[ Starting SAM ]" \
 	       --infobox "\nBuilding game lists...\n\nSAM is looking for the games on your storage. The first game starts as soon as one is found: on a first start this can take a few minutes.\n" 10 52
 }

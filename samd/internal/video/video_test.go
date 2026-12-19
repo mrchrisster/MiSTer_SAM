@@ -833,9 +833,9 @@ func TestRecentPersistsAcrossReload(t *testing.T) {
 	}
 }
 
-// Commercials mode waits briefly (FirstWait) on its very first pick so a
-// session starts with a commercial rather than a game; if the download takes
-// longer than FirstWait, it still falls back to a game cleanly.
+// Commercials mode downloads the first commercial directly (bounded by
+// FirstWait) so a session opens with a commercial rather than a game, while
+// failing fast or timing out cleanly to a game if the network is unavailable.
 func TestCommercialStartsWithCommercial(t *testing.T) {
 	p, g, _ := newPicker("alternate")
 	p.TVC = true
@@ -843,20 +843,11 @@ func TestCommercialStartsWithCommercial(t *testing.T) {
 	p.Cores = []string{"nes"}
 	p.Master = func(string) []string { return []string{"/games/NES/Game (USA).nes"} }
 	p.Commercials = []Commercial{{Video: Video{Name: "NES-1.mp4"}, Core: "nes", Title: "Game"}}
-	var mu sync.Mutex
-	here := map[string]bool{}
-	p.Cached = func(v Video) (string, bool) {
-		mu.Lock()
-		defer mu.Unlock()
-		return "/tmp/" + v.Name, here[v.Name]
-	}
-	p.Prefetch = func(v Video) {
-		go func() {
-			time.Sleep(60 * time.Millisecond)
-			mu.Lock()
-			here[v.Name] = true
-			mu.Unlock()
-		}()
+	p.Cached = func(Video) (string, bool) { return "", false }
+	p.Prefetch = func(Video) {}
+	p.Fetch = func(ctx context.Context, v Video) (string, error) {
+		time.Sleep(30 * time.Millisecond)
+		return "/tmp/" + v.Name, nil
 	}
 	pk, err := p.Next()
 	if err != nil || pk.Video != "/tmp/NES-1.mp4" || g.n != 0 {
@@ -866,12 +857,16 @@ func TestCommercialStartsWithCommercial(t *testing.T) {
 	// Slow download past FirstWait falls back to a game instead of stalling forever.
 	p2, g2, _ := newPicker("alternate")
 	p2.TVC = true
-	p2.FirstWait = 120 * time.Millisecond
+	p2.FirstWait = 80 * time.Millisecond
 	p2.Cores = []string{"nes"}
 	p2.Master = func(string) []string { return []string{"/games/NES/Game (USA).nes"} }
 	p2.Commercials = []Commercial{{Video: Video{Name: "NES-Slow.mp4"}, Core: "nes", Title: "Game"}}
 	p2.Cached = func(Video) (string, bool) { return "", false }
 	p2.Prefetch = func(Video) {}
+	p2.Fetch = func(ctx context.Context, v Video) (string, error) {
+		<-ctx.Done()
+		return "", ctx.Err()
+	}
 	pk2, err := p2.Next()
 	if err != nil || pk2.Video != "" || g2.n != 1 {
 		t.Fatalf("expected fallback to a game after FirstWait, got %+v games=%d err=%v", pk2, g2.n, err)

@@ -336,7 +336,7 @@ func (p *Picker) video() (picker.Pick, bool) {
 		case p.Freq == "only" && len(away) > 0:
 			// Videos only (Commercials only): wait for one rather than
 			// play a game, a few minutes at most.
-			wctx, cancel := context.WithTimeout(ctx, onlyWait)
+			wctx, cancel := context.WithTimeout(ctx, OnlyWait)
 			w := pickOne(p.Rand, away)
 			file, err := p.Fetch(wctx, w)
 			cancel()
@@ -371,9 +371,9 @@ func (p *Picker) video() (picker.Pick, bool) {
 	return p.plain(v, file), true
 }
 
-// onlyWait bounds the wait for a download with videos only: past it a
-// game plays, as in the other modes.
-const onlyWait = 3 * time.Minute
+// OnlyWait bounds the wait for a download on the first commercial (or
+// videos-only mode): past it a game plays, as in the other modes.
+const OnlyWait = 3 * time.Minute
 
 // plain is a pick of a video on its own, named by the commercial lists
 // when it is in them.
@@ -561,7 +561,6 @@ func (p *Picker) commercial() (picker.Pick, tvcState) {
 	if p.Cached != nil {
 		f, ok := p.Cached(q.Video)
 		if !ok {
-			p.Prefetch(q.Video)
 			// Not here yet (next pressed early, or the session just
 			// started): one already downloaded plays instead of a game
 			// (Christoph, 2026-12-10: next after a commercial's game played
@@ -570,23 +569,25 @@ func (p *Picker) commercial() (picker.Pick, tvcState) {
 			if alt == nil {
 				p.mu.Lock()
 				firstWait := p.FirstWait
-				doWait := !p.waited1 && firstWait > 0
+				doWait := !p.waited1 && firstWait > 0 && p.Fetch != nil
 				if doWait {
 					p.waited1 = true
 				}
 				p.mu.Unlock()
 				if doWait {
-					p.Log("SAM video: waiting up to %v for first commercial %s", firstWait.Round(time.Second), q.Video.Name)
-					deadline := time.Now().Add(firstWait)
-					for time.Now().Before(deadline) {
-						time.Sleep(200 * time.Millisecond)
-						if f, ok = p.Cached(q.Video); ok {
-							break
-						}
+					p.Log("SAM video: downloading first commercial %s", q.Video.Name)
+					wctx, cancel := context.WithTimeout(context.Background(), firstWait)
+					fetched, err := p.Fetch(wctx, q.Video)
+					cancel()
+					if err == nil {
+						f, ok = fetched, true
+					} else {
+						p.Log("SAM video: first commercial %s: %v", q.Video.Name, err)
 					}
 				}
 			}
 			if !ok {
+				p.Prefetch(q.Video)
 				p.mu.Lock()
 				p.waits++
 				p.mu.Unlock()

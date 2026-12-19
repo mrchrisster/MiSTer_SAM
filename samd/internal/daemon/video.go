@@ -148,7 +148,7 @@ func (d *Daemon) withVideo(v ini.Values, inner session.Picker, cores []string, p
 	}
 	if v.Bool("samvideo_tvc", false) {
 		vp.TVC = true
-		vp.FirstWait = 25 * time.Second
+		vp.FirstWait = video.OnlyWait
 		load := func() []video.Commercial {
 			return video.Commercials(vids, video.LoadTVC(d.o.Gamelists, d.j(Gamelists), d.j(SamDir+"/tvc")))
 		}
