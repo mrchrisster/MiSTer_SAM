@@ -563,3 +563,23 @@ func TestLaunchSetNameMuteTarget(t *testing.T) {
 		t.Fatalf("%+v %v", g, err)
 	}
 }
+
+// Per-core RBF overrides from MiSTer_SAM.ini (<core>pathrbf / <core>rbf) control
+// the <rbf> written into SAM_Game.mgl and the mute target for custom core names.
+func TestLaunchCustomRBF(t *testing.T) {
+	l, _, _ := newLauncher(t)
+	l.PathRBF = map[string]string{"saturn": "_Unstable"}
+	l.RBF = map[string]string{"saturn": "Saturn_Dual_20250501.rbf"}
+	g, err := l.Launch(context.Background(), "saturn", "/media/fat/games/Saturn/Nights.chd")
+	l.Wait()
+	if err != nil {
+		t.Fatal(err)
+	}
+	mgl := read(t, l.Root+"/tmp/SAM_Game.mgl")
+	if !strings.Contains(mgl, "<rbf>_Unstable/Saturn_Dual_20250501</rbf>") {
+		t.Fatalf("unexpected MGL:\n%s", mgl)
+	}
+	if g.MuteTarget != "Saturn_Dual" {
+		t.Fatalf("MuteTarget = %q, want Saturn_Dual", g.MuteTarget)
+	}
+}

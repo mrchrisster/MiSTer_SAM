@@ -88,3 +88,36 @@ func TestForMGL(t *testing.T) {
 		}
 	}
 }
+
+func TestWithRBF(t *testing.T) {
+	sat, ok := Get("saturn")
+	if !ok {
+		t.Fatal("saturn missing")
+	}
+	for _, tc := range []struct {
+		name       string
+		pathRBF    string
+		rbf        string
+		wantRBF    string
+		wantLaunch string
+	}{
+		{"unchanged", "", "", "<rbf>_Console/SATURN</rbf>", "SATURN"},
+		{"folder only", "_Unstable", "", "<rbf>_Unstable/SATURN</rbf>", "SATURN"},
+		{"folder with /media/fat prefix", "/media/fat/_Unstable/", "", "<rbf>_Unstable/SATURN</rbf>", "SATURN"},
+		{"full .rbf in pathrbf", "/media/fat/_Unstable/Saturn_Dual_20250501.rbf", "", "<rbf>_Unstable/Saturn_Dual_20250501</rbf>", "Saturn_Dual"},
+		{"core name only in rbf", "", "Saturn_Dual", "<rbf>_Console/Saturn_Dual</rbf>", "Saturn_Dual"},
+		{"folder and core combined", "_Unstable", "Saturn_Dual.rbf", "<rbf>_Unstable/Saturn_Dual</rbf>", "Saturn_Dual"},
+		{"folder/core in rbf overrides pathrbf", "_Other", "_Unstable/Saturn_Dual_20260101.rbf", "<rbf>_Unstable/Saturn_Dual_20260101</rbf>", "Saturn_Dual"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := sat.WithRBF(tc.pathRBF, tc.rbf)
+			mgl := got.MGL("/media/fat/games/Saturn/Nights.chd")
+			if !strings.Contains(mgl, tc.wantRBF) {
+				t.Errorf("MGL missing %s:\n%s", tc.wantRBF, mgl)
+			}
+			if got.LaunchName != tc.wantLaunch {
+				t.Errorf("LaunchName = %q, want %q", got.LaunchName, tc.wantLaunch)
+			}
+		})
+	}
+}

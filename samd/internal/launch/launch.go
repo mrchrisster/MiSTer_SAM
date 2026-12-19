@@ -89,12 +89,14 @@ type Launcher struct {
 	Audio      *audio.Audio // nil: never mute
 	Mute       audio.Mode
 	Keys       Keys
-	SkipBIOS   bool          // ini skipmessage
-	SkipTime   time.Duration // ini skiptime
-	AmigaPath  string        // MegaAGS/AmigaVision folder
-	AmigaCore  string        // minimig rbf, used when _Computer/Amiga.mgl is missing
-	AgsWait    time.Duration // Started's wait for AmigaVision; default AgsWait
-	NeoGeoName bool          // ini useneogeotitles
+	SkipBIOS   bool              // ini skipmessage
+	SkipTime   time.Duration     // ini skiptime
+	AmigaPath  string            // MegaAGS/AmigaVision folder
+	AmigaCore  string            // minimig rbf, used when _Computer/Amiga.mgl is missing
+	PathRBF    map[string]string // ini <core>pathrbf / pathrbf_<core> overrides
+	RBF        map[string]string // ini <core>rbf / rbf_<core> overrides
+	AgsWait    time.Duration     // Started's wait for AmigaVision; default AgsWait
+	NeoGeoName bool              // ini useneogeotitles
 	Now        func() time.Time
 	Sleep      func(ctx context.Context, d time.Duration) bool
 	Log        func(format string, a ...any)
@@ -176,9 +178,18 @@ var (
 	cntrl      = regexp.MustCompile(`[[:cntrl:]]`)
 )
 
+// core looks up a SAM core with any per-core RBF overrides from the ini applied.
+func (l *Launcher) core(id string) (cores.Core, bool) {
+	c, ok := cores.Get(id)
+	if !ok {
+		return c, false
+	}
+	return c.WithRBF(l.PathRBF[c.ID], l.RBF[c.ID]), true
+}
+
 // Prepare works out the game and the command without side effects on Main.
 func (l *Launcher) Prepare(core, path string) (Game, error) {
-	c, ok := cores.Get(core)
+	c, ok := l.core(core)
 	if !ok {
 		return Game{}, fmt.Errorf("launch: unknown core %q", core)
 	}
@@ -727,7 +738,7 @@ func (l *Launcher) Relaunch(g Game) error {
 
 // stage writes what Main will read before load_core is sent.
 func (l *Launcher) stage(g Game) error {
-	c, _ := cores.Get(g.Core)
+	c, _ := l.core(g.Core)
 	switch c.Kind() {
 	case cores.KindROM:
 		mgl := l.state("SAM_Game.mgl")

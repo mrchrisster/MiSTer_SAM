@@ -100,7 +100,11 @@ func (c Core) MGL(rompath string) string {
 	}
 	var b strings.Builder
 	b.WriteString("<mistergamedescription>\n")
-	fmt.Fprintf(&b, "    <rbf>%s/%s</rbf>\n", c.RBFDir, c.MGLCore)
+	if c.RBFDir != "" {
+		fmt.Fprintf(&b, "    <rbf>%s/%s</rbf>\n", escapeAttr(c.RBFDir), escapeAttr(c.MGLCore))
+	} else {
+		fmt.Fprintf(&b, "    <rbf>%s</rbf>\n", escapeAttr(c.MGLCore))
+	}
 	if c.SetName != "" {
 		fmt.Fprintf(&b, "    <setname>%s</setname>\n", c.SetName)
 	}
@@ -198,6 +202,55 @@ func ForMGL(rbf, setname, file string) string {
 		return id
 	}
 	return strings.ToLower(base)
+}
+
+// WithRBF returns a copy of c with optional ini overrides applied:
+//   - pathRBF (<core>pathrbf / pathrbf_<core>): RBF folder (e.g. "_Unstable"),
+//     or a full .rbf file path (e.g. "_Unstable/Saturn_Dual.rbf").
+//   - rbf (<core>rbf / rbf_<core>): RBF name ("Saturn_Dual") or folder/name
+//     ("_Unstable/Saturn_Dual", with or without ".rbf" or "/media/fat/").
+//
+// When the RBF name itself changes, LaunchName updates to match so per-core
+// mute targets the custom core's config files.
+func (c Core) WithRBF(pathRBF, rbf string) Core {
+	origCore := c.MGLCore
+	clean := func(s string) string {
+		s = strings.TrimSpace(s)
+		s = strings.ReplaceAll(s, `\`, "/")
+		if strings.HasPrefix(strings.ToLower(s), "/media/fat/") {
+			s = s[len("/media/fat/"):]
+		}
+		return strings.Trim(s, "/")
+	}
+	stripExt := func(s string) (string, bool) {
+		if strings.HasSuffix(strings.ToLower(s), ".rbf") {
+			return s[:len(s)-4], true
+		}
+		return s, false
+	}
+	if p := clean(pathRBF); p != "" {
+		if noExt, hadExt := stripExt(p); hadExt {
+			if i := strings.LastIndexByte(noExt, '/'); i >= 0 {
+				c.RBFDir, c.MGLCore = noExt[:i], noExt[i+1:]
+			} else if noExt != "" {
+				c.MGLCore = noExt
+			}
+		} else {
+			c.RBFDir = p
+		}
+	}
+	if r := clean(rbf); r != "" {
+		r, _ = stripExt(r)
+		if i := strings.LastIndexByte(r, '/'); i >= 0 {
+			c.RBFDir, c.MGLCore = r[:i], r[i+1:]
+		} else if r != "" {
+			c.MGLCore = r
+		}
+	}
+	if c.MGLCore != origCore && c.MGLCore != "" {
+		c.LaunchName = rbfName(c.MGLCore)
+	}
+	return c
 }
 
 // rbfName is the core file's name in an MGL's <rbf>, without folder,

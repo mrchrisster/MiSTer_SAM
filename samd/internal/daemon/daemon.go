@@ -778,12 +778,27 @@ func (d *Daemon) build() (*session.Session, error) {
 	// plays its own sound under the music instead.
 	a.FilterOnly = bgmOn
 	br := d.bootROMs()
+	pathRBF, rbf := map[string]string{}, map[string]string{}
+	for _, id := range cores.IDs() {
+		if s := strings.TrimSpace(v[id+"pathrbf"]); s != "" {
+			pathRBF[id] = s
+		} else if s := strings.TrimSpace(v["pathrbf_"+id]); s != "" {
+			pathRBF[id] = s
+		}
+		if s := strings.TrimSpace(v[id+"rbf"]); s != "" {
+			rbf[id] = s
+		} else if s := strings.TrimSpace(v["rbf_"+id]); s != "" {
+			rbf[id] = s
+		}
+	}
 	l := &launch.Launcher{
 		Root: root, StateDir: "/tmp", Cmd: d.o.Cmd, Audio: a, Mute: muteMode, Keys: d.o.Keys,
 		SkipBIOS:   v.Bool("skipmessage", true),
 		SkipTime:   time.Duration(v.Int("skiptime", 10)) * time.Second,
 		AmigaPath:  b.AmigaPath(),
 		AmigaCore:  d.minimig(),
+		PathRBF:    pathRBF,
+		RBF:        rbf,
 		NeoGeoName: v.Bool("useneogeotitles", true),
 		Log:        d.o.Log,
 		Verify:     d.o.LaunchVerify,

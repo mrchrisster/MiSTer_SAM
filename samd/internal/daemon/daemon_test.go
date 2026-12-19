@@ -925,3 +925,30 @@ mode="bestof"
 		})
 	}
 }
+
+// Custom per-core RBF settings in MiSTer_SAM.ini (<core>pathrbf / <core>rbf)
+// flow into /tmp/SAM_Game.mgl.
+func TestCustomRBFFromIni(t *testing.T) {
+	r := newRig(t, `corelist="nes"
+gametimer="120"
+mute="No"
+disablebootrom="No"
+skipmessage="No"
+nespathrbf="_Unstable"
+nesrbf="NES_Custom"
+`)
+	defer r.shutdown(t)
+	if rep := r.call(t, "start", ""); !rep.OK {
+		t.Fatal(rep.Error)
+	}
+	r.waitFor(t, "nes game", func() bool { return r.status(t).Core == "nes" })
+	b, err := os.ReadFile(r.root + "/tmp/SAM_Game.mgl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), "<rbf>_Unstable/NES_Custom</rbf>") {
+		t.Fatalf("SAM_Game.mgl missing custom rbf:\n%s", string(b))
+	}
+	r.call(t, "stop", "")
+	r.waitFor(t, "stop", func() bool { return !r.status(t).Active })
+}
