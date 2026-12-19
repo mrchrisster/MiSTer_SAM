@@ -969,3 +969,32 @@ func TestCommercialNorepeatWrapWithUnmatchedUnplayed(t *testing.T) {
 		}
 	}
 }
+
+func TestDisplayGameAndCleanTitle(t *testing.T) {
+	// Matched ROM wins over raw grep alternatives in commercials mode.
+	rawSMS := `Out Run (W\|Hang-On (U\|cle World (U\|Monopoly (U\Rocky\Town (W`
+	if got := DisplayGame(rawSMS, "/media/fat/games/SMS/Out Run (World).sms"); got != "Out Run" {
+		t.Fatalf("matched SMS: got %q, want %q", got, "Out Run")
+	}
+	if got := DisplayGame(`(WORLD\|(USA`, "/media/fat/games/GB/Tetris (World).gb"); got != "Tetris" {
+		t.Fatalf("matched generic GB: got %q, want %q", got, "Tetris")
+	}
+	// Without a matched ROM (e.g. commercials-only), grep syntax is stripped.
+	cases := []struct {
+		raw, want string
+	}{
+		{rawSMS, "Out Run, Hang-On, Monopoly & more"},
+		{`(WORLD\|(USA`, ""},
+		{`Bagman.mra\|Bagman (`, "Bagman"},
+		{`Dig Dug (Rev 2)\|Dig Dug (Atari, rev 2)\|Dig Dug.mra`, "Dig Dug"},
+		{`Stargate.mra`, "Stargate"},
+		{`Crash 'n Burn\|Alone in the Dark\|MegaRace`, "Crash 'n Burn, Alone in the Dark, MegaRace"},
+		{`H.E.R.O.`, "H.E.R.O."},
+		{`Mario Party 3`, "Mario Party 3"},
+	}
+	for _, tc := range cases {
+		if got := CleanTitle(tc.raw); got != tc.want {
+			t.Errorf("CleanTitle(%q) = %q, want %q", tc.raw, got, tc.want)
+		}
+	}
+}

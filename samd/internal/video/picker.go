@@ -382,7 +382,7 @@ func (p *Picker) plain(v Video, file string) picker.Pick {
 	pk := picker.Pick{Video: file}
 	if p.Describe != nil {
 		if core, game, ok := p.Describe(v.Name); ok {
-			pk.VideoCore, pk.VideoGame = core, game
+			pk.VideoCore, pk.VideoGame = core, CleanTitle(game)
 		}
 	}
 	return pk
@@ -673,7 +673,8 @@ func (p *Picker) commercial() (picker.Pick, tvcState) {
 					p.after = nil
 				}
 				p.mu.Unlock()
-				return picker.Pick{Core: alt.Core, Path: p.gameFor(*alt), Video: af, VideoCore: alt.Core, VideoGame: alt.Title}, tvcPicked
+				altGame := p.gameFor(*alt)
+				return picker.Pick{Core: alt.Core, Path: altGame, Video: af, VideoCore: alt.Core, VideoGame: DisplayGame(alt.Title, altGame)}, tvcPicked
 			}
 		}
 		file = f
@@ -710,7 +711,7 @@ func (p *Picker) commercial() (picker.Pick, tvcState) {
 			p.Prefetch(next.Video)
 		}
 	}
-	return picker.Pick{Core: q.Core, Path: game, Video: file, VideoCore: q.Core, VideoGame: q.Title}, tvcPicked
+	return picker.Pick{Core: q.Core, Path: game, Video: file, VideoCore: q.Core, VideoGame: DisplayGame(q.Title, game)}, tvcPicked
 }
 
 // fillAhead chooses and downloads the commercial after the queued one,
@@ -760,7 +761,7 @@ func (p *Picker) Upcoming() (picker.Pick, bool) {
 	if !ok {
 		return picker.Pick{}, false
 	}
-	return picker.Pick{Video: file, VideoCore: q.Core, VideoGame: q.Title}, true
+	return picker.Pick{Video: file, VideoCore: q.Core, VideoGame: DisplayGame(q.Title, p.gameFor(*q))}, true
 }
 
 // cachedOther is a commercial already downloaded whose game the session

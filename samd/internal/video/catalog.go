@@ -218,4 +218,90 @@ func findGame(games []string, title string) string {
 	return ""
 }
 
+// DisplayGame returns a clean human-readable game name for a commercial:
+// the matched ROM's title when a game was matched on disk, otherwise the
+// cleaned commercial list title without grep/regex syntax.
+func DisplayGame(title, matchedPath string) string {
+	if matchedPath != "" {
+		if g := cleanRomName(matchedPath); g != "" {
+			return g
+		}
+	}
+	return CleanTitle(title)
+}
+
+func cleanRomName(p string) string {
+	base := path.Base(p)
+	if base == "" || base == "." || base == "/" {
+		return ""
+	}
+	if ext := path.Ext(base); ext != "" {
+		base = strings.TrimSuffix(base, ext)
+	}
+	base = strings.TrimSpace(base)
+	if i := strings.IndexAny(base, "(["); i > 0 {
+		base = strings.TrimSpace(base[:i])
+	}
+	return base
+}
+
+var romExts = map[string]bool{
+	".mra": true, ".mgl": true, ".car": true, ".nes": true, ".fds": true,
+	".sfc": true, ".smc": true, ".gb": true, ".gbc": true, ".gba": true,
+	".sms": true, ".gg": true, ".md": true, ".gen": true, ".32x": true,
+	".bin": true, ".rom": true, ".chd": true, ".cue": true, ".iso": true,
+	".z64": true, ".n64": true, ".v64": true, ".pce": true, ".sgx": true,
+	".a26": true, ".a52": true, ".a78": true, ".lnx": true, ".jag": true,
+	".j64": true, ".neo": true, ".zip": true,
+}
+
+// CleanTitle turns a commercial list's grep-style title pattern (such as
+// "Out Run (W\|Hang-On (U\|cle World (U\|Monopoly (U\Rocky\Town (W" or
+// "(WORLD\|(USA" or "Donkey Kong (US\|Donkey Kong.mra") into a readable
+// display title without regex syntax, truncated tags, or file extensions.
+func CleanTitle(raw string) string {
+	parts := strings.FieldsFunc(strings.ReplaceAll(raw, `\|`, "\x00"), func(r rune) bool {
+		return r == '\x00' || r == '\\' || r == '|'
+	})
+	var names []string
+	seen := map[string]bool{}
+	for _, p := range parts {
+		s := strings.TrimSpace(p)
+		s = strings.TrimLeft(s, "^")
+		s = strings.TrimRight(s, "$")
+		s = strings.TrimSpace(s)
+		if s == "" || s[0] == '(' || s[0] == '[' {
+			continue
+		}
+		if len(parts) > 1 && s[0] >= 'a' && s[0] <= 'z' {
+			continue // mid-word grep fragment like "cle World (U"
+		}
+		if i := strings.IndexAny(s, "(["); i >= 0 {
+			s = strings.TrimSpace(s[:i])
+		}
+		if ext := path.Ext(s); romExts[strings.ToLower(ext)] {
+			s = strings.TrimSpace(strings.TrimSuffix(s, ext))
+		}
+		if s == "" {
+			continue
+		}
+		key := strings.ToLower(s)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		names = append(names, s)
+	}
+	switch len(names) {
+	case 0:
+		return ""
+	case 1:
+		return names[0]
+	case 2, 3:
+		return strings.Join(names, ", ")
+	default:
+		return strings.Join(names[:3], ", ") + " & more"
+	}
+}
+
 func pickOne[T any](r *rand.Rand, l []T) T { return l[r.IntN(len(l))] }
