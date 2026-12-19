@@ -1,0 +1,10 @@
+{
+	"cdi_7th_guest_promo.mp4": "7th Guest",
+	"cdi_Phil_Hartman_2_1994.mp4": "Litil Divil\\|Space Ace\\|Burn-Cycle\\|International Tennis Open\\|Palm Springs Open\\|Golf\\|Zelda",
+	"cdi_Rhonda_Shear_Up_All_Night_Sweepstakes_1994.mp4": "International Tennis Open\\|Dragon's Lair\\|Mystic Midway\\|Caesar\\|Voyeur\\|Zelda",
+	"cdi_cluedo_promo.mp4": "Cluedo\\|Clue",
+	"cdi_dead_end_promo.mp4": "Dead End\\|Burn-Cycle\\|Mystic Midway\\|Hotel Mario\\|Voyeur",
+	"cdi_dragons_lair_ii_promo.mp4": "Dragon's Lair II\\|Time Warp\\|Dragon's Lair",
+	"cdi_infomercial_The_Great_Wall.mp4": "Burn-Cycle\\|Hotel Mario\\|Link - The Faces of Evil\\|Zelda",
+	"cdi_lemmings_promo.mp4": "Lemmings"
+}
