@@ -1,3 +1,6 @@
 {
-	"Panasonic FZ-1 REAL 3DO Interactive Multiplayer (1993) TV Commercial.mp4": "Crash 'n Burn"
+	"Panasonic FZ-1 REAL 3DO Interactive Multiplayer (1993) TV Commercial.mp4": "Crash 'n Burn\\|Alone in the Dark\\|MegaRace",
+	"3do_asylum.mp4": "Road Rash\\|Alone in the Dark\\|Need for Speed\\|MegaRace\\|Crash 'n Burn",
+	"3do_boss.mp4": "Need for Speed\\|Gex\\|MegaRace\\|BattleSport\\|Crash 'n Burn",
+	"3do_toys.mp4": "Crash 'n Burn\\|Gex\\|Theme Park\\|Battle Chess\\|Road Rash"
 }

@@ -293,6 +293,7 @@ function init_data() {
 		["atari5200"]="atari 5200"
 		["atari7800"]="atari 7800"
 		["atarilynx"]="atari lynx"
+		["cdi"]="cdi"
 		["gb"]="gb\|game boy"
 		["gbc"]="gb\|game boy"
 		["genesis"]="genesis"
@@ -338,6 +339,7 @@ function init_data() {
 
 	BLACKLIST_FILES=(
 		amiga_blacklist.txt
+		ao486_blacklist.txt
 		arcade_blacklist.txt
 		fds_blacklist.txt
 		gb_blacklist.txt
@@ -1323,23 +1325,47 @@ function samindex() {
 # samd_h264_player puts SAM's build of the player over the release's
 # (github.com/mrchrisster/MiSTer_h264_decoder, branch sam/small-framebuffer):
 # it plays on a small framebuffer, so fb_terminal=2 (a CRT-sized console)
-# needs no MiSTer.ini change. sam_build.txt beside it says which build is
-# in place; a newer SAM replaces it once.
-declare -g h264_sam_build="fc93e9a"
+# needs no MiSTer.ini change, and `play FILE` draws nothing on /dev/fb0 (no
+# panel, no menu flashing between commercials). With it comes SAM's build of
+# the core, black instead of the colour bars while a commercial starts: it
+# goes to _Other/ as H264_<date>.rbf, named above the release's so the
+# player's `_Other/H264` loads it. sam_build.txt beside the player says which
+# build is in place; a newer SAM replaces both once.
+declare -g h264_sam_build="4931128"
+declare -g h264_sam_core="H264_20261218.rbf"
 function samd_h264_player() {
 	local dir="${h264_player%/*}"
 	[ -x "${h264_player}" ] || return 0
-	[ "$(cat "${dir}/sam_build.txt" 2>/dev/null)" == "${h264_sam_build}" ] && return 0
-	echo "Installing SAM's H264 player build ${h264_sam_build}..."
-	if ! curl_download "/tmp/h264player.sam" "${raw_base}/.MiSTer_SAM/h264player"; then
-		echo "Download failed: ${raw_base}/.MiSTer_SAM/h264player" >&2
-		rm -f /tmp/h264player.sam
+	[ "$(cat "${dir}/sam_build.txt" 2>/dev/null)" == "${h264_sam_build}" ] && [ -f "/media/fat/_Other/${h264_sam_core}" ] && return 0
+	# One install at a time: an update and the daemon's background video setup
+	# both call this, and two copies writing the same files could corrupt them.
+	# Whoever waited re-checks: the other may have installed it already.
+	exec 8>/tmp/.sam_h264_install.lock
+	flock 8 2>/dev/null
+	if [ "$(cat "${dir}/sam_build.txt" 2>/dev/null)" == "${h264_sam_build}" ] && [ -f "/media/fat/_Other/${h264_sam_core}" ]; then
+		exec 8>&-
+		return 0
+	fi
+	echo "Installing SAM's H264 player and core build ${h264_sam_build}..."
+	local tp tc
+	tp="$(mktemp /tmp/h264player.sam.XXXXXX)" && tc="$(mktemp /tmp/H264_sam.rbf.XXXXXX)" || { exec 8>&-; return 1; }
+	if ! curl_download "${tp}" "${raw_base}/.MiSTer_SAM/h264player" || ! curl_download "${tc}" "${raw_base}/.MiSTer_SAM/H264_sam.rbf"; then
+		echo "Download failed: ${raw_base}/.MiSTer_SAM/h264player or H264_sam.rbf" >&2
+		rm -f "${tp}" "${tc}"
+		exec 8>&-
 		return 1
 	fi
-	chmod +x /tmp/h264player.sam
-	mv -f /tmp/h264player.sam "${h264_player}"
+	chmod +x "${tp}"
+	mv -f "${tp}" "${h264_player}"
+	# an earlier SAM core build goes; the release's (H264_20261014.rbf) stays
+	local old; old="$(cat "${dir}/sam_core.txt" 2>/dev/null)"
+	[ -n "${old}" ] && [ "${old}" != "${h264_sam_core}" ] && rm -f "/media/fat/_Other/${old}"
+	mkdir -p /media/fat/_Other
+	mv -f "${tc}" "/media/fat/_Other/${h264_sam_core}"
+	echo "${h264_sam_core}" > "${dir}/sam_core.txt"
 	echo "${h264_sam_build}" > "${dir}/sam_build.txt"
 	sync
+	exec 8>&-
 }
 
 # samd_mode_lists fetches the lists a game mode needs (GOAT, M82, Best of,
@@ -2532,6 +2558,13 @@ function samd_start_from_menu() {
 }
 
 function samd_building_box() {
+	local st
+	st=$(samd_cmd status 2>/dev/null)
+	if [[ "${st}" == *'"mode":"commercials"'* || "${st}" == *'"mode":"commercialsonly"'* || "${mode,,}" == "commercials" || "${mode,,}" == "commercialsonly" ]]; then
+		dialog --ascii-lines --backtitle "Super Attract Mode" --title "[ Starting SAM ]" \
+		       --infobox "\nDownloading first commercial...\n\nSAM is downloading a TV commercial from archive.org. Playback starts as soon as it is ready.\n" 9 52
+		return
+	fi
 	dialog --ascii-lines --backtitle "Super Attract Mode" --title "[ Starting SAM ]" \
 	       --infobox "\nBuilding game lists...\n\nSAM is looking for the games on your storage. The first game starts as soon as one is found: on a first start this can take a few minutes.\n" 10 52
 }
@@ -2596,7 +2629,7 @@ function mcp_start() {
 function tmp_reset() {
 	# Keep the engine's socket and its sound-restore record.
 	rm -rf /tmp/.SAM_List /tmp/SAM* /tmp/MiSTer_SAM*
-	find /tmp/.SAM_tmp -mindepth 1 -maxdepth 1 ! -name 'samd.sock*' ! -name volume-restore -exec rm -rf {} + 2>/dev/null
+	find /tmp/.SAM_tmp -mindepth 1 -maxdepth 1 ! -name 'samd.sock*' ! -name volume-restore ! -name SAMvideos -exec rm -rf {} + 2>/dev/null
 	mkdir -p /tmp/.SAM_List  /tmp/.SAM_tmp 
 }
 

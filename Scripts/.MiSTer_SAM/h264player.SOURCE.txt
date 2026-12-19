@@ -1,6 +1,11 @@
-h264player (SAM build) -- GPL-3.0-or-later
+h264player and H264_sam.rbf (SAM build) -- GPL-3.0-or-later
 Built from https://github.com/mrchrisster/MiSTer_h264_decoder branch sam/small-framebuffer,
-commit fc93e9a (fork of https://github.com/owenb321/MiSTer_h264_decoder v1.1.0, by owenb321).
-Changes: the player plays on a small framebuffer (fb_terminal=2), and `play FILE` shows no info panel (not at the start, nor while loading); see docs/sam_fork.md there.
-Linked statically against FFmpeg 8.0.3 and OpenSSL 3.5.9 (configured as in clients/common/docker/deps.sh).
-sha256 fa9e0149d1a4c433f2cc13e94e0b8dbb1b093e479e75889f070f65072369d992
+commit 4931128 (fork of https://github.com/owenb321/MiSTer_h264_decoder v1.1.0, by owenb321).
+Player changes: plays on a small framebuffer (fb_terminal=2); `play FILE` opens no UI at all (never
+touches /dev/fb0: no panel, message or menu over a commercial); a refused or failed `play FILE` exits 1;
+an empty H264PLAYER_RBF means the default core. See docs/sam_fork.md there.
+Core changes: the idle screen is black instead of the colour bars (CORE_VERSION dev-samblack, SEED 6,
+clk_dec 106.1 / 105.74 MHz). Installed to /media/fat/_Other/H264_20261218.rbf.
+The player is linked statically against FFmpeg 8.0.3 and OpenSSL 3.5.9 (configured as in clients/common/docker/deps.sh).
+sha256 h264player d7beb6b56fd62b558d2b680969c9fd0d55d7f36cb5d4335c91bb4e1f594dffdb
+sha256 H264_sam.rbf 00a863f7f85a9c04c8498df16e0b7b1660d354dcb2b8bddd1d899d18d8477ca2

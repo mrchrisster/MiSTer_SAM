@@ -123,7 +123,7 @@ function menu_preset_svc() {
 
   # The H264 core plays on HDMI and CRT alike: no output choice, no mplayer.
   samini_mod mode commercials
-  samini_mod corelist "arcade,atarilynx,gb,gbc,genesis,gg,megacd,n64,nes,psx,saturn,s32x,sgb,sms,snes,tgfx16,tgfx16cd"
+  samini_mod corelist "3do,arcade,atari2600,atari5200,atari7800,atarilynx,cdi,gb,gbc,genesis,gg,jaguar,megacd,n64,nes,psx,saturn,s32x,sgb,sms,snes,tgfx16,tgfx16cd"
   samini_mod samvideo_source Archive
   enable_samvideo || return
   samini_mod mode commercials
