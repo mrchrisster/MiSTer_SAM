@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/mrchrisster/MiSTer_SAM/samd/internal/launch"
+	"github.com/mrchrisster/MiSTer_SAM/samd/internal/picker"
 )
 
 // A pad's or the keyboard's mute button turns the sound on and off; the
@@ -84,4 +85,63 @@ func TestFavoriteKeyDuringAGame(t *testing.T) {
 	}
 	r.events <- Event{Kind: CmdPlay}
 	r.finish(t, done)
+}
+
+// Mute/unmute during a video applies sound live without interrupting playback.
+func TestVideoSoundAppliesLive(t *testing.T) {
+	on := false
+	applied := make(chan bool, 4)
+	release := make(chan struct{})
+	s := New(Config{
+		Log:            func(string, ...any) {},
+		ListenKeyboard: true,
+		SoundOn:        func() bool { return on },
+		SetSound:       func(v bool) { on = v },
+		VideoSound:     func() { applied <- on },
+		Video: func(ctx context.Context, file string) error {
+			select {
+			case <-release:
+				return nil
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		},
+	})
+	events := make(chan Event, 4)
+	done := make(chan bool, 1)
+	go func() {
+		_, ok := s.playVideo(context.Background(), picker.Pick{Video: "/tmp/NES-Mario.mp4", Core: "nes"}, events)
+		done <- ok
+	}()
+	// Socket unmute: SetSound already flipped on=true before sending CmdSound.
+	on = true
+	events <- Event{Kind: CmdSound}
+	select {
+	case got := <-applied:
+		if !got {
+			t.Fatal("expected VideoSound with sound on")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("VideoSound not called for socket CmdSound")
+	}
+	// Keyboard mute toggle: flips on=false and calls VideoSound.
+	key, _ := ParseActivity(keyboardFile, "Mute")
+	events <- key
+	select {
+	case got := <-applied:
+		if got {
+			t.Fatal("expected VideoSound with sound muted")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("VideoSound not called for keyboard CmdSound")
+	}
+	select {
+	case <-done:
+		t.Fatal("CmdSound interrupted video playback")
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(release)
+	if ok := <-done; ok {
+		t.Fatal("expected normal video end")
+	}
 }

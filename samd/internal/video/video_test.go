@@ -741,3 +741,94 @@ func TestPrefetchSlotsAndCancel(t *testing.T) {
 	f.Cancel(vids[1])
 	f.Cancel(vids[2])
 }
+
+// With norepeat on, systems with only 1-2 commercials play them once and step
+// aside until every matching commercial across all systems has played once.
+func TestCommercialsNorepeatSkipsExhaustedSystems(t *testing.T) {
+	p, _, _ := newPicker("alternate")
+	p.TVC = true
+	p.Norepeat = true
+	p.Cores = []string{"n64", "sms", "saturn"}
+	p.Master = func(core string) []string { return []string{"/games/" + core + "/Game (USA).rom"} }
+	for i := 0; i < 30; i++ {
+		p.Commercials = append(p.Commercials, Commercial{Video: Video{Name: fmt.Sprintf("N64-%d.mp4", i)}, Core: "n64", Title: "Game"})
+	}
+	p.Commercials = append(p.Commercials,
+		Commercial{Video: Video{Name: "SMS-1.mp4"}, Core: "sms", Title: "Game"},
+		Commercial{Video: Video{Name: "Saturn-1.mp4"}, Core: "saturn", Title: "Game"},
+		Commercial{Video: Video{Name: "Saturn-2.mp4"}, Core: "saturn", Title: "Game"})
+	here := map[string]bool{}
+	for _, c := range p.Commercials {
+		here[c.Video.Name] = true
+	}
+	p.Cached = func(v Video) (string, bool) { return "/tmp/" + v.Name, here[v.Name] }
+	p.Prefetch = func(Video) {}
+
+	seen := map[string]int{}
+	var firstThree []string
+	for len(seen) < 33 {
+		pk, err := p.Next()
+		if err != nil || pk.Video == "" {
+			t.Fatalf("pick failed at %d: %+v %v", len(seen), pk, err)
+		}
+		if len(firstThree) < 3 {
+			firstThree = append(firstThree, pk.Core)
+		}
+		if seen[pk.Video] > 0 {
+			t.Fatalf("repeated %s after only %d/33 commercials", pk.Video, len(seen))
+		}
+		seen[pk.Video]++
+	}
+	// First round still rotates across all three systems.
+	round1 := map[string]bool{}
+	for _, c := range firstThree {
+		round1[c] = true
+	}
+	if len(round1) != 3 {
+		t.Fatalf("first round did not rotate all systems: %v", firstThree)
+	}
+	// After all 33 played, pick 34 starts a fresh cycle cleanly.
+	pk, err := p.Next()
+	if err != nil || pk.Video == "" {
+		t.Fatalf("pick 34 after full cycle: %+v %v", pk, err)
+	}
+}
+
+// Played commercial history persists to disk (across samd restarts) and
+// remembers more than recentMax (20) commercials when norepeat is on.
+func TestRecentPersistsAcrossReload(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "played_videos.json")
+	makePicker := func() *Picker {
+		p, _, _ := newPicker("only")
+		p.TVC = true
+		p.Norepeat = true
+		p.Recent = LoadRecent(path)
+		p.Cores = []string{"nes"}
+		p.Master = func(string) []string { return []string{"/games/NES/Game (USA).nes"} }
+		for i := 0; i < 30; i++ {
+			p.Commercials = append(p.Commercials, Commercial{Video: Video{Name: fmt.Sprintf("NES-%02d.mp4", i)}, Core: "nes", Title: "Game"})
+		}
+		return p
+	}
+	first := map[string]bool{}
+	p1 := makePicker()
+	for i := 0; i < 25; i++ {
+		pk, _ := p1.Next()
+		if first[pk.Video] {
+			t.Fatalf("repeat %s in first 25", pk.Video)
+		}
+		first[pk.Video] = true
+	}
+	// Fresh picker loaded from disk must play the remaining 5 before repeating any of the first 25.
+	p2 := makePicker()
+	for i := 0; i < 5; i++ {
+		pk, _ := p2.Next()
+		if first[pk.Video] {
+			t.Fatalf("replayed %s from before restart while 5 unplayed commercials remained", pk.Video)
+		}
+		first[pk.Video] = true
+	}
+	if len(first) != 30 {
+		t.Fatalf("expected all 30 unique commercials, got %d", len(first))
+	}
+}

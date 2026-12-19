@@ -2,7 +2,9 @@ package video
 
 import (
 	"context"
+	"encoding/json"
 	"math/rand/v2"
+	"os"
 	"path/filepath"
 	"sort"
 	"sync"
@@ -46,6 +48,10 @@ type Picker struct {
 	// Recent remembers the last commercials across sessions (the daemon
 	// keeps one); nil keeps them for this session only.
 	Recent *Recent
+	// Norepeat (ini norepeat="Yes") keeps every played commercial out of
+	// rotation until all matching commercials have played once, and skips
+	// systems whose commercials are exhausted rather than replaying them.
+	Norepeat bool
 
 	// ReloadTVC reads the commercial lists again. With TVC and no
 	// commercials (the lists were still downloading when the session
@@ -72,10 +78,32 @@ type Picker struct {
 	games  map[string]string // commercial name -> its game ("" none), per session
 }
 
-// Recent is the last commercials played, not repeated soon.
+// Recent is the commercials played, newest last, kept across sessions
+// (and across samd restarts when backed by a file in /tmp).
 type Recent struct {
 	mu    sync.Mutex
+	path  string
 	names []string
+}
+
+type recentFile struct {
+	Names []string `json:"names"`
+}
+
+// LoadRecent reads path ("" keeps it in memory only). A missing or broken
+// file starts empty.
+func LoadRecent(path string) *Recent {
+	r := &Recent{path: path}
+	if path == "" {
+		return r
+	}
+	if b, err := os.ReadFile(path); err == nil {
+		var f recentFile
+		if json.Unmarshal(b, &f) == nil {
+			r.names = f.Names
+		}
+	}
+	return r
 }
 
 func (p *Picker) rec() *Recent {
@@ -87,23 +115,30 @@ func (p *Picker) rec() *Recent {
 	return p.Recent
 }
 
-// recentMax is how many of the last commercials are skipped while others
-// can play.
-const recentMax = 20
+// recentMax is how many of the last commercials are skipped when norepeat
+// is off; playedVideosMax bounds the full norepeat history in memory/disk.
+const (
+	recentMax       = 20
+	playedVideosMax = 2000
+)
 
 func (p *Picker) played(name string) bool {
 	r := p.rec()
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for _, r := range r.names {
-		if r == name {
+	start := 0
+	if !p.Norepeat && len(r.names) > recentMax {
+		start = len(r.names) - recentMax
+	}
+	for _, n := range r.names[start:] {
+		if n == name {
 			return true
 		}
 	}
 	return false
 }
 
-// playedAt is where a commercial last is among the recent ones (higher is
+// playedAt is where a commercial last is among the played ones (higher is
 // later), -1 if it is not.
 func (p *Picker) playedAt(name string) int {
 	r := p.rec()
@@ -121,9 +156,31 @@ func (p *Picker) remember(name string) {
 	r := p.rec()
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.names = append(r.names, name)
-	if len(r.names) > recentMax {
-		r.names = r.names[1:]
+	out := r.names[:0]
+	for _, n := range r.names {
+		if n != name {
+			out = append(out, n)
+		}
+	}
+	r.names = append(out, name)
+	if len(r.names) > playedVideosMax {
+		r.names = append([]string(nil), r.names[len(r.names)-playedVideosMax:]...)
+	}
+	r.save()
+}
+
+func (r *Recent) save() {
+	if r.path == "" {
+		return
+	}
+	b, err := json.Marshal(recentFile{Names: r.names})
+	if err != nil {
+		return
+	}
+	os.MkdirAll(filepath.Dir(r.path), 0o755)
+	tmp := r.path + ".new"
+	if os.WriteFile(tmp, b, 0o644) == nil {
+		os.Rename(tmp, r.path)
 	}
 }
 
@@ -380,6 +437,26 @@ func (p *Picker) choose(tvc []Commercial, not ...string) *Commercial {
 	}
 	if len(systems) == 0 {
 		return nil
+	}
+	if p.Norepeat {
+		// Systems with unplayed commercials go first: a system with only
+		// 1-2 commercials plays them once and steps aside instead of
+		// repeating every round while larger systems still have unseen ads.
+		unplayedBy := map[string][]Commercial{}
+		var unplayedSys []string
+		for _, core := range systems {
+			for _, c := range by[core] {
+				if !p.played(c.Video.Name) {
+					if unplayedBy[core] == nil {
+						unplayedSys = append(unplayedSys, core)
+					}
+					unplayedBy[core] = append(unplayedBy[core], c)
+				}
+			}
+		}
+		if len(unplayedSys) > 0 {
+			systems, by = unplayedSys, unplayedBy
+		}
 	}
 	p.mu.Lock()
 	had := map[string]bool{}

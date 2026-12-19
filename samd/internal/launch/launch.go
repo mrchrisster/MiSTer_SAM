@@ -487,9 +487,19 @@ func (l *Launcher) Launch(ctx context.Context, core, path string) (Game, error) 
 	if err := l.stage(g); err != nil {
 		return g, err
 	}
-	if mode := l.MuteMode(); l.Audio != nil && mode != audio.Off && g.MuteTarget != "" {
-		if err := l.Audio.Mute(mode, g.MuteTarget); err != nil {
-			l.logf("mute %s: %v", g.MuteTarget, err)
+	if l.Audio != nil {
+		mode := l.MuteMode()
+		if mode == audio.Global {
+			if err := l.Audio.MuteGlobal(); err != nil {
+				l.logf("mute global: %v", err)
+			}
+		} else if mode != audio.Off && g.MuteTarget != "" {
+			if err := l.Audio.Mute(mode, g.MuteTarget); err != nil {
+				l.logf("mute %s: %v", g.MuteTarget, err)
+			}
+		}
+		if err := l.Audio.Settle(mode); err != nil {
+			l.logf("settle sound: %v", err)
 		}
 	}
 	l.record(g)

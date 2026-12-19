@@ -305,3 +305,125 @@ samvideo_freq="only"
 	}
 	r.call(t, "stop", "")
 }
+
+// Mute/unmute during a commercial flips MiSTer's global mute live without
+// interrupting the video, persists across subsequent games and commercials
+// within the session, and resets on the next SAM run (ini is never modified).
+func TestMuteUnmuteDuringCommercial(t *testing.T) {
+	srv := archive(t)
+	p := &fakePlayer{installed: true, release: make(chan struct{})}
+	r := newRigWith(t, videoIni, func(root string) {
+		put(t, root, SamDir+"/tvc/nes_tvc.json", `{"NES-Mario.avi": "Mario"}`)
+		cached(t, root)
+	}, func(o *Options) { o.Player, o.ArchiveBase = p, srv.URL })
+	defer r.shutdown(t)
+	vol := r.root + ConfigDir + "/Volume.dat"
+	h264Vol := r.root + ConfigDir + "/H264_volume.cfg"
+
+	if rep := r.call(t, "start", ""); !rep.OK {
+		t.Fatal(rep.Error)
+	}
+	r.waitFor(t, "first commercial", func() bool { return len(p.files()) == 1 })
+	r.waitFor(t, "muted via Volume.dat", func() bool { return r.status(t).Muted && r.m.Mounted(vol) })
+	if r.m.Mounted(h264Vol) {
+		t.Fatal("H264_volume.cfg should not be bound; videos use global mute")
+	}
+
+	// Unmute live while the commercial is still playing.
+	if rep := r.call(t, "unmute", ""); !rep.OK {
+		t.Fatal(rep.Error)
+	}
+	r.waitFor(t, "unmuted live during commercial", func() bool { return !r.status(t).Muted && !r.m.Mounted(vol) })
+	if len(p.files()) != 1 || r.status(t).Playing != "commercial" {
+		t.Fatalf("unmute interrupted commercial: files=%v status=%+v", p.files(), r.status(t))
+	}
+
+	// Mute live again while the same commercial is still playing.
+	if rep := r.call(t, "mute", ""); !rep.OK {
+		t.Fatal(rep.Error)
+	}
+	r.waitFor(t, "muted live during commercial", func() bool { return r.status(t).Muted && r.m.Mounted(vol) })
+	if len(p.files()) != 1 || r.status(t).Playing != "commercial" {
+		t.Fatalf("mute interrupted commercial: files=%v status=%+v", p.files(), r.status(t))
+	}
+
+	// Unmute again and let the commercial finish into its game.
+	if rep := r.call(t, "unmute", ""); !rep.OK {
+		t.Fatal(rep.Error)
+	}
+	r.waitFor(t, "unmuted again", func() bool { return !r.status(t).Muted && !r.m.Mounted(vol) })
+	p.release <- struct{}{}
+	r.waitFor(t, "its game unmuted", func() bool { s := r.status(t); return s.Playing == "game" && s.Core == "nes" })
+	if r.status(t).Muted || r.m.Mounted(vol) {
+		t.Fatal("game re-muted after unmuting during commercial")
+	}
+
+	// Advance to the next commercial: BeforeVideo must honor the live session unmute.
+	r.call(t, "next", "")
+	r.waitFor(t, "second commercial", func() bool { return len(p.files()) == 2 })
+	r.waitFor(t, "second commercial playing", func() bool { return r.status(t).Playing == "commercial" })
+	if r.status(t).Muted || r.m.Mounted(vol) {
+		t.Fatal("BeforeVideo re-muted from ini despite live session unmute")
+	}
+
+	// Stop SAM and start a fresh run: the unmute was temporary, so the next run starts muted again.
+	r.call(t, "stop", "")
+	r.waitFor(t, "stopped", func() bool { return !r.status(t).Active })
+	if b, _ := os.ReadFile(r.root + IniPath); !strings.Contains(string(b), `mute="Yes"`) {
+		t.Fatal("ini mute setting was modified")
+	}
+	if rep := r.call(t, "start", ""); !rep.OK {
+		t.Fatal(rep.Error)
+	}
+	r.waitFor(t, "third commercial on new run", func() bool { return len(p.files()) == 3 })
+	r.waitFor(t, "new run muted again", func() bool { return r.status(t).Muted && r.m.Mounted(vol) })
+	r.call(t, "stop", "")
+	r.waitFor(t, "stopped again", func() bool { return !r.status(t).Active })
+}
+
+// With music on (core mute for games), commercials still use MiSTer's global
+// mute (so mute/unmute flips live on H264), and global mute is lifted when the
+// next game launches with per-core mute so music plays cleanly.
+func TestCommercialGlobalMuteWithMusic(t *testing.T) {
+	srv := archive(t)
+	p := &fakePlayer{installed: true, release: make(chan struct{})}
+	var root string
+	r := newRigWith(t, videoIni+`music="Yes"
+`, func(dir string) {
+		root = dir
+		put(t, root, Mister+"/music/a.mp3", "x")
+		put(t, root, SamDir+"/tvc/nes_tvc.json", `{"NES-Mario.avi": "Mario"}`)
+		cached(t, root)
+	}, func(o *Options) {
+		o.Player, o.ArchiveBase = p, srv.URL
+		musicLog(root)(o)
+	})
+	defer r.shutdown(t)
+	vol := r.root + ConfigDir + "/Volume.dat"
+	h264Vol := r.root + ConfigDir + "/H264_volume.cfg"
+	h264Filter := r.root + ConfigDir + "/H264_afilter.cfg"
+
+	if rep := r.call(t, "start", ""); !rep.OK {
+		t.Fatal(rep.Error)
+	}
+	r.waitFor(t, "commercial", func() bool { return len(p.files()) == 1 })
+	r.waitFor(t, "global mute during commercial", func() bool { return r.status(t).Muted && r.m.Mounted(vol) })
+	if r.m.Mounted(h264Vol) || r.m.Mounted(h264Filter) {
+		t.Fatalf("H264 core mute binds should not be used: %v", r.m.Binds)
+	}
+	// Live unmute and re-mute during the commercial.
+	r.call(t, "unmute", "")
+	r.waitFor(t, "unmuted live", func() bool { return !r.status(t).Muted && !r.m.Mounted(vol) })
+	r.call(t, "mute", "")
+	r.waitFor(t, "muted live again", func() bool { return r.status(t).Muted && r.m.Mounted(vol) })
+
+	// Release commercial into its game: game gets per-core mute, global mute lifts for music.
+	p.release <- struct{}{}
+	r.waitFor(t, "its game", func() bool { return r.status(t).Playing == "game" && r.status(t).Core == "nes" })
+	if r.m.Mounted(vol) {
+		t.Fatal("global Volume.dat mute stayed mounted after commercial into music+core-muted game")
+	}
+	r.waitFor(t, "game core-muted", func() bool { return r.m.Mounted(r.root + ConfigDir + "/NES_afilter.cfg") })
+	r.call(t, "stop", "")
+	r.waitFor(t, "stopped", func() bool { return !r.status(t).Active })
+}

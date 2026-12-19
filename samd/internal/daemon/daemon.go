@@ -54,9 +54,10 @@ const (
 	TmpDir     = "/tmp/.SAM_tmp"
 	// PlayedPath keeps what played lately over a samd restart; outside
 	// TmpDir, which the bash side clears.
-	PlayedPath = "/tmp/.SAM_played.json"
-	ConfigDir  = Mister + "/config"
-	Socket     = TmpDir + "/samd.sock"
+	PlayedPath       = "/tmp/.SAM_played.json"
+	PlayedVideosPath = "/tmp/.SAM_played_videos.json"
+	ConfigDir        = Mister + "/config"
+	Socket           = TmpDir + "/samd.sock"
 )
 
 // StopWait is how long a stop command waits for the session to clean up.
@@ -128,7 +129,7 @@ type Daemon struct {
 
 	wmu       sync.Mutex // the idle watcher, restarted when its settings change
 	watcher   *watch.Watcher
-	tvcRecent video.Recent // commercials played lately, across sessions
+	tvcRecent *video.Recent // commercials played, across sessions and restarts
 
 	mmu       sync.Mutex // the music player, which outlives a settings reload
 	player    *extras.Music
@@ -168,7 +169,12 @@ func New(o Options) *Daemon {
 	if o.Main == nil {
 		o.Main = mister.Proc{Root: o.Root}.State
 	}
-	return &Daemon{o: o, catalog: &search.Catalog{Dir: o.Gamelists}, played: picker.LoadPlayed(o.Root + PlayedPath)}
+	return &Daemon{
+		o:         o,
+		catalog:   &search.Catalog{Dir: o.Gamelists},
+		played:    picker.LoadPlayed(o.Root + PlayedPath),
+		tvcRecent: video.LoadRecent(o.Root + PlayedVideosPath),
+	}
 }
 
 func (d *Daemon) j(p string) string { return d.o.Root + p }
@@ -564,8 +570,10 @@ func (d *Daemon) applySound(l *launch.Launcher, a *audio.Audio, g launch.Game) {
 	var err error
 	if mode == audio.Off {
 		err = a.Restore()
+	} else if mode == audio.Global {
+		err = errors.Join(a.Settle(audio.Global), a.MuteGlobal())
 	} else if g.MuteTarget != "" {
-		err = a.Mute(mode, g.MuteTarget)
+		err = errors.Join(a.Mute(mode, g.MuteTarget), a.Settle(mode))
 	}
 	if err != nil {
 		d.o.Log("sound: %v", err)
@@ -575,6 +583,16 @@ func (d *Daemon) applySound(l *launch.Launcher, a *audio.Audio, g launch.Game) {
 			d.o.Log("reloading %s for its sound: %v", g.Name, err)
 		}
 	}
+}
+
+// applyVideoSound applies the session's live mute state to a playing or
+// about-to-play video. Videos always use MiSTer's global mute (never
+// H264_volume.cfg) so mute/unmute flips live while h264player runs.
+func (d *Daemon) applyVideoSound(l *launch.Launcher, a *audio.Audio) error {
+	if l.MuteMode() == audio.Off {
+		return a.Restore()
+	}
+	return errors.Join(a.Settle(audio.Global), a.MuteGlobal())
 }
 
 // musicOn is the ini's music setting: music=, or the older bgm=.
@@ -887,6 +905,11 @@ func (d *Daemon) build() (*session.Session, error) {
 			}
 		},
 		Sound: func(g launch.Game) { d.applySound(l, a, g) },
+		VideoSound: func() {
+			if err := d.applyVideoSound(l, a); err != nil {
+				d.o.Log("video sound: %v", err)
+			}
+		},
 		Prepare: func() error {
 			ext.start()
 			// After a reload the old settings' mute and boot ROM binds are
@@ -956,8 +979,8 @@ func (d *Daemon) build() (*session.Session, error) {
 				os.WriteFile(d.j("/tmp/ACTIVEGAME"), nil, 0o644)
 			}
 		},
-		// Videos play with sound: lift SAM's mute first; the next game
-		// mutes again as it launches.
+		// Videos follow the session's live mute state via MiSTer's global
+		// mute so mute/unmute flips live while h264player runs.
 		Video:       playVideo,
 		VideoLength: video.Duration,
 		OnVideo: func(st session.Status) {
@@ -969,15 +992,7 @@ func (d *Daemon) build() (*session.Session, error) {
 			static.stop()
 			afterVideo = true
 			ext.pause()
-			// Videos follow mute= like games: muted on the H264 core
-			// (H264_volume.cfg with mute=core), sound only with mute=no.
-			var err error
-			if muteMode == audio.Off {
-				err = a.Restore()
-			} else {
-				err = a.Mute(muteMode, "H264")
-			}
-			if err != nil {
+			if err := d.applyVideoSound(l, a); err != nil {
 				d.o.Log("before video: %v", err)
 			}
 		},

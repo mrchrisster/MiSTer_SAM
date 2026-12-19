@@ -111,7 +111,8 @@ func (d *Daemon) withVideo(v ini.Values, inner session.Picker, cores []string, p
 		Cached:      f.Cached,
 		Prefetch:    f.Prefetch,
 		CancelFetch: f.Cancel,
-		Recent:      &d.tvcRecent,
+		Recent:      d.tvcRecent,
+		Norepeat:    v.Bool("norepeat", true),
 		Rand:        rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0)),
 		Log:         d.o.Log,
 	}

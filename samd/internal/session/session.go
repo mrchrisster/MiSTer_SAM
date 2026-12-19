@@ -128,8 +128,9 @@ type Config struct {
 	// changes it during a session).
 	CoreMuted func() bool
 	// Sound applies the sound setting, which the mute key just changed, to
-	// the game showing (CmdSound).
-	Sound func(g launch.Game)
+	// the game showing (CmdSound). VideoSound applies it while a video plays.
+	Sound      func(g launch.Game)
+	VideoSound func()
 	// SoundOn and SetSound read and change the sound setting (the mute
 	// key); the next launch follows it, CmdSound applies it at once.
 	SoundOn  func() bool
@@ -682,9 +683,13 @@ wait:
 		case <-ctx.Done():
 			break wait
 		case e := <-events:
-			// The mute button changes the setting: the next game follows it.
+			// The mute button flips the video's global mute at once, and the
+			// session keeps the choice for the games and videos after.
 			if e.Kind == CmdSound && s.listening(e) {
 				s.toggleSound(e)
+				if s.cfg.VideoSound != nil {
+					s.cfg.VideoSound()
+				}
 			}
 			// Pause and "previous game" mean nothing to a video.
 			if s.listening(e) && !e.Kind.local() && !e.Kind.prev() {
