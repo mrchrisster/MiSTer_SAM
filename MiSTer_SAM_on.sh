@@ -2629,7 +2629,7 @@ function mcp_start() {
 function tmp_reset() {
 	# Keep the engine's socket and its sound-restore record.
 	rm -rf /tmp/.SAM_List /tmp/SAM* /tmp/MiSTer_SAM*
-	find /tmp/.SAM_tmp -mindepth 1 -maxdepth 1 ! -name 'samd.sock*' ! -name volume-restore -exec rm -rf {} + 2>/dev/null
+	find /tmp/.SAM_tmp -mindepth 1 -maxdepth 1 ! -name 'samd.sock*' ! -name volume-restore ! -name SAMvideos -exec rm -rf {} + 2>/dev/null
 	mkdir -p /tmp/.SAM_List  /tmp/.SAM_tmp 
 }
 

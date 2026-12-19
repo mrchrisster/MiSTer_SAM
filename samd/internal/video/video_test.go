@@ -871,4 +871,35 @@ func TestCommercialStartsWithCommercial(t *testing.T) {
 	if err != nil || pk2.Video != "" || g2.n != 1 {
 		t.Fatalf("expected fallback to a game after FirstWait, got %+v games=%d err=%v", pk2, g2.n, err)
 	}
+
+	// If a locally saved unplayed commercial already exists (e.g. in samvideo_path
+	// via ExtraDir or /tmp cache), play it immediately without waiting on Fetch.
+	tmpDir := t.TempDir()
+	localDir := t.TempDir()
+	localFile := filepath.Join(localDir, "SNES-Local.mp4")
+	if err := os.WriteFile(localFile, []byte("mp4data"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f := NewFetcher(tmpDir, false, nil)
+	f.ExtraDir = localDir
+	p3, g3, _ := newPicker("alternate")
+	p3.TVC = true
+	p3.FirstWait = time.Second
+	p3.Cores = []string{"nes", "snes"}
+	p3.Master = func(core string) []string { return []string{"/games/" + core + "/Game (USA).rom"} }
+	p3.Commercials = []Commercial{
+		{Video: Video{Name: "NES-Remote.mp4", URL: "http://127.0.0.1:1/nes"}, Core: "nes", Title: "Game"},
+		{Video: Video{Name: "SNES-Local.mp4", URL: "http://127.0.0.1:1/snes"}, Core: "snes", Title: "Game"},
+	}
+	p3.Cached = f.Cached
+	p3.Prefetch = func(Video) {}
+	fetchCalled := false
+	p3.Fetch = func(ctx context.Context, v Video) (string, error) {
+		fetchCalled = true
+		return "", context.DeadlineExceeded
+	}
+	pk3, err := p3.Next()
+	if err != nil || pk3.Video != localFile || pk3.Core != "snes" || pk3.VideoCore != "snes" || pk3.VideoGame != "Game" || g3.n != 0 || fetchCalled {
+		t.Fatalf("expected instant local commercial without Fetch, got %+v games=%d fetchCalled=%v err=%v", pk3, g3.n, fetchCalled, err)
+	}
 }

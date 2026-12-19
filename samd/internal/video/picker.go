@@ -605,7 +605,7 @@ func (p *Picker) commercial() (picker.Pick, tvcState) {
 					p.after = nil
 				}
 				p.mu.Unlock()
-				return picker.Pick{Core: alt.Core, Path: p.gameFor(*alt), Video: af}, tvcPicked
+				return picker.Pick{Core: alt.Core, Path: p.gameFor(*alt), Video: af, VideoCore: alt.Core, VideoGame: alt.Title}, tvcPicked
 			}
 		}
 		file = f

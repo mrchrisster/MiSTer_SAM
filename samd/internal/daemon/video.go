@@ -86,6 +86,11 @@ func (d *Daemon) withVideo(v ini.Values, inner session.Picker, cores []string, p
 		dir = path
 	}
 	f := video.NewFetcher(dir, keep, d.o.Log)
+	if !keep && path != "" && path != dir {
+		// Check samvideo_path (/media/fat/video) for already-saved local
+		// commercials before downloading to RAM.
+		f.ExtraDir = path
+	}
 	// Downloads in RAM: leave out the videos too large for it.
 	small := vids[:0:0]
 	for _, x := range vids {
@@ -169,9 +174,11 @@ func (d *Daemon) withVideo(v ini.Values, inner session.Picker, cores []string, p
 	play := func(ctx context.Context, file string) error {
 		// Newest in /tmp while it plays: a download finishing meanwhile
 		// prunes the oldest files, and a commercial picked from the cache
-		// may be one of them.
-		now := time.Now()
-		os.Chtimes(file, now, now)
+		// may be one of them. Don't touch mtime on SD card files.
+		if !keep && strings.HasPrefix(file, dir+"/") {
+			now := time.Now()
+			os.Chtimes(file, now, now)
+		}
 		err := p.Play(ctx, file)
 		if err != nil && (strings.Contains(err.Error(), "cannot play") || strings.Contains(err.Error(), "larger than")) {
 			vp.Unplayable(file)

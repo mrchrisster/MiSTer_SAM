@@ -26,9 +26,13 @@ type Fetcher struct {
 	// /tmp a video takes the MiSTer's RAM.
 	MaxSize int64
 	Log     func(format string, a ...any)
-	// With Keep: the free space a download leaves (space.go); default
-	// KeepMinFree.
+	// MinFree is the free space a download leaves with Keep (space.go);
+	// default KeepMinFree.
 	MinFree int64
+	// ExtraDir is an optional read-only folder (e.g. samvideo_path when
+	// downloads go to /tmp) checked for already-saved local videos before
+	// downloading. Never written or pruned.
+	ExtraDir string
 
 	bg *background
 }
@@ -91,6 +95,13 @@ func (f *Fetcher) Cached(v Video) (string, bool) {
 	dst := filepath.Join(f.Dir, safeName(v.Name))
 	if st, err := os.Stat(dst); err == nil && st.Size() > 0 {
 		return dst, true
+	}
+	if f.ExtraDir != "" && f.ExtraDir != f.Dir {
+		for _, candidate := range []string{filepath.Join(f.ExtraDir, safeName(v.Name)), filepath.Join(f.ExtraDir, v.Name)} {
+			if st, err := os.Stat(candidate); err == nil && st.Size() > 0 {
+				return candidate, true
+			}
+		}
 	}
 	return "", false
 }
