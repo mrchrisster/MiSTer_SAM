@@ -392,6 +392,28 @@ func TestPlayableHoldsTheRatings(t *testing.T) {
 	}
 }
 
+// A core with no ROMs (or none surviving filters) must be scanned at most once
+// per session by Playable, not re-scanned on every commercial lookup.
+func TestPlayableCachesEmpty(t *testing.T) {
+	builds := 0
+	p := testPicker(Config{
+		Corelist: []string{"atari5200"},
+		Store:    MemStore{},
+		Build: func(core string) ([]string, error) {
+			builds++
+			return nil, nil
+		},
+	})
+	for i := 0; i < 5; i++ {
+		if l := p.Playable("atari5200"); len(l) != 0 {
+			t.Fatalf("call %d: got %q, want empty", i, l)
+		}
+	}
+	if builds != 1 {
+		t.Fatalf("Build called %d times for empty core, want 1", builds)
+	}
+}
+
 // The menu's Game categories: with .excludetags samd matches the names
 // itself and ignores the per-core snapshots older menus wrote; without it
 // the snapshots still apply.

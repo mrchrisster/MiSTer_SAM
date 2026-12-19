@@ -81,6 +81,7 @@ type Picker struct {
 	waits   int               // turns the queued one has been waited for
 	waited1 bool              // already waited once at session start for the first commercial
 	games   map[string]string // commercial name -> its game ("" none), per session
+	noGames map[string]bool   // cores already proven to have no matching commercial game this session
 }
 
 // Recent is the commercials played, newest last, kept across sessions
@@ -420,6 +421,8 @@ func (p *Picker) gameFor(c Commercial) string {
 
 // choose picks the next commercial: a system this round has not had (at
 // random among them), then one of its commercials not played lately.
+// Game matching (p.gameFor -> p.Master) is done lazily one system at a time
+// instead of scanning every system's gamelist up front.
 func (p *Picker) choose(tvc []Commercial, not ...string) *Commercial {
 	skip := map[string]bool{}
 	for _, n := range not {
@@ -429,10 +432,16 @@ func (p *Picker) choose(tvc []Commercial, not ...string) *Commercial {
 	for _, c := range p.Cores {
 		enabled[c] = true
 	}
+	p.mu.Lock()
+	noGames := map[string]bool{}
+	for k, v := range p.noGames {
+		noGames[k] = v
+	}
+	p.mu.Unlock()
 	by := map[string][]Commercial{}
 	var systems []string
 	for _, c := range tvc {
-		if !enabled[c.Core] || skip[c.Video.Name] || p.gameFor(c) == "" {
+		if !enabled[c.Core] || skip[c.Video.Name] || noGames[c.Core] {
 			continue
 		}
 		if by[c.Core] == nil {
@@ -443,12 +452,13 @@ func (p *Picker) choose(tvc []Commercial, not ...string) *Commercial {
 	if len(systems) == 0 {
 		return nil
 	}
+	var unplayedSys []string
+	var unplayedBy map[string][]Commercial
 	if p.Norepeat {
 		// Systems with unplayed commercials go first: a system with only
 		// 1-2 commercials plays them once and steps aside instead of
 		// repeating every round while larger systems still have unseen ads.
-		unplayedBy := map[string][]Commercial{}
-		var unplayedSys []string
+		unplayedBy = map[string][]Commercial{}
 		for _, core := range systems {
 			for _, c := range by[core] {
 				if !p.played(c.Video.Name) {
@@ -459,57 +469,115 @@ func (p *Picker) choose(tvc []Commercial, not ...string) *Commercial {
 				}
 			}
 		}
-		if len(unplayedSys) > 0 {
-			systems, by = unplayedSys, unplayedBy
-		}
 	}
-	p.mu.Lock()
-	had := map[string]bool{}
-	for _, c := range p.round {
-		had[c] = true
-	}
-	var fresh []string
-	for _, c := range systems {
-		if !had[c] {
-			fresh = append(fresh, c)
+
+	pickFrom := func(list []Commercial) *Commercial {
+		// Prefer unplayed commercials, and among them locally cached ones
+		// first so already-saved videos start immediately without waiting.
+		var cachedUnplayed, remoteUnplayed, playedList []Commercial
+		for _, c := range list {
+			if p.played(c.Video.Name) {
+				playedList = append(playedList, c)
+				continue
+			}
+			if p.Cached != nil {
+				if _, ok := p.Cached(c.Video); ok {
+					cachedUnplayed = append(cachedUnplayed, c)
+					continue
+				}
+			}
+			remoteUnplayed = append(remoteUnplayed, c)
 		}
-	}
-	if len(fresh) == 0 {
-		// A new round, but not with the system just chosen when another
-		// can.
-		last := ""
-		if n := len(p.round); n > 0 {
-			last = p.round[n-1]
-		}
-		p.round = nil
-		for _, c := range systems {
-			if c != last || len(systems) == 1 {
-				fresh = append(fresh, c)
+		for _, bucket := range [][]Commercial{cachedUnplayed, remoteUnplayed} {
+			for _, i := range p.Rand.Perm(len(bucket)) {
+				if p.gameFor(bucket[i]) != "" {
+					c := bucket[i]
+					return &c
+				}
 			}
 		}
+		// Every unplayed one failed to match (or all were played): oldest played
+		// commercial that matches a game.
+		sort.Slice(playedList, func(i, j int) bool {
+			return p.playedAt(playedList[i].Video.Name) < p.playedAt(playedList[j].Video.Name)
+		})
+		for _, c := range playedList {
+			if p.gameFor(c) != "" {
+				c := c
+				return &c
+			}
+		}
+		return nil
 	}
-	p.mu.Unlock()
-	sort.Strings(fresh) // Perm over a fixed order: the same seed, the same picks
-	list := by[fresh[p.Rand.IntN(len(fresh))]]
-	// A commercial played lately waits while another one of the system can
-	// play.
-	for _, i := range p.Rand.Perm(len(list)) {
-		if !p.played(list[i].Video.Name) {
-			c := list[i]
-			p.took(c.Core)
-			return &c
+
+	pickSystem := func(sys []string, groups map[string][]Commercial, isFull bool) *Commercial {
+		tried := map[string]bool{}
+		for pass := 0; pass < 2; pass++ {
+			p.mu.Lock()
+			had := map[string]bool{}
+			for _, c := range p.round {
+				had[c] = true
+			}
+			var fresh []string
+			for _, c := range sys {
+				if !had[c] && !tried[c] {
+					fresh = append(fresh, c)
+				}
+			}
+			if len(fresh) == 0 {
+				// A new round, but not with the system just chosen when another
+				// can.
+				last := ""
+				if n := len(p.round); n > 0 {
+					last = p.round[n-1]
+				}
+				p.round = nil
+				for _, c := range sys {
+					if !tried[c] && c != last {
+						fresh = append(fresh, c)
+					}
+				}
+				if len(fresh) == 0 {
+					for _, c := range sys {
+						if !tried[c] {
+							fresh = append(fresh, c)
+						}
+					}
+				}
+			}
+			p.mu.Unlock()
+			if len(fresh) == 0 {
+				return nil
+			}
+			sort.Strings(fresh) // Perm over a fixed order: the same seed, the same picks
+			for _, idx := range p.Rand.Perm(len(fresh)) {
+				core := fresh[idx]
+				tried[core] = true
+				if c := pickFrom(groups[core]); c != nil {
+					p.took(c.Core)
+					return c
+				}
+				// Only cache noGames when all commercials of this core were in groups[core]
+				// (no skip/unplayed subset hid a playable one).
+				if isFull {
+					p.mu.Lock()
+					if p.noGames == nil {
+						p.noGames = map[string]bool{}
+					}
+					p.noGames[core] = true
+					p.mu.Unlock()
+				}
+			}
+		}
+		return nil
+	}
+
+	if len(unplayedSys) > 0 {
+		if c := pickSystem(unplayedSys, unplayedBy, false); c != nil {
+			return c
 		}
 	}
-	// Every one of the system's played lately: the one shown longest ago.
-	best, at := 0, -1
-	for i, c := range list {
-		if a := p.playedAt(c.Video.Name); at < 0 || a < at {
-			best, at = i, a
-		}
-	}
-	c := list[best]
-	p.took(c.Core)
-	return &c
+	return pickSystem(systems, by, len(skip) == 0)
 }
 
 // took counts a system in this round when its commercial is chosen (queued
@@ -697,7 +765,7 @@ func (p *Picker) Upcoming() (picker.Pick, bool) {
 
 // cachedOther is a commercial already downloaded whose game the session
 // may play, not the one shown last; one of a system this round has not had
-// first, else the one shown longest ago.
+// first. Checks p.gameFor lazily so only the chosen system's gamelist loads.
 func (p *Picker) cachedOther(tvc []Commercial, queued string) *Commercial {
 	enabled := map[string]bool{}
 	for _, c := range p.Cores {
@@ -716,33 +784,32 @@ func (p *Picker) cachedOther(tvc []Commercial, queued string) *Commercial {
 		last = r.names[n-1]
 	}
 	r.mu.Unlock()
-	var best *Commercial
-	bestScore := 0
+	var fresh, rest []Commercial
 	for i := range tvc {
 		c := tvc[i]
 		if !enabled[c.Core] || c.Video.Name == last || c.Video.Name == queued {
 			continue
 		}
-		if _, ok := p.Cached(c.Video); !ok || p.gameFor(c) == "" {
-			continue
-		}
 		if p.played(c.Video.Name) {
-			// One of the last recentMax: a game plays instead while the
-			// queued one downloads (Christoph, 2026-12-12).
+			// One of the last recentMax (or played under norepeat): skip.
 			continue
 		}
-		// Higher is better: a system not had this round, then not played
-		// lately, then played longest ago.
-		score := 100
-		if at := p.playedAt(c.Video.Name); at >= 0 {
-			score = -at // older (lower index) scores higher
+		if _, ok := p.Cached(c.Video); !ok {
+			continue
 		}
 		if !had[c.Core] {
-			score += 1000
-		}
-		if best == nil || score > bestScore {
-			best, bestScore = &c, score
+			fresh = append(fresh, c)
+		} else {
+			rest = append(rest, c)
 		}
 	}
-	return best
+	for _, bucket := range [][]Commercial{fresh, rest} {
+		for _, i := range p.Rand.Perm(len(bucket)) {
+			if p.gameFor(bucket[i]) != "" {
+				c := bucket[i]
+				return &c
+			}
+		}
+	}
+	return nil
 }

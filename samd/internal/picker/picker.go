@@ -566,13 +566,13 @@ func (p *Picker) Playable(core string) []string {
 	src := p.source(core)
 	l := lists.Apply(src, p.cfg.Filters(core)).Games
 	p.notePool(core, len(l), src)
-	if len(l) > 0 {
-		// An empty list may be a scan that has not finished: try again.
-		if p.playable == nil {
-			p.playable = map[string][]string{}
-		}
-		p.playable[core] = l
+	// source() already waits for any scan of core to finish, so an empty
+	// result (no ROMs installed, or filters left none) stays empty for this
+	// session; caching it avoids re-scanning storage on every commercial.
+	if p.playable == nil {
+		p.playable = map[string][]string{}
 	}
+	p.playable[core] = l
 	return l
 }
 

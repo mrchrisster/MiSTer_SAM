@@ -903,3 +903,69 @@ func TestCommercialStartsWithCommercial(t *testing.T) {
 		t.Fatalf("expected instant local commercial without Fetch, got %+v games=%d fetchCalled=%v err=%v", pk3, g3.n, fetchCalled, err)
 	}
 }
+
+// Startup commercial picking must be lazy per system (not calling Master on
+// every enabled core up front) and prefer locally cached commercials first.
+func TestCommercialStartupLazyAndLocalFirst(t *testing.T) {
+	p, _, _ := newPicker("alternate")
+	p.TVC = true
+	p.Norepeat = true
+	loaded := map[string]int{}
+	var cores []string
+	here := map[string]bool{}
+	for i := 0; i < 15; i++ {
+		c := fmt.Sprintf("sys%02d", i)
+		cores = append(cores, c)
+		for j := 0; j < 5; j++ {
+			name := fmt.Sprintf("%s-%d.mp4", c, j)
+			p.Commercials = append(p.Commercials, Commercial{Video: Video{Name: name}, Core: c, Title: "Game"})
+			if j == 0 {
+				here[name] = true
+			}
+		}
+	}
+	p.Cores = cores
+	p.Master = func(core string) []string {
+		loaded[core]++
+		return []string{"/games/" + core + "/Game (USA).rom"}
+	}
+	p.Cached = func(v Video) (string, bool) { return "/local/" + v.Name, here[v.Name] }
+	p.Prefetch = func(Video) {}
+
+	pk, err := p.Next()
+	if err != nil || !strings.HasPrefix(pk.Video, "/local/") || !strings.HasSuffix(pk.Video, "-0.mp4") {
+		t.Fatalf("expected locally cached commercial immediately, got %+v err=%v", pk, err)
+	}
+	// Only the picked system + up to 2 lookahead systems should have Master called,
+	// never all 15 enabled systems.
+	if len(loaded) > 3 {
+		t.Fatalf("Master called for %d/15 systems on first pick (expected <= 3): %v", len(loaded), loaded)
+	}
+}
+
+// Under norepeat, if the only unplayed commercials belong to cores with no
+// matching ROMs on disk, choose must fall back and wrap around to played ones.
+func TestCommercialNorepeatWrapWithUnmatchedUnplayed(t *testing.T) {
+	p, _, _ := newPicker("alternate")
+	p.TVC = true
+	p.Norepeat = true
+	p.Cores = []string{"cdi", "snes"}
+	p.Commercials = []Commercial{
+		{Video: Video{Name: "cdi-missing.mp4"}, Core: "cdi", Title: "Not Installed"},
+		{Video: Video{Name: "snes-mario.mp4"}, Core: "snes", Title: "Super Mario World"},
+	}
+	p.Master = func(core string) []string {
+		if core == "snes" {
+			return []string{"/games/SNES/Super Mario World (USA).sfc"}
+		}
+		return nil
+	}
+	p.Fetch = func(_ context.Context, v Video) (string, error) { return "/cache/" + v.Name, nil }
+
+	for turn := 1; turn <= 3; turn++ {
+		pk, err := p.Next()
+		if err != nil || pk.Core != "snes" || pk.Video != "/cache/snes-mario.mp4" {
+			t.Fatalf("turn %d: expected snes commercial wraparound, got %+v err=%v", turn, pk, err)
+		}
+	}
+}
