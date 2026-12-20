@@ -83,11 +83,15 @@ jobs:
         go build -trimpath -ldflags="-s -w -X main.version=main-${SHA}" -o ../.MiSTer_SAM/samd ./cmd/samd
 
     # The engine's source and the developer folders stay out of users'
-    # Scripts folder.
+    # Scripts folder. sam_goat_list.txt and m82_list.txt are shipped as
+    # *.default.txt (like MiSTer_SAM.default.ini) so update_all never
+    # overwrites a user's edited list.
     - name: Copy Files to Scripts subfolder
       run: |
         mkdir -p Scripts
-        rsync -av --exclude "/samd" --exclude "/ai_docs" --exclude "/docs" --exclude "/research" --exclude "/tests" --exclude "/tools" --exclude ".git" --exclude ".github" --exclude ".gitignore" --exclude "__pycache__" --exclude "*.pyc" --exclude "tools-extras" --exclude "MiSTer_SAM.ini" --exclude "MiSTer_SAM_mrchrisster.ini" --exclude "README.md" --exclude "MiSTer_SAMdb.json" --exclude "Media" main/ Scripts/
+        rsync -av --exclude "/samd" --exclude "/ai_docs" --exclude "/docs" --exclude "/research" --exclude "/tests" --exclude "/tools" --exclude ".git" --exclude ".github" --exclude ".gitignore" --exclude "__pycache__" --exclude "*.pyc" --exclude "tools-extras" --exclude "MiSTer_SAM.ini" --exclude "MiSTer_SAM_mrchrisster.ini" --exclude "README.md" --exclude "MiSTer_SAMdb.json" --exclude "Media" --exclude "/.MiSTer_SAM/SAM_Gamelists/sam_goat_list.txt" --exclude "/.MiSTer_SAM/SAM_Gamelists/m82_list.txt" main/ Scripts/
+        cp main/.MiSTer_SAM/SAM_Gamelists/sam_goat_list.txt Scripts/.MiSTer_SAM/SAM_Gamelists/sam_goat_list.default.txt
+        cp main/.MiSTer_SAM/SAM_Gamelists/m82_list.txt Scripts/.MiSTer_SAM/SAM_Gamelists/m82_list.default.txt
         rm -rf main
 
     - name: Commit changes
