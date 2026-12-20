@@ -250,6 +250,11 @@ func (c Core) WithRBF(pathRBF, rbf string) Core {
 	if c.MGLCore != origCore && c.MGLCore != "" {
 		c.LaunchName = rbfName(c.MGLCore)
 	}
+	if c.ID == "gba" && strings.Contains(strings.ToLower(c.MGLCore), "accuracy") {
+		// GBA_MiSTer's accuracy branch (borders core) declares "FS1,GBA,Load,..."
+		// (ioctl index 1) instead of master's "FS,GBA,Load,..." (index 0).
+		c.Index = 1
+	}
 	return c
 }
 

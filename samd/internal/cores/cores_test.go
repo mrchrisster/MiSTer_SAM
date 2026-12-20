@@ -120,4 +120,13 @@ func TestWithRBF(t *testing.T) {
 			}
 		})
 	}
+	gba, ok := Get("gba")
+	if !ok {
+		t.Fatal("gba missing")
+	}
+	acc := gba.WithRBF("_Unstable", "GBA_accuracy")
+	mgl := acc.MGL("/media/fat/games/GBA/Game.gba")
+	if !strings.Contains(mgl, `<rbf>_Unstable/GBA_accuracy</rbf>`) || !strings.Contains(mgl, `index="1"`) {
+		t.Errorf("GBA_accuracy MGL should use index=1:\n%s", mgl)
+	}
 }
