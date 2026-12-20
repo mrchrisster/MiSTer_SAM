@@ -1045,14 +1045,14 @@ function menu_cat_exclude() { menu_categories; }
 function enable_samvideo() {
   # Zero setup: SAM fetches the H264 core and its player itself, as it
   # used to fetch mplayer.
-  if [ ! -x "${h264_player}" ]; then
+  local dir="${h264_player%/*}"
+  if [ ! -x "${h264_player}" ] || [ "$(stat -c %s "${h264_player}" 2>/dev/null)" != "${h264_sam_size}" ] || [ "$(cat "${dir}/sam_build.txt" 2>/dev/null)" != "${h264_sam_build}" ] || [ ! -f "/media/fat/_Other/${h264_sam_core}" ]; then
     dialog --infobox "Setting up SAM video: downloading the H264 core and player..." 5 60
     get_h264player >/dev/null 2>&1 || { dialog --msgbox "SAM video could not be set up: the H264 core did not download. Check the network and try again." 0 0; return 1; }
   fi
   if [ ! -f "${gamelistpath}/nes_tvc.txt" ]; then
     get_tvc_lists >/dev/null 2>&1
   fi
-  samd_h264_player >/dev/null
   # The mode decides: video, or commercials (only) if already chosen.
   if [[ "$(ini_get mode)" != commercials && "$(ini_get mode)" != commercialsonly ]]; then
     samini_mod mode video
@@ -2236,7 +2236,7 @@ function menu_deleteall() {
 
   echo "→ Creating backup at ${backup_dir}"
   mkdir -p "${backup_dir}"
-  find "${mrsampath}/SAM_Gamelists" \( -name "*_excludelist.txt" -o -name "*_blacklist_custom.txt" -o -name "*_gamelist_custom.txt" \) -exec cp --parents '{}' "${backup_dir}" \; 2>/dev/null
+  find "${mrsampath}/SAM_Gamelists" \( -name "*_excludelist.txt" -o -name "*_blacklist_custom.txt" -o -name "*_gamelist_custom.txt" -o -name "sam_goat_list.txt" -o -name "sam_goat_list_custom.txt" -o -name "m82_list.txt" -o -name "m82_list_custom.txt" \) -exec cp --parents '{}' "${backup_dir}" \; 2>/dev/null
   cp --parents "${samini_file}" "${backup_dir}/" 2>/dev/null
 
   # A helper to remount /

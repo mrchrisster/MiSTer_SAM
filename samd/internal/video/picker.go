@@ -56,6 +56,10 @@ type Picker struct {
 	// for the first commercial to finish downloading (when none is cached
 	// yet) so a commercials session starts with a commercial, not a game.
 	FirstWait time.Duration
+	// AsyncPrefetch runs next/after commercial selection and prefetching in a
+	// background goroutine so returning the ready commercial never blocks on
+	// scanning other systems' gamelists (e.g. over CIFS).
+	AsyncPrefetch bool
 
 	// ReloadTVC reads the commercial lists again. With TVC and no
 	// commercials (the lists were still downloading when the session
@@ -68,6 +72,7 @@ type Picker struct {
 	Describe func(name string) (core, game string, ok bool)
 
 	mu       sync.Mutex
+	bgMu     sync.Mutex
 	n        int
 	reloaded time.Time
 
@@ -188,6 +193,12 @@ func (r *Recent) save() {
 	if os.WriteFile(tmp, b, 0o644) == nil {
 		os.Rename(tmp, r.path)
 	}
+}
+
+func (p *Picker) perm(n int) []int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.Rand.Perm(n)
 }
 
 func (p *Picker) videoTurn() bool {
@@ -489,7 +500,7 @@ func (p *Picker) choose(tvc []Commercial, not ...string) *Commercial {
 			remoteUnplayed = append(remoteUnplayed, c)
 		}
 		for _, bucket := range [][]Commercial{cachedUnplayed, remoteUnplayed} {
-			for _, i := range p.Rand.Perm(len(bucket)) {
+			for _, i := range p.perm(len(bucket)) {
 				if p.gameFor(bucket[i]) != "" {
 					c := bucket[i]
 					return &c
@@ -550,22 +561,59 @@ func (p *Picker) choose(tvc []Commercial, not ...string) *Commercial {
 				return nil
 			}
 			sort.Strings(fresh) // Perm over a fixed order: the same seed, the same picks
-			for _, idx := range p.Rand.Perm(len(fresh)) {
-				core := fresh[idx]
-				tried[core] = true
-				if c := pickFrom(groups[core]); c != nil {
-					p.took(c.Core)
-					return c
-				}
-				// Only cache noGames when all commercials of this core were in groups[core]
-				// (no skip/unplayed subset hid a playable one).
-				if isFull {
-					p.mu.Lock()
-					if p.noGames == nil {
-						p.noGames = map[string]bool{}
+			// On the very first pick of a session, try systems that already
+			// have a locally cached unplayed commercial first so playback
+			// starts immediately without waiting on a download or scanning
+			// unrelated remote systems.
+			p.mu.Lock()
+			firstPick := !p.waited1
+			p.mu.Unlock()
+			var buckets [][]string
+			if firstPick && p.Cached != nil {
+				var cachedSys, remoteSys []string
+				for _, core := range fresh {
+					hasCached := false
+					for _, c := range groups[core] {
+						if !p.played(c.Video.Name) {
+							if _, ok := p.Cached(c.Video); ok {
+								hasCached = true
+								break
+							}
+						}
 					}
-					p.noGames[core] = true
-					p.mu.Unlock()
+					if hasCached {
+						cachedSys = append(cachedSys, core)
+					} else {
+						remoteSys = append(remoteSys, core)
+					}
+				}
+				if len(cachedSys) > 0 {
+					buckets = append(buckets, cachedSys)
+				}
+				if len(remoteSys) > 0 {
+					buckets = append(buckets, remoteSys)
+				}
+			} else {
+				buckets = [][]string{fresh}
+			}
+			for _, bucket := range buckets {
+				for _, idx := range p.perm(len(bucket)) {
+					core := bucket[idx]
+					tried[core] = true
+					if c := pickFrom(groups[core]); c != nil {
+						p.took(c.Core)
+						return c
+					}
+					// Only cache noGames when all commercials of this core were in groups[core]
+					// (no skip/unplayed subset hid a playable one).
+					if isFull {
+						p.mu.Lock()
+						if p.noGames == nil {
+							p.noGames = map[string]bool{}
+						}
+						p.noGames[core] = true
+						p.mu.Unlock()
+					}
 				}
 			}
 		}
@@ -623,7 +671,16 @@ func (p *Picker) commercial() (picker.Pick, tvcState) {
 		p.queued, p.waits = q, 0
 		p.mu.Unlock()
 	}
-	defer p.fillAhead(tvc)
+	scheduleAhead := func(exclude string) {
+		if p.Cached == nil {
+			return
+		}
+		if p.AsyncPrefetch {
+			go p.prefetchAhead(tvc, exclude)
+		} else {
+			p.prefetchAhead(tvc, exclude)
+		}
+	}
 	game := p.gameFor(*q)
 	var file string
 	if p.Cached != nil {
@@ -661,6 +718,7 @@ func (p *Picker) commercial() (picker.Pick, tvcState) {
 				p.mu.Unlock()
 				if alt == nil {
 					p.Log("SAM video: %s is still downloading; a game first", q.Video.Name)
+					scheduleAhead("")
 					return picker.Pick{}, tvcWaiting
 				}
 				p.Log("SAM video: %s is still downloading; %s (already here) instead", q.Video.Name, alt.Video.Name)
@@ -674,6 +732,7 @@ func (p *Picker) commercial() (picker.Pick, tvcState) {
 				}
 				p.mu.Unlock()
 				altGame := p.gameFor(*alt)
+				scheduleAhead("")
 				return picker.Pick{Core: alt.Core, Path: altGame, Video: af, VideoCore: alt.Core, VideoGame: DisplayGame(alt.Title, altGame)}, tvcPicked
 			}
 		}
@@ -694,24 +753,36 @@ func (p *Picker) commercial() (picker.Pick, tvcState) {
 	p.waited1 = true
 	p.queued = nil
 	p.mu.Unlock()
-	if p.Cached != nil {
-		// The next one downloads while this one plays: the one already
-		// downloading after it, else a new one.
-		p.mu.Lock()
-		next := p.after
-		p.after = nil
-		p.mu.Unlock()
-		if next == nil {
-			next = p.choose(tvc, q.Video.Name)
-		}
-		if next != nil {
+	scheduleAhead(q.Video.Name)
+	return picker.Pick{Core: q.Core, Path: game, Video: file, VideoCore: q.Core, VideoGame: DisplayGame(q.Title, game)}, tvcPicked
+}
+
+// prefetchAhead queues the next commercial (if none is queued yet) and the one
+// after it, starting their background downloads.
+func (p *Picker) prefetchAhead(tvc []Commercial, exclude string) {
+	p.bgMu.Lock()
+	defer p.bgMu.Unlock()
+	if p.Cached == nil {
+		return
+	}
+	p.mu.Lock()
+	q := p.queued
+	if q == nil && p.after != nil {
+		q, p.after = p.after, nil
+		p.queued, p.waits = q, 0
+	}
+	p.mu.Unlock()
+	if q == nil && exclude != "" {
+		if next := p.choose(tvc, exclude); next != nil {
 			p.mu.Lock()
-			p.queued, p.waits = next, 0
+			if p.queued == nil {
+				p.queued, p.waits = next, 0
+			}
 			p.mu.Unlock()
 			p.Prefetch(next.Video)
 		}
 	}
-	return picker.Pick{Core: q.Core, Path: game, Video: file, VideoCore: q.Core, VideoGame: DisplayGame(q.Title, game)}, tvcPicked
+	p.fillAhead(tvc)
 }
 
 // fillAhead chooses and downloads the commercial after the queued one,
@@ -805,7 +876,7 @@ func (p *Picker) cachedOther(tvc []Commercial, queued string) *Commercial {
 		}
 	}
 	for _, bucket := range [][]Commercial{fresh, rest} {
-		for _, i := range p.Rand.Perm(len(bucket)) {
+		for _, i := range p.perm(len(bucket)) {
 			if p.gameFor(bucket[i]) != "" {
 				c := bucket[i]
 				return &c

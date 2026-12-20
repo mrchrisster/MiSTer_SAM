@@ -1279,40 +1279,16 @@ function samd_cmd() {
 	"${samd_bin}" "$@"
 }
 
-# get_h264player installs the MiSTer H264 core and its file player (by
-# owenb321, github.com/owenb321/MiSTer_h264_decoder), which SAM video uses
-# under samd instead of mplayer. Only the core (_Other/) and the player
-# (h264player/) are taken from the release zip.
+# get_h264player installs SAM's build of the MiSTer H264 core and its file
+# player (fork of github.com/owenb321/MiSTer_h264_decoder v1.1.0, branch
+# sam/small-framebuffer), which SAM video uses under samd instead of mplayer.
+# Installing SAM's build directly avoids downloading or unpacking the upstream
+# release's OSD-enabled player.
 declare -g h264_version="v1.1.0"
 declare -g h264_player="/media/fat/h264player/h264player"
 
 function get_h264player() {
-	local zip="/tmp/MiSTer_h264_decoder.zip"
-	local url="https://github.com/owenb321/MiSTer_h264_decoder/releases/download/${h264_version}/MiSTer_h264_decoder_${h264_version}.zip"
-	local stamp="${h264_player%/*}/h264_version.txt"
-	# Installed already (the core and this release's player): only SAM's
-	# player build is checked.
-	if [ -x "${h264_player}" ] && [ "$(cat "${stamp}" 2>/dev/null)" == "${h264_version}" ] && ls /media/fat/_Other/H264_*.rbf &>/dev/null; then
-		samd_h264_player
-		return 0
-	fi
-	echo "Downloading the MiSTer H264 core and video player ${h264_version} (by owenb321)..."
-	if ! curl_download "${zip}" "${url}"; then
-		echo "Download failed: ${url}" >&2
-		rm -f "${zip}"
-		return 1
-	fi
-	if ! unzip -oq "${zip}" '_Other/*' 'h264player/*' -d /media/fat; then
-		echo "Could not unpack ${zip}" >&2
-		rm -f "${zip}"
-		return 1
-	fi
-	rm -f "${zip}"
-	rm -f "${h264_player%/*}/sam_build.txt"
-	echo "${h264_version}" > "${stamp}"
-	samd_h264_player
-	sync
-	[ -x "${h264_player}" ] && echo "Installed: ${h264_player}"
+	samd_h264_player --install
 }
 
 # samindex builds game lists with samd's indexer (the old samindex's options).
@@ -1322,7 +1298,7 @@ function samindex() {
 
 # samd_monitor opens the SAM controller: what SAM plays, its log, keys to
 # skip, play, ignore, search and stop. q leaves; SAM keeps running.
-# samd_h264_player puts SAM's build of the player over the release's
+# samd_h264_player installs SAM's build of the player and core
 # (github.com/mrchrisster/MiSTer_h264_decoder, branch sam/small-framebuffer):
 # it plays on a small framebuffer, so fb_terminal=2 (a CRT-sized console)
 # needs no MiSTer.ini change, and `play FILE` draws nothing on /dev/fb0 (no
@@ -1331,40 +1307,59 @@ function samindex() {
 # goes to _Other/ as H264_<date>.rbf, named above the release's so the
 # player's `_Other/H264` loads it. sam_build.txt beside the player says which
 # build is in place; a newer SAM replaces both once.
+# Without --install, it only upgrades an already-installed h264player.
 declare -g h264_sam_build="4931128"
+declare -g h264_sam_size="6729112"
 declare -g h264_sam_core="H264_20261218.rbf"
 function samd_h264_player() {
+	local install=0
+	[ "$1" == "--install" ] && install=1
 	local dir="${h264_player%/*}"
-	[ -x "${h264_player}" ] || return 0
-	[ "$(cat "${dir}/sam_build.txt" 2>/dev/null)" == "${h264_sam_build}" ] && [ -f "/media/fat/_Other/${h264_sam_core}" ] && return 0
-	# One install at a time: an update and the daemon's background video setup
-	# both call this, and two copies writing the same files could corrupt them.
-	# Whoever waited re-checks: the other may have installed it already.
+	if (( install == 0 )) && [ ! -x "${h264_player}" ]; then
+		return 0
+	fi
+	if [ -x "${h264_player}" ] && [ "$(stat -c %s "${h264_player}" 2>/dev/null)" == "${h264_sam_size}" ] && [ "$(cat "${dir}/sam_build.txt" 2>/dev/null)" == "${h264_sam_build}" ] && [ -f "/media/fat/_Other/${h264_sam_core}" ]; then
+		return 0
+	fi
+	# One install at a time: an update, sam_start and the daemon's background
+	# video setup all call this, and two copies writing the same files could
+	# race or corrupt them. Whoever waited re-checks: the other may have
+	# installed it already.
 	exec 8>/tmp/.sam_h264_install.lock
 	flock 8 2>/dev/null
-	if [ "$(cat "${dir}/sam_build.txt" 2>/dev/null)" == "${h264_sam_build}" ] && [ -f "/media/fat/_Other/${h264_sam_core}" ]; then
+	if [ -x "${h264_player}" ] && [ "$(stat -c %s "${h264_player}" 2>/dev/null)" == "${h264_sam_size}" ] && [ "$(cat "${dir}/sam_build.txt" 2>/dev/null)" == "${h264_sam_build}" ] && [ -f "/media/fat/_Other/${h264_sam_core}" ]; then
 		exec 8>&-
 		return 0
 	fi
 	echo "Installing SAM's H264 player and core build ${h264_sam_build}..."
-	local tp tc
+	local tp tc main_base="https://raw.githubusercontent.com/mrchrisster/MiSTer_SAM/main"
 	tp="$(mktemp /tmp/h264player.sam.XXXXXX)" && tc="$(mktemp /tmp/H264_sam.rbf.XXXXXX)" || { exec 8>&-; return 1; }
-	if ! curl_download "${tp}" "${raw_base}/.MiSTer_SAM/h264player" || ! curl_download "${tc}" "${raw_base}/.MiSTer_SAM/H264_sam.rbf"; then
-		echo "Download failed: ${raw_base}/.MiSTer_SAM/h264player or H264_sam.rbf" >&2
+	if ! { curl_download "${tp}" "${raw_base}/.MiSTer_SAM/h264player" && [ "$(stat -c %s "${tp}" 2>/dev/null)" == "${h264_sam_size}" ]; }; then
+		if [ "${raw_base}" == "${main_base}" ] || ! curl_download "${tp}" "${main_base}/.MiSTer_SAM/h264player"; then
+			echo "Download failed: ${raw_base}/.MiSTer_SAM/h264player" >&2
+			rm -f "${tp}" "${tc}"
+			exec 8>&-
+			return 1
+		fi
+	fi
+	if ! { curl_download "${tc}" "${raw_base}/.MiSTer_SAM/H264_sam.rbf" || { [ "${raw_base}" != "${main_base}" ] && curl_download "${tc}" "${main_base}/.MiSTer_SAM/H264_sam.rbf"; }; }; then
+		echo "Download failed: ${raw_base}/.MiSTer_SAM/H264_sam.rbf" >&2
 		rm -f "${tp}" "${tc}"
 		exec 8>&-
 		return 1
 	fi
 	chmod +x "${tp}"
+	mkdir -p "${dir}" /media/fat/_Other
 	mv -f "${tp}" "${h264_player}"
-	# an earlier SAM core build goes; the release's (H264_20261014.rbf) stays
+	# an earlier SAM core build goes; any release core stays untouched
 	local old; old="$(cat "${dir}/sam_core.txt" 2>/dev/null)"
 	[ -n "${old}" ] && [ "${old}" != "${h264_sam_core}" ] && rm -f "/media/fat/_Other/${old}"
-	mkdir -p /media/fat/_Other
 	mv -f "${tc}" "/media/fat/_Other/${h264_sam_core}"
 	echo "${h264_sam_core}" > "${dir}/sam_core.txt"
 	echo "${h264_sam_build}" > "${dir}/sam_build.txt"
+	echo "${h264_version}" > "${dir}/h264_version.txt"
 	sync
+	echo "Installed: ${h264_player}"
 	exec 8>&-
 }
 
@@ -1389,10 +1384,15 @@ function samd_mode_lists() {
 			return 0 ;;
 		*) return 0 ;;
 	esac
-	[ -s "${gamelistpath}/${f}" ] && return 0
-	echo "Downloading the ${mode} list..."
+	[ -s "${gamelistpath}/${f}" ] || [ -s "${gamelistpath}/${f%.txt}_custom.txt" ] && return 0
 	mkdir -p "${gamelistpath}"
-	get_samstuff ".MiSTer_SAM/SAM_Gamelists/${f}" "${gamelistpath}"
+	if [ -s "${gamelistpath}/${f%.txt}.default.txt" ]; then
+		cp -f "${gamelistpath}/${f%.txt}.default.txt" "${gamelistpath}/${f}"
+		sha256sum "${gamelistpath}/${f}" 2>/dev/null | awk '{print $1}' > "${gamelistpath}/.${f%.txt}.sha256"
+		return 0
+	fi
+	echo "Downloading the ${mode} list..."
+	update_user_list "${f}"
 }
 
 # samd_video_setup fetches the H264 core and player when a video mode is
@@ -1400,7 +1400,7 @@ function samd_mode_lists() {
 # SAM video needs no setup.
 function samd_video_setup() {
 	local ini="/media/fat/Scripts/MiSTer_SAM.ini" mode sv
-	[ -x "${h264_player}" ] && [ -f "${mrsampath}/SAM_Gamelists/nes_tvc.txt" ] && { samd_h264_player; return 0; }
+	[ -x "${h264_player}" ] && [ -f "${mrsampath}/SAM_Gamelists/nes_tvc.txt" ] && { samd_h264_player; return; }
 	mode=$(sed -n 's/^mode="\{0,1\}\([^"]*\).*/\1/p' "${ini}" 2>/dev/null | head -1)
 	sv=$(sed -n 's/^samvideo="\{0,1\}\([^"]*\).*/\1/p' "${ini}" 2>/dev/null | head -1)
 	case "${mode,,}" in
@@ -1409,7 +1409,7 @@ function samd_video_setup() {
 		*) return 0 ;;
 	esac
 	echo "Setting up SAM video (H264 core)..."
-	[ -x "${h264_player}" ] || get_h264player
+	get_h264player
 	[ -f "${mrsampath}/SAM_Gamelists/nes_tvc.txt" ] || get_tvc_lists
 }
 
@@ -3836,6 +3836,40 @@ function old_engine_cleanup() {
 	return 0
 }
 
+# update_user_list updates a shipped list that users may also edit directly
+# (sam_goat_list.txt, m82_list.txt). It always refreshes <stem>.default.txt,
+# and only replaces <name> when the file is missing or still matches the
+# hash of the last shipped version (.<stem>.sha256). Any user-edited copy is
+# kept untouched.
+function update_user_list() { # update_user_list filename
+	local f="$1"
+	local stem="${f%.txt}"
+	local dest="${gamelistpath}/${f}"
+	local def="${gamelistpath}/${stem}.default.txt"
+	local stamp="${gamelistpath}/.${stem}.sha256"
+	check_and_update "${raw_base}/.MiSTer_SAM/SAM_Gamelists/${f}" "/tmp/${f}" "${def}" "${stem}.default.txt" >/dev/null
+	[ -s "${def}" ] || return 1
+	local new_hash old_hash cur_hash
+	new_hash="$(sha256sum "${def}" 2>/dev/null | awk '{print $1}')"
+	if [ ! -f "${dest}" ]; then
+		cp -f "${def}" "${dest}" && [ -n "${new_hash}" ] && echo "${new_hash}" > "${stamp}"
+		return 0
+	fi
+	cur_hash="$(sha256sum "${dest}" 2>/dev/null | awk '{print $1}')"
+	if [ "${cur_hash}" == "${new_hash}" ]; then
+		[ -n "${new_hash}" ] && echo "${new_hash}" > "${stamp}"
+		return 0
+	fi
+	old_hash="$(cat "${stamp}" 2>/dev/null)"
+	if [ -n "${old_hash}" ] && [ "${cur_hash}" == "${old_hash}" ]; then
+		cp -f "${def}" "${dest}" && echo "${new_hash}" > "${stamp}"
+		echo "${f} updated successfully."
+		return 0
+	fi
+	echo " Keeping your modified ${f} (latest shipped copy in ${stem}.default.txt)."
+	return 0
+}
+
 function sam_update() { # sam_update (next command)
 	declare -g raw_base="https://raw.githubusercontent.com/mrchrisster/MiSTer_SAM/${branch}"
 
@@ -3937,10 +3971,11 @@ function sam_update() { # sam_update (next command)
 		      "${mrsampath}/partun" "${mrsampath}/mplayer" "${mrsampath}/libtinfo.so.6"
 		get_inputmap
 		get_blacklist
-		# The game modes' own lists (GOAT, M82).
-		for f in sam_goat_list.txt m82_list.txt arcade_orientation.txt; do
-			check_and_update "${raw_base}/.MiSTer_SAM/SAM_Gamelists/${f}" "/tmp/${f}" "${gamelistpath}/${f}" "${f}"
+		# The game modes' own lists (GOAT, M82): preserve user edits.
+		for f in sam_goat_list.txt m82_list.txt; do
+			update_user_list "${f}"
 		done
+		check_and_update "${raw_base}/.MiSTer_SAM/SAM_Gamelists/arcade_orientation.txt" "/tmp/arcade_orientation.txt" "${gamelistpath}/arcade_orientation.txt" "arcade_orientation.txt"
 		get_ratedlist
 		# The best-of lists: kept current once installed (Best of mode
 		# fetches them the first time).

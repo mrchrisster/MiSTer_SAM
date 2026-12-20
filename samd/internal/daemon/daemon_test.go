@@ -341,6 +341,25 @@ func TestGOATMode(t *testing.T) {
 	r.waitFor(t, "stop", func() bool { return !r.status(t).Active })
 }
 
+func TestGOATCustomAndDefaultList(t *testing.T) {
+	r := newRig(t, baseIni+"mode=\"goat\"\n")
+	defer r.shutdown(t)
+	// Without sam_goat_list.txt, sam_goat_list.default.txt is used.
+	put(t, r.root, Gamelists+"/sam_goat_list.default.txt", "[NES]\nzelda\n")
+	r.call(t, "start", "")
+	r.waitFor(t, "default GOAT game", func() bool { return strings.HasSuffix(r.status(t).Path, "Zelda.nes") })
+	r.call(t, "stop", "")
+	r.waitFor(t, "stop", func() bool { return !r.status(t).Active })
+
+	// sam_goat_list_custom.txt wins over both sam_goat_list.txt and .default.txt.
+	put(t, r.root, Gamelists+"/sam_goat_list.txt", "[NES]\nzelda\n")
+	put(t, r.root, Gamelists+"/sam_goat_list_custom.txt", "[SNES]\nmario world\n")
+	r.call(t, "start", "")
+	r.waitFor(t, "custom GOAT game", func() bool { return strings.HasSuffix(r.status(t).Path, "Mario World.sfc") })
+	r.call(t, "stop", "")
+	r.waitFor(t, "stop", func() bool { return !r.status(t).Active })
+}
+
 // Best-of mode plays only the games on each core's best-of list, from the
 // ini's corelist; a core with no list sits out and a custom list wins.
 func TestBestOfMode(t *testing.T) {

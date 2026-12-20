@@ -1047,13 +1047,29 @@ func (d *Daemon) master(store picker.FileStore, b picker.Builder, core string) [
 }
 
 // readList reads one of SAM's shipped lists from the game list folder (the
-// trial folder first, then SAM_Gamelists).
+// readList reads a mode list (sam_goat_list.txt, m82_list.txt): a user's
+// *_custom.txt wins, then the editable list itself, then *.default.txt (the
+// shipped fallback update_all installs without overwriting user edits). Each
+// name is checked in d.o.Gamelists (a trial folder) first, then SAM_Gamelists.
 func (d *Daemon) readList(name string) (string, error) {
-	b, err := os.ReadFile(filepath.Join(d.o.Gamelists, name))
-	if err != nil {
-		b, err = os.ReadFile(d.j(Gamelists + "/" + name))
+	stem := strings.TrimSuffix(name, ".txt")
+	names := []string{name}
+	if stem != name {
+		names = []string{stem + "_custom.txt", name, stem + ".default.txt"}
 	}
-	return string(b), err
+	var primaryErr error
+	for _, n := range names {
+		for _, p := range []string{filepath.Join(d.o.Gamelists, n), d.j(Gamelists + "/" + n)} {
+			b, err := os.ReadFile(p)
+			if err == nil {
+				return string(b), nil
+			}
+			if n == name && primaryErr == nil {
+				primaryErr = err
+			}
+		}
+	}
+	return "", primaryErr
 }
 
 // m82 builds the kiosk sequence from the full NES list and m82_list.txt.

@@ -154,6 +154,7 @@ func (d *Daemon) withVideo(v ini.Values, inner session.Picker, cores []string, p
 	if v.Bool("samvideo_tvc", false) {
 		vp.TVC = true
 		vp.FirstWait = video.OnlyWait
+		vp.AsyncPrefetch = true
 		load := func() []video.Commercial {
 			return video.Commercials(vids, video.LoadTVC(d.o.Gamelists, d.j(Gamelists), d.j(SamDir+"/tvc")))
 		}

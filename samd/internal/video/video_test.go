@@ -943,6 +943,54 @@ func TestCommercialStartupLazyAndLocalFirst(t *testing.T) {
 	}
 }
 
+// With AsyncPrefetch enabled, the first pick prefers a system that already has
+// a cached commercial and returns immediately without waiting for lookahead
+// systems' Master scans to complete.
+func TestCommercialAsyncPrefetchAndCachedSystemFirst(t *testing.T) {
+	p, _, _ := newPicker("alternate")
+	p.TVC = true
+	p.Norepeat = true
+	p.AsyncPrefetch = true
+	p.FirstWait = time.Second
+	block := make(chan struct{})
+	defer close(block)
+	var cores []string
+	for i := 0; i < 10; i++ {
+		c := fmt.Sprintf("sys%02d", i)
+		cores = append(cores, c)
+		p.Commercials = append(p.Commercials, Commercial{Video: Video{Name: c + "-0.mp4"}, Core: c, Title: "Game"})
+	}
+	p.Cores = cores
+	// Only sys07 has a cached commercial; all other systems' Master scans block.
+	p.Cached = func(v Video) (string, bool) {
+		if v.Name == "sys07-0.mp4" {
+			return "/local/sys07-0.mp4", true
+		}
+		return "", false
+	}
+	p.Master = func(core string) []string {
+		if core != "sys07" {
+			<-block
+		}
+		return []string{"/games/" + core + "/Game (USA).rom"}
+	}
+	p.Prefetch = func(Video) {}
+
+	done := make(chan picker.Pick, 1)
+	go func() {
+		pk, _ := p.Next()
+		done <- pk
+	}()
+	select {
+	case pk := <-done:
+		if pk.Core != "sys07" || pk.Video != "/local/sys07-0.mp4" {
+			t.Fatalf("expected cached sys07 commercial immediately, got %+v", pk)
+		}
+	case <-time.After(500 * time.Millisecond):
+		t.Fatal("first pick blocked on remote system Master scans")
+	}
+}
+
 // Under norepeat, if the only unplayed commercials belong to cores with no
 // matching ROMs on disk, choose must fall back and wrap around to played ones.
 func TestCommercialNorepeatWrapWithUnmatchedUnplayed(t *testing.T) {
