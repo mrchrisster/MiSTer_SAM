@@ -2558,9 +2558,11 @@ function samd_start_from_menu() {
 }
 
 function samd_building_box() {
-	local st
+	local st cur_mode
 	st=$(samd_cmd status 2>/dev/null)
-	if [[ "${st}" == *'"mode":"commercials"'* || "${st}" == *'"mode":"commercialsonly"'* || "${mode,,}" == "commercials" || "${mode,,}" == "commercialsonly" ]]; then
+	cur_mode=$(sed -n 's/.*"mode":"\([^"]*\)".*/\1/p' <<<"${st}")
+	[ -z "${cur_mode}" ] && cur_mode=$(sed -n 's/^mode="\{0,1\}\([^"]*\).*/\1/p' "${samini_file}" 2>/dev/null | head -1)
+	if [[ "${cur_mode,,}" == "commercials" || "${cur_mode,,}" == "commercialsonly" ]]; then
 		dialog --ascii-lines --backtitle "Super Attract Mode" --title "[ Starting SAM ]" \
 		       --infobox "\nDownloading first commercial...\n\nSAM is downloading a TV commercial from archive.org. Playback starts as soon as it is ready.\n" 9 52
 		return
