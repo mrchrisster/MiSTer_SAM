@@ -4011,7 +4011,24 @@ function sam_update() { # sam_update (next command)
 			# In order for the following awk script to replace variable values, we need to change our ASCII art from "=" to "-"
 			sed -i 's/==/--/g' "${samini_file}"
 			sed -i 's/-=/--/g' "${samini_file}"
-			awk -F= 'NR==FNR{a[$1]=$0;next}($1 in a){$0=a[$1]}1' "${samini_file}" /tmp/MiSTer_SAM.ini >/tmp/MiSTer_SAM.tmp && cp -f --force /tmp/MiSTer_SAM.tmp "${samini_file}"
+			awk -F= '
+				NR==FNR {
+					a[$1]=$0
+					if ($1 ~ /^([a-z0-9]+(pathrbf|rbf)|(pathrbf|rbf)_[a-z0-9]+)$/) {
+						if (!($1 in rbf_seen)) { rbf_seen[$1]=1; rbf_order[++rbf_n]=$1 }
+						rbf[$1]=$0
+					}
+					next
+				}
+				($1 in a) { $0=a[$1]; seen[$1]=1 }
+				{ print }
+				END {
+					for (i=1; i<=rbf_n; i++) {
+						k=rbf_order[i]
+						if (!(k in seen)) print rbf[k]
+					}
+				}
+			' "${samini_file}" /tmp/MiSTer_SAM.ini >/tmp/MiSTer_SAM.tmp && cp -f --force /tmp/MiSTer_SAM.tmp "${samini_file}"
 			echo "Done."
 
 		else
