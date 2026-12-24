@@ -40,5 +40,6 @@
 	"arcade_XEVIOUS_starcade.mp4": "Xevious.mra",
 	"arcade_ZOAR_starcade.mp4": "Zoar",
 	"arcade_blue_print_starcade.mp4": "Blue Print",
-	"arcade_zookeeper_starcade.mp4": "Zoo Keeper"
+	"arcade_zookeeper_starcade.mp4": "Zoo Keeper",
+	"arcade_ZOO_KEEPER_starcade.mp4": "Zoo Keeper"
 }
